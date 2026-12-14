@@ -115,6 +115,7 @@ class Node:
     reality_public_key: str = field(default="", repr=False)
     reality_short_id: str = field(default="", repr=False)
     reality_spider_x: str = ""
+    reality_mlkem: bool = True  # Xray >=26.9.8 needs the MLKEM share
     transport: str = "tcp"              # tcp|ws|grpc|http|httpupgrade|xhttp
     host: str = ""                      # ws/http Host, grpc authority
     path: str = ""
@@ -344,6 +345,11 @@ def _parse_vless(link: str) -> Node:
     node.reality_public_key = q.get("pbk", "").strip()
     node.reality_short_id = q.get("sid", "").strip()
     node.reality_spider_x = q.get("spx", "").strip()
+    _mlkem = q.get("support-x25519mlkem768", "").strip().lower()
+    if _mlkem in ("true", "1"):
+        node.reality_mlkem = True
+    elif _mlkem in ("false", "0"):
+        node.reality_mlkem = False
     _apply_tls_params(node, q)
     _apply_transport_params(node, q)
     return _finish_tls_node(node)
@@ -1048,6 +1054,9 @@ def _node_from_clash(proxy: dict[str, Any]) -> Node | None:
             node.security = "reality"
             node.reality_public_key = _as_str(reality.get("public-key"))
             node.reality_short_id = _as_str(reality.get("short-id"))
+            if "support-x25519mlkem768" in reality:
+                node.reality_mlkem = _bool(
+                    reality.get("support-x25519mlkem768"))
         elif _bool(proxy.get("tls", False)):
             node.security = "tls"
     elif ptype == "vmess":
@@ -2123,7 +2132,9 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
         out["sni"] = node.sni
     if node.security == "reality":
         out["reality-opts"] = {"public-key": node.reality_public_key,
-                               "short-id": node.reality_short_id}
+                               "short-id": node.reality_short_id,
+                               "support-x25519mlkem768":
+                                   bool(node.reality_mlkem)}
     if node.fingerprint:
         out["client-fingerprint"] = node.fingerprint
     elif node.security == "reality":

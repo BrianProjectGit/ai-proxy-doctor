@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-15
+
+### Fixed
+
+- **REALITY MLKEM checks (audit C2)**
+  New evidence-graded checks: mihomo/reality-mlkem-not-enabled (warn,
+  config-fixable), mihomo/reality-mlkem-fingerprint (warn),
+  xray/reality-mlkem-fingerprint (warn), outbound/reality-mlkem-upstream
+  (info; upstream sing-box strips the share, no config fix). Xray
+  >= 26.9.8 servers reject ClientHellos without X25519MLKEM768 before
+  X25519. Generator now emits support-x25519mlkem768: true for mihomo
+  Reality (link parameter preserved). Wrong blanket MLKEM claim in
+  research docs corrected with core/utls qualification.
+
+
 ## [0.15.1] - 2026-12-15
 
 ### Fixed

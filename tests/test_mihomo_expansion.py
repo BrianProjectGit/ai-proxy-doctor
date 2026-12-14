@@ -430,6 +430,15 @@ EXPLICIT_CASES = {
     "mihomo/proxy-reality-without-tls": cfg(proxies=[
         P(ptype="vless", uuid=UUID,
           **{"reality-opts": {"public-key": "A" * 43}})]),
+    "mihomo/reality-mlkem-not-enabled": cfg(proxies=[
+        P(ptype="vless", uuid=UUID, tls=True,
+          **{"client-fingerprint": "chrome",
+             "reality-opts": {"public-key": "A" * 43}})]),
+    "mihomo/reality-mlkem-fingerprint": cfg(proxies=[
+        P(ptype="vless", uuid=UUID, tls=True,
+          **{"client-fingerprint": "firefox",
+             "reality-opts": {"public-key": "A" * 43,
+                              "support-x25519mlkem768": True}})]),
     "mihomo/proxy-ss-cipher-unknown": cfg(proxies=[
         SS(cipher="aes-999-gcm")]),
     "mihomo/proxy-ss-cipher-none": cfg(proxies=[SS(cipher="none")]),

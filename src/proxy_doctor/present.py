@@ -2401,6 +2401,33 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
 del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
 
 
+# --- REALITY MLKEM checks (audit 2026-12-15 C2) ---------------------------- #
+TITLES.update({
+    "outbound/reality-mlkem-upstream":
+        "Reality via upstream sing-box may lack the MLKEM key share",
+    "xray/reality-mlkem-fingerprint":
+        "REALITY fingerprint without the MLKEM key share",
+})
+ZH.update({
+    "outbound/reality-mlkem-upstream": (
+        "上游 sing-box 的 Reality 可能缺少 MLKEM 密钥份额",
+        "上游 sing-box 会把 X25519MLKEM768 密钥份额从 ClientHello 里剥掉，而 Xray REALITY 服务器 >= 26.9.8 会拒绝没有这个份额的握手（表现为 reality verification failed）。如果节点在服务器升级后连不上，很可能就是这个原因；打过补丁的分支和旧服务器不受影响。",
+        "上游 sing-box 里没有配置字段能修这个问题；请使用会发送 X25519MLKEM768 的构建、开启 MLKEM 的 Xray/mihomo 客户端，或让服务器保持在 26.9.8 以下。"),
+    "xray/reality-mlkem-fingerprint": (
+        "REALITY 指纹不带 MLKEM 密钥份额",
+        "这个 REALITY fingerprint 不带 X25519MLKEM768 密钥份额：Xray REALITY 服务器 >= 26.9.8 会拒绝没有这个份额（且位于 X25519 之前）的 ClientHello 并转发到伪装站点。Xray 自家的 chrome/firefox/safari 预设自 26.3.27 起带这个份额，ios/edge/qq 等不带。",
+        "使用 fingerprint: chrome（或在新版 Xray 客户端上用 firefox/safari）。"),
+})
+FIXES.update({
+    "outbound/reality-mlkem-upstream":
+        "No config field fixes this in upstream sing-box; use a build that sends X25519MLKEM768, an Xray/mihomo client with MLKEM enabled, or keep the server below 26.9.8.",
+    "xray/reality-mlkem-fingerprint":
+        "Use fingerprint chrome (or firefox/safari on a current Xray client).",
+})
+EXAMPLES.update({
+    "xray/reality-mlkem-fingerprint": '"fingerprint": "chrome"',
+})
+
 # --- Client/platform checks (clients.py) ---------------------------------- #
 from .clients import CLIENT_CHECK_DEFS as _CLIENT_DEFS  # noqa: E402
 

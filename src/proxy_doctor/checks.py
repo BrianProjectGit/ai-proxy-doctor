@@ -917,6 +917,25 @@ def _check_outbounds_v2(ctx, cfg, outbounds, endpoints, route, dns) -> None:
         tls = outbound.get("tls") if isinstance(outbound.get("tls"), dict) else {}
         reality = tls.get("reality") if isinstance(tls.get("reality"), dict) else {}
 
+        if reality.get("enabled"):
+            # Evidence-graded info, not warn/error: upstream sing-box
+            # strips the X25519MLKEM768 share (SagerNet/sing-box#4520),
+            # Xray >= 26.9.8 servers reject hellos without it, but the
+            # server version is unknown from the client config and some
+            # forks patch this. Nothing in the config can change it.
+            ctx.add(Severity.INFO, "outbound/reality-mlkem-upstream",
+                    f"Outbound '{tag}' uses Reality: upstream sing-box "
+                    "strips the X25519MLKEM768 key share from the "
+                    "ClientHello, and Xray REALITY servers >= 26.9.8 "
+                    "reject hellos without it ('reality verification "
+                    "failed'). If this node stops connecting after a "
+                    "server upgrade, that is the likely cause; patched "
+                    "forks and older servers are unaffected.",
+                    path=f"{path}.tls.reality",
+                    hint="No config field fixes this in upstream sing-box; "
+                         "use a build that sends X25519MLKEM768, an "
+                         "Xray/mihomo client with MLKEM enabled, or keep "
+                         "the server below 26.9.8.")
         if reality.get("enabled") and not tls.get("server_name"):
             ctx.add(Severity.ERROR, "outbound/reality-no-server-name",
                     f"Outbound '{tag}' enables Reality but tls.server_name is empty; "

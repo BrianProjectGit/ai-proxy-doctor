@@ -621,6 +621,25 @@ def _xray_stream(sink: _Sink, node: dict, path: str) -> None:
                          f"{path}.streamSettings.realitySettings",
                          "Generate at least one random shortId and give it "
                          "only to your clients.")
+        elif reality.get("fingerprint") and str(
+                reality["fingerprint"]).lower() not in (
+                "chrome", "firefox", "safari"):
+            sink.add(Severity.WARN, "xray/reality-mlkem-fingerprint",
+                     "REALITY fingerprint does not carry the "
+                     "X25519MLKEM768 key share: Xray REALITY servers "
+                     ">= 26.9.8 reject ClientHellos without it (before "
+                     "X25519) and fall through to the camouflage site. "
+                     "Xray's own chrome/firefox/safari presets carry "
+                     "the share since 26.3.27; ios/edge/qq/etc. do not.",
+                     f"{path}.streamSettings.realitySettings.fingerprint",
+                     "Use fingerprint chrome (or firefox/safari on a "
+                     "current Xray client).")
+            if not reality.get("serverName"):
+                sink.add(Severity.WARN, "xray/reality-no-server-name",
+                         "REALITY client has no serverName: the handshake has "
+                         "no camouflage SNI to present.",
+                         f"{path}.streamSettings.realitySettings",
+                         "Set serverName to one of the server's serverNames.")
         elif not reality.get("serverName"):
             sink.add(Severity.WARN, "xray/reality-no-server-name",
                      "REALITY client has no serverName: the handshake has "
@@ -1719,6 +1738,15 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
             if proxy.get("tls") is not True:
                 _add(sink, "mihomo/proxy-reality-without-tls",
                      f"{path}.reality-opts", f"{label}.")
+            if reality.get("support-x25519mlkem768") is not True:
+                _add(sink, "mihomo/reality-mlkem-not-enabled",
+                     f"{path}.reality-opts.support-x25519mlkem768",
+                     f"{label}.")
+            else:
+                _fp = str(proxy.get("client-fingerprint") or "").lower()
+                if _fp and not _fp.startswith("chrome"):
+                    _add(sink, "mihomo/reality-mlkem-fingerprint",
+                         f"{path}.client-fingerprint", f"{label}.")
         for _key, _sec in (
                 ("http-opts", "proxy-http-opts"), ("h2-opts", "proxy-h2-opts"),
                 ("xhttp-opts", "proxy-xhttp-opts"),

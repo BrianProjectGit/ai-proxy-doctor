@@ -322,7 +322,7 @@ warn instead of erroring (forward compatibility).
 |---|---|---|---|---|
 | `public-key` | str |  | yes | docs |
 | `short-id` | str |  |  | docs |
-| `support-x25519mlkem768` | bool |  |  | *unverified* |
+| `support-x25519mlkem768` | bool |  |  | 已核实（2026-12-15，MetaCubeX/mihomo#3193）：默认 false 时剥离 X25519MLKEM768，Xray >= 26.9.8 服务端拒绝 |
 
 ### proxy-ss — ss node field (ss 节点字段), 6 fields
 
