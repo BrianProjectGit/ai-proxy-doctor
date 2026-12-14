@@ -31,13 +31,28 @@ def build_parser() -> argparse.ArgumentParser:
             "with --fix shows a unified diff of safe mechanical fixes "
             "(--fix=apply writes them, keeping a .bak backup); "
             "`proxy-doctor generate --from <link|file|url|-> "
-            "--core sing-box|mihomo|xray --profile split|global|minimal "
+            "--core sing-box|mihomo|xray "
+            "--profile split|global|minimal|acl4ssr "
             "--platform ios|android|desktop` generates a config from a "
-            "share link or subscription and self-verifies it (0 audit "
-            "errors or nothing is emitted). "
+            "share link, subscription, or Surge/Quantumult X/Loon node "
+            "lines and self-verifies it (0 audit errors or nothing is "
+            "emitted; writes are atomic with a .bak backup); "
+            "`proxy-doctor generate-server --core sing-box|xray|"
+            "hysteria2` generates a Reality/Hysteria2 server config "
+            "with fresh secret keys. "
             "Subcommand: `proxy-doctor mcp` runs a zero-dependency MCP "
             "server on stdio (tools: check_config, generate_config, "
-            "list_checks, explain_check)."
+            "convert_config, explain_config, diff_configs, "
+            "list_checks, explain_check). "
+            "Subcommands: `proxy-doctor convert config --to "
+            "sing-box|mihomo|xray` converts between cores via the "
+            "unified node model (nodes preserved, routing/DNS "
+            "regenerated from the verified template, 0 audit errors "
+            "or nothing is emitted); `proxy-doctor explain config` "
+            "summarises in plain language what a config does "
+            "(routing/DNS/modes, en/zh, no secrets shown); "
+            "`proxy-doctor diff a b` shows the semantic difference "
+            "(nodes/rules/DNS), not a text diff."
         ),
     )
     parser.add_argument("config", help="path to a proxy config (sing-box/Xray/V2Ray/"
@@ -603,9 +618,21 @@ def _main(argv: list[str] | None = None) -> int:
     if effective and effective[0] == "generate":
         from .generate import generate_main
         return generate_main(effective[1:])
+    if effective and effective[0] == "generate-server":
+        from .generate import generate_server_main
+        return generate_server_main(effective[1:])
     if effective and effective[0] == "mcp":
         from .mcp_server import mcp_main
         return mcp_main(effective[1:])
+    if effective and effective[0] == "convert":
+        from .convert import convert_main
+        return convert_main(effective[1:])
+    if effective and effective[0] == "explain":
+        from .explain import explain_main
+        return explain_main(effective[1:])
+    if effective and effective[0] == "diff":
+        from .diff import diff_main
+        return diff_main(effective[1:])
     if effective and effective[0] == "check":
         effective = effective[1:]
     args = build_parser().parse_args(_normalize_argv(effective))

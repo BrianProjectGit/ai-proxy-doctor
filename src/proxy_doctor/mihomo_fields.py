@@ -68,6 +68,9 @@ SECTIONS: dict[str, tuple[str, str, str]] = {
     "provider-override": ("proxy-providers.*.override.", "provider override field", "节点订阅覆盖字段"),
     "tuic-server": ("tuic-server.", "TUIC server field", "TUIC 服务端字段"),
     "ss-config": ("ss-config.", "Shadowsocks inbound field", "Shadowsocks 入站字段"),
+    "clash-for-android": ("clash-for-android.", "Clash for Android setting", "Clash for Android 设置"),
+    "sniffer-sniff": ("sniffer.sniff.", "sniff protocol option", "嗅探协议选项"),
+    "provider-override-proxy-name": ("proxy-providers.*.override.proxy-name[].", "provider proxy-name rename rule", "节点订阅改名规则"),
     "vmess-config": ("vmess-config.", "VMess inbound field", "VMess 入站字段"),
 }
 
@@ -852,7 +855,7 @@ SPECS += [
     F("provider-override", "interface-name", "str"),
     F("provider-override", "routing-mark", "int", rng=(0, 4294967295)),
     F("provider-override", "ip-version", "str", enum=("dual", "ipv4", "ipv6", "ipv4-prefer", "ipv6-prefer"), enum_severity="warn"),
-    F("provider-override", "proxy-name", "str", unverified=True),
+    F("provider-override", "proxy-name", "list", unverified=True),
     F("provider-override", "udp", "bool", unverified=True),
     F("provider-override", "tfo", "bool", unverified=True),
     F("provider-override", "mptcp", "bool", unverified=True),
@@ -923,6 +926,131 @@ SPECS += [
     F("listener-ss", "password", "str", unverified=True),
 ]
 
+
+# ---- schema-derived additions (2026-12-14) ---------------------------- #
+# Field facts derived with scripts/derive_from_schema.py from
+# meta-json-schema (MIT; https://github.com/dongchengjie/meta-json-schema),
+# used as denominator only -- the schema file is not bundled.  Fields
+# only the schema (not the official docs crawl) attests are
+# unverified=True, capping their checks at INFO.  Deep nested fields
+# (listener kcp-tun/tlsmirror/reality-config, amnezia is below, ...)
+# live in schema_fields.MIHOMO_SCHEMA_FIELDS instead.
+SPECS += [
+    F("general", "geosite-matcher", "str", enum=("hybrid", "mph", "succinct"), enum_severity="warn", unverified=True),
+    F("general", "lgbm-auto-update", "bool", unverified=True),
+    F("general", "lgbm-update-interval", "int", rng=(1, 8760), unverified=True),
+    F("general", "lgbm-url", "str", fmt="https-url", format_severity="warn", unverified=True),
+    F("clash-for-android", "append-system-dns", "bool", unverified=True),
+    F("clash-for-android", "ui-subtitle-pattern", "str", unverified=True),
+    F("dns", "cache-max-size", "int", rng=(0, 1048576), unverified=True),
+    F("dns", "ipv6-timeout", "int", rng=(0, 3600000), unverified=True),
+    F("dns", "listen-routing-mark", "int", rng=(0, 4294967295), unverified=True),
+    F("profile", "smart-collector-size", "number", unverified=True),
+    F("tls", "custom-certifactes", "list_str", unverified=True),
+    F("tls", "custom-certificates", "list_str", unverified=True),
+    F("sniffer", "port-whitelist", "list", unverified=True),
+    F("sniffer", "sniffing", "list_str", unverified=True),
+    F("sniffer-sniff", "HTTP", "dict"),
+    F("sniffer-sniff", "TLS", "dict"),
+    F("sniffer-sniff", "QUIC", "dict"),
+    F("rule-provider", "path-in-bundle", "str", unverified=True),
+    F("provider-override", "override-expr", "list_str", unverified=True),
+    F("provider-override-proxy-name", "pattern", "str", required=True, required_severity="warn", fmt="regex", format_severity="warn", unverified=True),
+    F("provider-override-proxy-name", "target", "str", required=True, required_severity="warn", unverified=True),
+    # group (smart / LightGBM selection fields from schema)
+    F("group", "collectdata", "bool", unverified=True),
+    F("group", "default-selected", "str", unverified=True),
+    F("group", "hash-key", "str", enum=("in-user",), enum_severity="warn", unverified=True),
+    F("group", "policy-priority", "str", unverified=True),
+    F("group", "prefer-asn", "bool", unverified=True),
+    F("group", "sample-rate", "number", unverified=True),
+    F("group", "uselightgbm", "bool", unverified=True),
+    # proxy common (schema-only spellings)
+    F("proxy", "ca-str", "str", unverified=True),
+    F("proxy", "disable-reuse", "bool", unverified=True),
+    F("proxy", "down-speed", "int", rng=(0, 1073741824), unverified=True),
+    F("proxy", "forward", "bool", unverified=True),
+    F("proxy", "http-mask", "bool", unverified=True),
+    F("proxy", "http-mask-host", "str", unverified=True),
+    F("proxy", "http-mask-multiplex", "str", enum=("auto", "off", "on"), enum_severity="warn", unverified=True),
+    F("proxy", "http-mask-strategy", "str", enum=("post", "random", "websocket"), enum_severity="warn", unverified=True),
+    F("proxy", "http-mask-tls", "bool", unverified=True),
+    F("proxy", "mux", "bool", unverified=True),
+    F("proxy", "obfs-protocol", "str", enum=("faketcp", "udp", "wechat-video"), enum_severity="warn", unverified=True),
+    F("proxy", "packet-addr", "bool", unverified=True),
+    F("proxy", "refresh-server-ip-interval", "int", rng=(0, 86400), unverified=True),
+    F("proxy", "ss-opts", "dict", unverified=True),
+    F("proxy", "target-rematch-name", "str", unverified=True),
+    F("proxy", "target-sub-rule", "str", unverified=True),
+    F("proxy", "udp-over-stream-version", "int", rng=(0, 10), unverified=True),
+    F("proxy", "up-speed", "int", rng=(0, 1073741824), unverified=True),
+    F("proxy", "uri", "str", unverified=True),
+    F("proxy", "workers", "int", rng=(0, 1024), unverified=True),
+    F("proxy", "ws-headers", "dict", unverified=True),
+    F("proxy", "ws-path", "str", unverified=True),
+    F("proxy", "xudp", "bool", unverified=True),
+    # mekya nested ints (also under listener mekya-config via registry)
+    F("proxy-mekya-opts", "max-simultaneous-write-connection", "int", rng=(0, 1048576), unverified=True),
+    F("proxy-mekya-opts", "max-write-duration-ms", "int", rng=(0, 3600000), unverified=True),
+    F("proxy-mekya-opts", "max-write-size", "int", rng=(0, 1073741824), unverified=True),
+    F("proxy-mekya-opts", "packet-writing-buffer", "int", rng=(0, 1073741824), unverified=True),
+]
+# TUN + listener share the auto-redirect / exclude-* field family.
+for _sec in ("tun", "listener"):
+    SPECS += [
+        F(_sec, "auto-redirect-input-mark", "int", rng=(0, 4294967295), unverified=True),
+        F(_sec, "auto-redirect-iproute2-fallback-rule-index", "int", rng=(0, 4294967295), unverified=True),
+        F(_sec, "auto-redirect-output-mark", "int", rng=(0, 4294967295), unverified=True),
+        F(_sec, "disable-icmp-forwarding", "bool", unverified=True),
+        F(_sec, "exclude-dst-port", "list", unverified=True),
+        F(_sec, "exclude-dst-port-range", "list", unverified=True),
+        F(_sec, "exclude-src-port", "list", unverified=True),
+        F(_sec, "exclude-src-port-range", "list", unverified=True),
+        F(_sec, "file-descriptor", "int", rng=(0, 1048576), unverified=True),
+        F(_sec, "icmp-timeout", "int", rng=(0, 3600000), unverified=True),
+        F(_sec, "include-uid-range", "list_str", unverified=True),
+        F(_sec, "loopback-address", "list_str", fmt="cidr", format_severity="warn", unverified=True),
+        F(_sec, "processors-per-channel", "int", rng=(0, 1024), unverified=True),
+        F(_sec, "recvmsgx", "bool", unverified=True),
+        F(_sec, "sendmsgx", "bool", unverified=True),
+    ]
+SPECS += [
+    # listener-only schema fields
+    F("listener", "allow-insecure", "bool", unverified=True),
+    F("listener", "jls-config", "dict", unverified=True),
+    F("listener", "jls-upstream", "dict", unverified=True),
+    F("listener", "kcp-tun", "dict", unverified=True),
+    F("listener", "max-realms", "int", rng=(0, 1048576), unverified=True),
+    F("listener", "max-realms-per-ip", "int", rng=(0, 1048576), unverified=True),
+    F("listener", "mekya-config", "dict", unverified=True),
+    F("listener", "mkcp-config", "dict", unverified=True),
+    F("listener", "padding-scheme", "str", unverified=True),
+    F("listener", "reality-config", "dict", unverified=True),
+    F("listener", "realm-name-pattern", "str", fmt="regex", format_severity="warn", unverified=True),
+    F("listener", "res-tls", "dict", unverified=True),
+    F("listener", "shadow-tls", "dict", unverified=True),
+    F("listener", "simple-obfs", "dict", unverified=True),
+    F("listener", "ss-option", "dict", unverified=True),
+    F("listener", "tcp-idle-timeout", "int", rng=(0, 3600000), unverified=True),
+    F("listener", "tlsmirror-config", "dict", unverified=True),
+    F("listener", "trusted-proxy-header", "str", unverified=True),
+    F("listener", "user-hint-is-mandatory", "bool", unverified=True),
+    F("listener", "ws-path", "str", unverified=True),
+    F("listener", "xhttp-config", "dict", unverified=True),
+]
+# AmneziaWG option fields (schema denominator; docs only had version).
+for _f, _k in (("content-padding-addition", "str"), ("disable-cookies", "bool"),
+               ("h1", "str"), ("h2", "str"), ("h3", "str"), ("h4", "str"),
+               ("header-protection-key", "str"), ("i1", "str"), ("i2", "str"),
+               ("i3", "str"), ("i4", "str"), ("i5", "str"),
+               ("itime", "int"), ("j1", "str"), ("j2", "str"), ("j3", "str"),
+               ("jc", "int"), ("jmax", "int"), ("jmin", "int"),
+               ("keepalive-timeout", "str"), ("max-handshake-attempts", "str"),
+               ("random-trailers", "bool"), ("reject-after-time", "str"),
+               ("rekey-after-time", "str"), ("rekey-timeout", "str"),
+               ("s1", "int"), ("s2", "int"), ("s3", "int"), ("s4", "int")):
+    SPECS.append(F("proxy-amnezia", _f, _k, unverified=True))
+
 # Explicit cross-field / semantic checks.
 # (code, severity, title_en, title_zh, problem_en, fix_en, problem_zh, fix_zh, example)
 # problem may contain {detail} filled by the engine with the concrete value.
@@ -934,6 +1062,24 @@ EXPLICIT_CHECKS = [
      "Rewrite that section in the documented shape (indented key: value lines, or - list items).",
      "{detail} 应该按文档写成映射或列表，现在的写法 mihomo 读不了。",
      "按文档的形状重写这一段（缩进的 键: 值，或 - 列表项）。", ""),
+    ("mihomo/schema-field-type-invalid", "warn", "Deep field has the wrong type",
+     "深层字段类型写错了",
+     "{detail} This deep nested field's type does not match the "
+     "meta-json-schema definition; mihomo may reject it or ignore it.",
+     "Rewrite the field with the schema type, or delete it if you "
+     "meant a different field.",
+     "{detail} 这个深层嵌套字段的类型和 meta-json-schema 的定义对不上，"
+     "mihomo 可能拒绝它或直接忽略。",
+     "把字段改成 schema 规定的类型；如果本来想写的是别的字段，就删掉它。",
+     "kcp-tun:\n  datashard: 10"),
+    ("mihomo/schema-field-enum-unknown", "warn", "Deep field value is not in the schema list",
+     "深层字段的值不在 schema 列表里",
+     "{detail} This deep nested field's value is not one of the values "
+     "meta-json-schema allows for it.",
+     "Change the field to one of the listed values.",
+     "{detail} 这个深层嵌套字段的值不在 meta-json-schema 允许的列表里。",
+     "把字段改成列表里的其中一个值。",
+     "wildcard-sni: authed"),
     ("mihomo/unknown-top-level-key", "info", "Unknown top-level key",
      "顶层有不认识的键",
      "{detail} is not a documented mihomo top-level key. It may be a typo (then the setting does nothing), a YAML anchor definition (fine), or a newer option.",
@@ -2256,5 +2402,7 @@ TOP_LEVEL_KEYS = {
     "proxy-groups", "proxy-providers", "rule-providers", "rules",
     "sub-rules", "listeners", "tunnels", "ntp", "iptables",
     "experimental", "ss-config", "vmess-config", "tuic-server",
-    "inbound-tfo", "inbound-mptcp", "rule-anchor",
+    "inbound-tfo", "inbound-mptcp", "rule-anchor", "clash-for-android",
+    "geosite-matcher", "lgbm-auto-update", "lgbm-update-interval",
+    "lgbm-url",
 }

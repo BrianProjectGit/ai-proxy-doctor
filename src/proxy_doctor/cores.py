@@ -291,7 +291,11 @@ def parse_yaml_subset(text: str) -> Any:
 
     def _is_map_line(s: str) -> bool:
         # key: value / key:  -- colon followed by space or end, key unquoted
-        # or quoted; avoid treating URLs (a://b) as maps.
+        # or quoted; avoid treating URLs (a://b) as maps. Flow
+        # collections ({...} / [...]) are values, not map lines, even
+        # though they contain ": " inside.
+        if s.startswith(("{", "[")):
+            return False
         if s.startswith(('"', "'")):
             quote = s[0]
             end = s.find(quote, 1)
@@ -1000,6 +1004,7 @@ def audit_mihomo(config: Any) -> list[Finding]:
         lambda: _mihomo_rules(sink, ctx),
         lambda: _mihomo_providers(sink, ctx),
         lambda: _mihomo_listeners_tunnels(sink, ctx),
+        lambda: _mihomo_schema_fields(sink, ctx),
         lambda: _mihomo_community(sink, cfg),
     ]
     for group in groups:
@@ -1014,6 +1019,77 @@ def audit_mihomo(config: Any) -> list[Finding]:
     return _finish(sink)
 
 
+
+def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
+    """Type/enum checks for schema-derived deep fields (WARN-capped).
+
+    Specs: schema_fields.MIHOMO_SCHEMA_FIELDS, derived from
+    meta-json-schema (denominator in docs/COVERAGE.md).  Only the
+    listeners/proxies/tuic-server subtrees are walked -- that is where
+    these nested fields live -- and free-form maps are skipped.
+    Unknown top-level keys remain INFO-only, never errors.
+    """
+    from .schema_fields import MIHOMO_SCHEMA_FIELDS
+
+    skip = {"headers", "hosts", "ws-headers", "payload"}
+
+    def type_ok(types, value):
+        if value is None or _is_anchor_ref(value):
+            return True
+        for t in types:
+            if t == "boolean" and isinstance(value, bool):
+                return True
+            if t == "integer" and isinstance(value, int) \
+                    and not isinstance(value, bool):
+                return True
+            if t == "number" and isinstance(value, (int, float)) \
+                    and not isinstance(value, bool):
+                return True
+            if t == "string" and isinstance(value, (str, int, float)) \
+                    and not isinstance(value, bool):
+                return True
+            if t == "array" and isinstance(value, list):
+                return True
+            if t == "object" and isinstance(value, dict):
+                return True
+        return False
+
+    def visit(node, path):
+        if isinstance(node, dict):
+            if _has_unresolved_merge(node):
+                return
+            for key, value in node.items():
+                if not isinstance(key, str):
+                    continue
+                child = f"{path}.{key}" if path else key
+                spec = MIHOMO_SCHEMA_FIELDS.get(key)
+                if spec is not None and value is not None:
+                    types, enum = spec
+                    if types and not type_ok(types, value):
+                        _add(sink, "mihomo/schema-field-type-invalid",
+                             child,
+                             f"Field '{key}' should be "
+                             f"{'/'.join(types)}, currently "
+                             f"{_type_name(value)}.")
+                    elif enum and isinstance(value, (str, int)) \
+                            and not isinstance(value, bool) \
+                            and str(value) != "" \
+                            and str(value) not in enum:
+                        _add(sink, "mihomo/schema-field-enum-unknown",
+                             child,
+                             f"Field '{key}' is {value!r}; allowed: "
+                             f"{', '.join(enum)}.")
+                if key not in skip:
+                    visit(value, child)
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                visit(item, f"{path}[{i}]")
+
+    for key in ("listeners", "proxies", "tuic-server"):
+        if key in ctx.cfg:
+            visit({key: ctx.cfg[key]}, "")
+
+
 def _mihomo_structure(sink: _Sink, ctx: _MihomoCtx) -> None:
     cfg = ctx.cfg
     containers = [
@@ -1024,6 +1100,7 @@ def _mihomo_structure(sink: _Sink, ctx: _MihomoCtx) -> None:
         ("rule-providers", dict), ("sub-rules", dict),
         ("proxies", list), ("proxy-groups", list), ("rules", list),
         ("listeners", list), ("tunnels", list),
+        ("clash-for-android", dict),
     ]
     for key, expected in containers:
         value = cfg.get(key)
@@ -1439,6 +1516,7 @@ def _mihomo_tun_sniffer(sink: _Sink, ctx: _MihomoCtx) -> None:
     if sniffer is not None:
         _run_specs(sink, "sniffer", sniffer, "sniffer.")
         sniff = _dict_or_none(sniffer.get("sniff"))
+        _run_specs(sink, "sniffer-sniff", sniff, "sniffer.sniff.")
         if sniffer.get("enable") is True and not sniff:
             _add(sink, "mihomo/sniffer-no-sniff", "sniffer.sniff")
         if sniff:
@@ -1491,6 +1569,9 @@ def _mihomo_misc_sections(sink: _Sink, ctx: _MihomoCtx) -> None:
                  "ntp.dialer-proxy", f"dialer-proxy '{dialer}'.")
     iptables = _dict_or_none(cfg.get("iptables"))
     _run_specs(sink, "iptables", iptables, "iptables.")
+    _run_specs(sink, "clash-for-android",
+               _dict_or_none(cfg.get("clash-for-android")),
+               "clash-for-android.")
     if iptables and iptables.get("enable") is True:
         if not cfg.get("tproxy-port") and not cfg.get("redir-port"):
             _add(sink, "mihomo/iptables-no-transparent-port", "iptables")
@@ -2249,6 +2330,12 @@ def _mihomo_providers(sink: _Sink, ctx: _MihomoCtx) -> None:
         if override is not None:
             _run_specs(sink, "provider-override", override,
                        f"{path}.override.")
+            for _i, _entry in enumerate(
+                    _list_or_empty(override.get("proxy-name"))):
+                if isinstance(_entry, dict):
+                    _run_specs(sink, "provider-override-proxy-name",
+                               _entry,
+                               f"{path}.override.proxy-name[{_i}].")
         health = _dict_or_none(provider.get("health-check"))
         if health is not None:
             _run_specs(sink, "provider-health-check", health,

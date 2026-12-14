@@ -1,8 +1,8 @@
 # proxy-doctor 配置生成器计划
 
-> 状态：**计划，未实现**（2026-12-14 提出，排在 v0.7.0 之后作为下一个
-> 主要阶段）。本文只定设计，不含代码。实现前每一步仍按既有门槛：
-> 官方文档核实、误报审查、fuzz、全测试、静默批量推送。
+> 状态：**已实现**（生成器 v1：分享链接/订阅 → sing-box/mihomo/Xray，
+> split/global/minimal；v2：acl4ssr profile、原子写入、Surge/Quantumult X/
+> Loon 节点行、服务端生成，见 docs/generator-v2.md）。本文保留为原始设计。
 
 ## 为什么做生成器
 

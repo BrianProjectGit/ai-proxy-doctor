@@ -90,6 +90,8 @@ CASES = {
     "endpoint/unknown-type": EP(type="bogus"),
     "dns/unknown-server-type": SRV(type="bogus"),
     "service/unknown-type": SVC(type="bogus"),
+    "schema/field-type-invalid": {"certificate": {"store": 123}},
+    "schema/field-enum-unknown": {"certificate": {"store": "bogus"}},
     # outbounds
     "outbound/server-required": O(type="trojan", server_port=443,
                                   password="pw", tls=TLS),

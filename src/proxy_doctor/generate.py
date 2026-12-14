@@ -11,6 +11,13 @@ Secrets discipline: links and subscription URLs are credentials. Error
 messages name the field and the problem, never the value. Nothing in this
 module logs the input. Generated files are written mode 0600 by the CLI.
 
+Generator v2 adds: an ACL4SSR-style profile (``acl4ssr``) for mihomo
+and sing-box, Surge / Quantumult X / Loon node-line inputs (best
+effort, see docs/generator-v2.md), full Clash YAML configs as node
+sources, atomic output writes with a ``.bak`` backup, and server-side
+generation (``generate-server``: sing-box/Xray Reality, Hysteria2)
+with keys drawn from the ``secrets`` module.
+
 Subscription fetching is the only network action and only happens when the
 user explicitly passes an http(s) URL. It is SSRF-guarded: the hostname is
 resolved and every address must be public, the connection is pinned to a
@@ -27,7 +34,10 @@ import http.client
 import ipaddress
 import json
 import os
+import csv
+import io
 import re
+import secrets
 import socket
 import ssl
 import sys
@@ -37,10 +47,12 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
+from .atomic_write import atomic_write_text
 from .checks import Finding, Severity, audit_config, score_findings
 
 CORES = ("sing-box", "mihomo", "xray")
-PROFILES = ("split", "global", "minimal")
+PROFILES = ("split", "global", "minimal", "acl4ssr")
+SERVER_CORES = ("sing-box", "xray", "hysteria2")
 PLATFORMS = ("ios", "android", "desktop")
 LINK_SCHEMES = ("vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "tuic")
 
@@ -81,8 +93,8 @@ class Node:
     server: str
     port: int
     name: str = ""
-    uuid: str = ""
-    password: str = ""
+    uuid: str = field(default="", repr=False)  # secret: never repr/log
+    password: str = field(default="", repr=False)
     method: str = ""                    # ss cipher / vmess cipher in `cipher`
     cipher: str = ""                    # vmess security (auto/aes-128-gcm/...)
     alter_id: int = 0
@@ -91,8 +103,8 @@ class Node:
     sni: str = ""
     alpn: list[str] = field(default_factory=list)
     fingerprint: str = ""               # uTLS fingerprint (fp)
-    reality_public_key: str = ""
-    reality_short_id: str = ""
+    reality_public_key: str = field(default="", repr=False)
+    reality_short_id: str = field(default="", repr=False)
     reality_spider_x: str = ""
     transport: str = "tcp"              # tcp|ws|grpc|http|httpupgrade|xhttp
     host: str = ""                      # ws/http Host, grpc authority
@@ -101,7 +113,7 @@ class Node:
     header_type: str = ""               # tcp http camouflage etc.
     packet_encoding: str = ""
     obfs: str = ""                      # hysteria2 obfs type
-    obfs_password: str = ""
+    obfs_password: str = field(default="", repr=False)
     ports: str = ""                     # hysteria2 port hopping range(s)
     hop_interval: str = ""
     up: str = ""                        # hysteria2 bandwidth, e.g. "50 Mbps"
@@ -109,8 +121,8 @@ class Node:
     congestion_control: str = ""        # tuic
     udp_relay_mode: str = ""            # tuic
     zero_rtt: bool = False              # tuic
-    pin_sha256: str = ""                # hysteria2/tuic cert pin
-    plugin: str = ""                    # ss plugin string (SIP002)
+    pin_sha256: str = field(default="", repr=False)  # hy2/tuic cert pin
+    plugin: str = field(default="", repr=False)  # ss plugin (SIP002)
     insecure: bool = False              # link asked to skip cert verify
 
 
@@ -156,6 +168,7 @@ def _query(query_string: str) -> dict[str, str]:
 
 def _clean_name(raw: str) -> str:
     name = unquote(raw or "").strip()
+    name = name.encode("utf-8", "backslashreplace").decode("utf-8")
     name = re.sub(r"[\x00-\x1f\x7f,]+", " ", name)
     name = re.sub(r"\s+", " ", name).strip()
     return name[:64].strip()
@@ -175,6 +188,10 @@ def _check_port(kind: str, value: Any, default: int | None = None) -> int:
         if default is not None:
             return default
         raise _fail(kind, "missing port")
+    if isinstance(value, bool):
+        raise _fail(kind, "port is not a number")
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
     try:
         port = int(str(value).strip(), 10)
     except ValueError:
@@ -278,6 +295,16 @@ def _finish_tls_node(node: Node) -> Node:
         raise _fail(node.protocol,
                     "flow (Vision) requires the tcp transport")
     return node
+
+
+def _hop_seconds(value: Any) -> str:
+    """Canonical hop interval: whole seconds as digits ('' if unknown).
+
+    sing-box writes "30s", mihomo writes 30, links write either; the
+    unified model keeps digits so round-trips compare equal.
+    """
+    match = re.fullmatch(r"\s*([0-9]+)\s*s?\s*", str(value or ""))
+    return match.group(1) if match else str(value or "").strip()
 
 
 # --------------------------------------------------------------------------- #
@@ -560,6 +587,391 @@ def parse_link(link: str) -> Node:
         raise GenerateError(f"{scheme} link: could not be parsed") from None
 
 
+
+# --------------------------------------------------------------------------- #
+# Surge / Quantumult X / Loon node lines (best effort, documented in
+# docs/generator-v2.md). These ecosystems have no single canonical
+# grammar -- each client accepts slightly different keys -- so the
+# parser accepts the union of the common spellings, maps what it
+# understands onto the unified Node model, and refuses (by field name,
+# never by value) what it cannot map safely. Unknown *keys* are
+# ignored only when they are cosmetic (udp, tfo, test-url, ...);
+# anything that would change the wire protocol must be understood.
+# --------------------------------------------------------------------------- #
+
+_NODE_LINE_TYPES = {
+    "ss": "ss", "shadowsocks": "ss", "vmess": "vmess",
+    "trojan": "trojan", "vless": "vless", "hysteria2": "hysteria2",
+    "hy2": "hysteria2", "tuic": "tuic",
+}
+# Built-ins and policy groups found in full client configs: skipped,
+# they are not nodes. Other known-but-unsupported proxy types error.
+_NODE_LINE_SKIP = {"direct", "reject", "reject-drop", "reject-tinygif",
+                   "select", "url-test", "urltest", "fallback",
+                   "load-balance", "relay", "smart", "compatible"}
+_NODE_LINE_UNSUPPORTED = {"socks5", "socks", "http", "https", "snell",
+                          "wireguard", "anytls", "mieru", "ssh",
+                          "hysteria", "tuic-v4", "shadow-tls",
+                          "sudoku", "masque"}
+# Cosmetic keys that do not change the wire protocol.
+_NODE_LINE_COSMETIC = {
+    "udp", "udp-relay", "tfo", "fast-open", "test-url", "test-timeout",
+    "interval", "tolerance", "timeout", "hidden", "icon", "icon-url",
+    "block-quic", "ecn", "ip-version", "interface", "dns-server",
+    "underlying-proxy", "dialer-proxy", "aead", "vmess-aead",
+    "reuse", "sni-strict", "tls13", "udp-port", "ip-mode",
+    "geoip-maxmind-url", "max-connections", "tag", "remark",
+    "download-bandwidth", "upload-bandwidth", "bandwidth",
+    "port-hopping", "port-hopping-interval",
+}
+
+
+def _csv_split(kind: str, line: str) -> list[str]:
+    try:
+        rows = list(csv.reader(io.StringIO(line), skipinitialspace=True))
+    except csv.Error:
+        raise _fail(kind, "node line is not parseable CSV") from None
+    return [cell.strip() for cell in rows[0]] if rows else []
+
+
+def _split_params(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
+    """Split CSV tokens into positionals and key=value params."""
+    positional: list[str] = []
+    params: dict[str, str] = {}
+    for token in tokens:
+        match = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*(.*)$", token,
+                         re.S)
+        if match:
+            params[match.group(1).strip().lower()] = \
+                match.group(2).strip().strip('"').strip("'")
+        else:
+            positional.append(token.strip().strip('"'))
+    return positional, params
+
+
+def _p(params: dict[str, str], *keys: str, default: str = "") -> str:
+    for key in keys:
+        if params.get(key):
+            return params[key]
+    return default
+
+
+def _p_bool(params: dict[str, str], *keys: str,
+            default: bool = False) -> bool:
+    for key in keys:
+        if key in params:
+            return _bool(params[key])
+    return default
+
+
+def _check_unknown_keys(kind: str, params: dict[str, str],
+                        known: set[str]) -> None:
+    unknown = sorted(set(params) - known - _NODE_LINE_COSMETIC)
+    if unknown:
+        raise _fail(kind, "unsupported node-line key(s): "
+                    + ", ".join(unknown)
+                    + " (refusing to guess wire semantics)")
+
+
+def _apply_node_line_common(node: Node, params: dict[str, str]) -> None:
+    node.sni = _p(params, "sni", "tls-host", "tls-name", "servername",
+                  "server-name", "peer")
+    node.fingerprint = _p(params, "client-fingerprint", "fingerprint",
+                          "fp")
+    alpn = _p(params, "alpn")
+    if alpn:
+        node.alpn = [a.strip() for a in alpn.split("|") if a.strip()] \
+            if "|" in alpn else [a.strip() for a in alpn.split(",")
+                                 if a.strip()]
+    # skip-cert-verify=true and tls-verification=false both mean the
+    # node asks to disable verification; generation refuses those.
+    node.insecure = _p_bool(params, "skip-cert-verify", "insecure",
+                            "allowinsecure") or (
+        "tls-verification" in params
+        and not _bool(params["tls-verification"]))
+    node.pin_sha256 = _p(params, "pin-sha256", "pinsha256",
+                         "server-cert-fingerprint-sha256")
+    node.flow = _p(params, "flow")
+    node.reality_public_key = _p(params, "public-key", "pbk",
+                                 "reality-public-key")
+    node.reality_short_id = _p(params, "short-id", "sid",
+                               "reality-short-id")
+    if node.reality_public_key:
+        node.security = "reality"
+    transport = _p(params, "transport", "network", "net").lower()
+    if transport:
+        node.transport = _transport(node.protocol, transport)
+    if _p_bool(params, "ws") or _p(params, "obfs").lower() in ("ws", "wss"):
+        node.transport = "ws"
+    node.host = _p(params, "host", "ws-host", "obfs-host")
+    node.path = _p(params, "path", "ws-path", "obfs-uri", "uri")
+    headers = _p(params, "ws-headers", "headers")
+    if headers:
+        for part in re.split(r"[|;]", headers):
+            if ":" in part:
+                hname, hvalue = part.split(":", 1)
+                if hname.strip().lower() == "host" and not node.host:
+                    node.host = hvalue.strip()
+    node.service_name = _p(params, "grpc-service-name", "service-name",
+                           "servicename")
+    if node.transport in ("ws", "http", "httpupgrade", "xhttp") \
+            and not node.path:
+        node.path = "/"
+
+
+_KNOWN_NODE_KEYS = {
+    "sni", "tls-host", "tls-name", "servername", "server-name", "peer",
+    "client-fingerprint", "fingerprint", "fp", "alpn",
+    "skip-cert-verify", "insecure", "allowinsecure", "tls-verification",
+    "pin-sha256", "pinsha256", "server-cert-fingerprint-sha256", "flow",
+    "public-key", "pbk", "reality-public-key", "short-id", "sid",
+    "reality-short-id", "transport", "network", "net", "ws", "host",
+    "ws-host", "obfs-host", "path", "ws-path", "obfs-uri", "uri",
+    "ws-headers", "headers", "grpc-service-name", "service-name",
+    "servicename", "password", "username", "uuid", "id", "method",
+    "encrypt-method", "cipher", "tls", "over-tls", "obfs",
+    "obfs-password", "ports", "mport", "hop-interval", "up", "down",
+    "up-mbps", "down-mbps", "congestion-controller",
+    "congestion-control", "udp-relay-mode", "reduce-rtt", "zero-rtt",
+    "plugin", "plugin-opts", "packet-encoding", "alterid", "alter-id",
+    "aid", "security", "encryption",
+}
+
+
+def _node_from_line_fields(kind: str, name: str, server: str, port: int,
+                           positional: list[str],
+                           params: dict[str, str]) -> Node:
+    """Shared Surge/Loon/QX field mapping onto the unified Node."""
+    _check_unknown_keys(kind, params, _KNOWN_NODE_KEYS)
+    node = Node(kind, _check_server(kind, server), port,
+                name=_clean_name(name))
+    pos = list(positional)
+    def take() -> str:
+        return pos.pop(0) if pos else ""
+    if kind == "ss":
+        method = _p(params, "method", "encrypt-method", "cipher")
+        password = _p(params, "password")
+        if not method and pos:
+            method = take()
+        if not password and pos:
+            password = take()
+        node.method = method.strip().lower()
+        node.password = password
+        if not node.method or not _SS_METHOD_RE.match(node.method):
+            raise _fail(kind, "missing or invalid cipher method")
+        if not node.password:
+            raise _fail(kind, "missing password")
+        _apply_node_line_common(node, params)
+        obfs = _p(params, "obfs").lower()
+        if obfs in ("http", "tls"):
+            node.plugin = f"obfs-local;obfs={obfs}"
+            if node.host:
+                node.plugin += f";obfs-host={node.host}"
+        elif obfs in ("ws", "wss"):
+            node.plugin = "v2ray-plugin;mode=websocket"
+            if node.host:
+                node.plugin += f";host={node.host}"
+            if node.path and node.path != "/":
+                node.plugin += f";path={node.path}"
+            if obfs == "wss":
+                node.plugin += ";tls"
+            node.transport = "tcp"  # transport lives in the plugin
+        elif obfs and obfs not in ("none", "tcp"):
+            raise _fail(kind, f"unsupported obfs type '{obfs}'")
+        plugin = _p(params, "plugin")
+        if plugin and not node.plugin:
+            node.plugin = plugin
+            opts = _p(params, "plugin-opts")
+            if opts:
+                node.plugin += ";" + opts.replace(",", ";")
+        node.security = "none"
+        node.sni = ""
+        return node
+    if kind in ("vmess", "vless"):
+        uuid = _p(params, "username", "uuid", "id", "password") or take()
+        node.uuid = _check_uuid(kind, uuid)
+        if kind == "vmess":
+            node.cipher = _p(params, "encrypt-method", "method",
+                             "cipher", "encryption", default="auto")
+            try:
+                node.alter_id = int(_p(params, "alterid", "alter-id",
+                                       "aid", default="0") or 0)
+            except ValueError:
+                raise _fail(kind, "alterId is not a number") from None
+        _apply_node_line_common(node, params)
+        if node.security != "reality":
+            tls_on = _p_bool(params, "tls", "over-tls") or \
+                _p(params, "obfs").lower() == "wss" or \
+                _p(params, "security").lower() == "tls"
+            node.security = "tls" if tls_on else "none"
+        node.packet_encoding = _p(params, "packet-encoding")
+        return _finish_tls_node(node)
+    if kind == "trojan":
+        node.password = _p(params, "password") or take()
+        if not node.password:
+            raise _fail(kind, "missing password")
+        node.security = "tls"
+        _apply_node_line_common(node, params)
+        if node.reality_public_key:
+            node.security = "reality"
+        return _finish_tls_node(node)
+    if kind == "hysteria2":
+        node.password = _p(params, "password") or take()
+        if not node.password:
+            raise _fail(kind, "missing password")
+        node.security = "tls"
+        _apply_node_line_common(node, params)
+        obfs = _p(params, "obfs").lower()
+        if obfs and obfs not in ("none",):
+            if obfs not in ("salamander", "gecko"):
+                raise _fail(kind, f"unsupported obfs type '{obfs}'")
+            node.obfs = obfs
+            node.obfs_password = _p(params, "obfs-password")
+            if not node.obfs_password:
+                raise _fail(kind, "obfs is set but obfs-password "
+                            "is missing")
+        node.ports = _p(params, "ports", "mport",
+                        "port-hopping").replace(";", ",")
+        node.hop_interval = _p(params, "hop-interval",
+                               "port-hopping-interval")
+        node.up = _p(params, "up", "up-mbps", "upload-bandwidth")
+        node.down = _p(params, "down", "down-mbps",
+                       "download-bandwidth")
+        if not node.alpn:
+            node.alpn = ["h3"]
+        return _finish_tls_node(node)
+    if kind == "tuic":
+        uuid = _p(params, "username", "uuid", "id")
+        password = _p(params, "password")
+        if not uuid and pos:
+            uuid = take()
+        if not password and pos:
+            password = take()
+        node.uuid = _check_uuid(kind, uuid)
+        node.password = password
+        if not node.password:
+            raise _fail(kind, "missing password")
+        node.security = "tls"
+        _apply_node_line_common(node, params)
+        node.congestion_control = _p(
+            params, "congestion-controller", "congestion-control",
+            default="bbr").lower()
+        node.udp_relay_mode = _p(params, "udp-relay-mode",
+                                 default="native").lower()
+        node.zero_rtt = _p_bool(params, "reduce-rtt", "zero-rtt")
+        if node.congestion_control not in ("cubic", "new_reno", "bbr"):
+            raise _fail(kind, "unsupported congestion-controller "
+                        f"'{node.congestion_control}'")
+        if node.udp_relay_mode not in ("native", "quic"):
+            raise _fail(kind, "unsupported udp-relay-mode "
+                        f"'{node.udp_relay_mode}'")
+        if not node.alpn:
+            node.alpn = ["h3"]
+        return _finish_tls_node(node)
+    raise _fail(kind, "unsupported node type")  # pragma: no cover
+
+
+def parse_node_line(line: str) -> Node | None:
+    """Parse one Surge/Loon/Quantumult X node line.
+
+    Returns None for built-ins and policy groups (direct/reject/
+    select/url-test/...), raises GenerateError for anything else it
+    cannot map. Formats (best effort, see docs/generator-v2.md):
+
+    * Surge/Loon: ``Name = trojan, server, 443, password=..., sni=...``
+      (Loon also uses positional credentials, e.g.
+      ``Name = Shadowsocks, server, 443, aes-256-gcm, "password"``)
+    * Quantumult X: ``trojan=server:443, password=..., tag=Name``
+    """
+    text = (line or "").strip()
+    if not text or text.startswith(("#", ";", "//")):
+        return None
+    if len(text) > _MAX_LINK_LEN:
+        raise GenerateError("node line is too long")
+    # Quantumult X: proto=host:port, key=value, ..., tag=Name
+    qx = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*([^,]+)(?:,(.*))?$",
+                  text, re.S)
+    if qx and qx.group(1).lower() in (
+            set(_NODE_LINE_TYPES) | _NODE_LINE_UNSUPPORTED) \
+            and ":" in qx.group(2):
+        raw_type = qx.group(1).lower()
+        if raw_type in _NODE_LINE_UNSUPPORTED:
+            raise _fail(raw_type, "unsupported node type in node line")
+        kind = _NODE_LINE_TYPES[raw_type]
+        server, port = _split_host_port(kind, qx.group(2).strip())
+        tokens = _csv_split(kind, qx.group(3) or "") \
+            if qx.group(3) else []
+        positional, params = _split_params(tokens)
+        if positional:
+            raise _fail(kind, "unexpected positional field in "
+                        "Quantumult X node line")
+        return _node_from_line_fields(
+            kind, _p(params, "tag", "remark"), server, port, [], params)
+    # Surge/Loon: Name = type, server, port, ...
+    match = re.match(r"^([^=]+?)\s*=\s*([A-Za-z][A-Za-z0-9_-]*)\s*"
+                     r"(?:,(.*))?$", text, re.S)
+    if not match:
+        raise GenerateError("unrecognised node line (expected a share "
+                            "link, Surge/Loon 'Name = type, server, "
+                            "port, ...', or Quantumult X "
+                            "'type=server:port, ...')")
+    name, raw_type = match.group(1).strip(), match.group(2).lower()
+    if raw_type in _NODE_LINE_SKIP:
+        return None
+    if raw_type in _NODE_LINE_UNSUPPORTED:
+        raise _fail(raw_type, "unsupported node type in node line")
+    if raw_type not in _NODE_LINE_TYPES:
+        raise GenerateError(f"unrecognised node-line type '{raw_type}'")
+    kind = _NODE_LINE_TYPES[raw_type]
+    tokens = _csv_split(kind, match.group(3) or "") if match.group(3) \
+        else []
+    if len(tokens) < 2:
+        raise _fail(kind, "node line needs at least server and port")
+    server = tokens[0].strip().strip("[]")
+    port = _check_port(kind, tokens[1])
+    positional, params = _split_params(tokens[2:])
+    return _node_from_line_fields(kind, name, server, port,
+                                  positional, params)
+
+
+def _looks_like_node_line(line: str) -> bool:
+    text = line.strip()
+    qx = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*[^,]*:[0-9]+(?:,|$)",
+                  text)
+    if qx and qx.group(1).lower() in (
+            set(_NODE_LINE_TYPES) | _NODE_LINE_UNSUPPORTED):
+        return True
+    match = re.match(r"^[^=]+?=\s*([A-Za-z][A-Za-z0-9_-]*)\s*(?:,|$)",
+                     text)
+    return bool(match) and match.group(1).lower() in (
+        set(_NODE_LINE_TYPES) | _NODE_LINE_SKIP
+        | _NODE_LINE_UNSUPPORTED)
+
+
+def _extract_proxy_section_lines(text: str) -> list[str] | None:
+    """Lines under [Proxy] / [server_local] in a full client config.
+
+    Returns None when the text has no section headers at all (a bare
+    node list). When sections exist but none is a proxy section, the
+    caller errors instead of guessing which lines are nodes.
+    """
+    lines = text.splitlines()
+    if not any(re.match(r"^\s*\[[^\]]+\]\s*$", ln) for ln in lines):
+        return None
+    out: list[str] = []
+    in_proxy = False
+    for raw in lines:
+        header = re.match(r"^\s*\[([^\]]+)\]\s*$", raw)
+        if header:
+            in_proxy = header.group(1).strip().lower() in (
+                "proxy", "server_local")
+            continue
+        if in_proxy and raw.strip() \
+                and not raw.strip().startswith(("#", ";", "//")):
+            out.append(raw.strip())
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # Subscription inputs: base64 link list, Clash/mihomo YAML proxies,
 # sing-box JSON outbounds. Only node information is taken; any routing or
@@ -585,8 +997,12 @@ def _node_from_clash(proxy: dict[str, Any]) -> Node | None:
     if ptype not in ("vless", "vmess", "trojan", "ss", "hysteria2", "tuic"):
         return None
     kind = ptype
+    port_value = proxy.get("port")
+    if (port_value is None or port_value == "") and proxy.get("ports"):
+        # Port-hopping-only hysteria2: first hopping port is the port.
+        port_value = re.split(r"[,\-:]", _as_str(proxy.get("ports")))[0]
     node = Node(kind, _check_server(kind, _as_str(proxy.get("server"))),
-                _check_port(kind, proxy.get("port")),
+                _check_port(kind, port_value),
                 name=_clean_name(_as_str(proxy.get("name"))))
     node.transport = _transport(kind, _as_str(proxy.get("network")) or "tcp")
     node.sni = _as_str(proxy.get("servername") or proxy.get("sni"))
@@ -597,10 +1013,17 @@ def _node_from_clash(proxy: dict[str, Any]) -> Node | None:
     grpc = proxy.get("grpc-opts") \
         if isinstance(proxy.get("grpc-opts"), dict) else {}
     h2 = proxy.get("h2-opts") if isinstance(proxy.get("h2-opts"), dict) else {}
+    xhttp = proxy.get("xhttp-opts") \
+        if isinstance(proxy.get("xhttp-opts"), dict) else {}
     headers = ws.get("headers") if isinstance(ws.get("headers"), dict) else {}
-    node.path = _as_str(ws.get("path") or h2.get("path"))
+    if _bool(ws.get("v2ray-http-upgrade", False)) \
+            and node.transport == "ws":
+        node.transport = "httpupgrade"
+    node.path = _as_str(ws.get("path") or h2.get("path")
+                        or xhttp.get("path"))
     node.host = _as_str(headers.get("Host") or headers.get("host")
-                        or (_as_list_str(h2.get("host")) or [""])[0])
+                        or (_as_list_str(h2.get("host")) or [""])[0]
+                        or xhttp.get("host"))
     node.service_name = _as_str(grpc.get("grpc-service-name"))
     if node.transport in ("ws", "http", "httpupgrade", "xhttp") \
             and not node.path:
@@ -619,6 +1042,7 @@ def _node_from_clash(proxy: dict[str, Any]) -> Node | None:
         elif _bool(proxy.get("tls", False)):
             node.security = "tls"
     elif ptype == "vmess":
+        node.packet_encoding = _as_str(proxy.get("packet-encoding"))
         node.cipher = _as_str(proxy.get("cipher")) or "auto"
         try:
             node.alter_id = int(proxy.get("alterId") or 0)
@@ -654,7 +1078,8 @@ def _node_from_clash(proxy: dict[str, Any]) -> Node | None:
         node.security = "tls"
         node.obfs = _as_str(proxy.get("obfs")).lower()
         node.obfs_password = _as_str(proxy.get("obfs-password"))
-        node.ports = _as_str(proxy.get("ports"))
+        node.ports = _as_str(proxy.get("ports")).replace(":", "-")
+        node.hop_interval = _hop_seconds(proxy.get("hop-interval"))
         node.up = _as_str(proxy.get("up"))
         node.down = _as_str(proxy.get("down"))
         node.pin_sha256 = _as_str(proxy.get("fingerprint")
@@ -685,8 +1110,13 @@ def _node_from_singbox(outbound: dict[str, Any]) -> Node | None:
     if otype not in ("vless", "vmess", "trojan", "ss", "hysteria2", "tuic"):
         return None
     kind = otype
+    port_value = outbound.get("server_port")
+    if port_value is None or port_value == "":
+        hopping = _as_list_str(outbound.get("server_ports"))
+        if hopping:
+            port_value = re.split(r"[,\-:]", hopping[0])[0]
     node = Node(kind, _check_server(kind, _as_str(outbound.get("server"))),
-                _check_port(kind, outbound.get("server_port")),
+                _check_port(kind, port_value),
                 name=_clean_name(_as_str(outbound.get("tag"))))
     tls = outbound.get("tls") if isinstance(outbound.get("tls"), dict) else {}
     reality = tls.get("reality") \
@@ -722,6 +1152,7 @@ def _node_from_singbox(outbound: dict[str, Any]) -> Node | None:
         node.flow = _as_str(outbound.get("flow"))
         node.packet_encoding = _as_str(outbound.get("packet_encoding"))
     elif otype == "vmess":
+        node.packet_encoding = _as_str(outbound.get("packet_encoding"))
         node.cipher = _as_str(outbound.get("security")) or "auto"
         try:
             node.alter_id = int(outbound.get("alter_id") or 0)
@@ -750,7 +1181,10 @@ def _node_from_singbox(outbound: dict[str, Any]) -> Node | None:
             if isinstance(outbound.get("obfs"), dict) else {}
         node.obfs = _as_str(obfs.get("type")).lower()
         node.obfs_password = _as_str(obfs.get("password"))
-        node.ports = ",".join(_as_list_str(outbound.get("server_ports")))
+        node.ports = ",".join(
+            p.replace(":", "-")
+            for p in _as_list_str(outbound.get("server_ports")))
+        node.hop_interval = _hop_seconds(outbound.get("hop_interval"))
         node.up = _as_str(outbound.get("up_mbps"))
         node.down = _as_str(outbound.get("down_mbps"))
         if not node.alpn:
@@ -766,6 +1200,141 @@ def _node_from_singbox(outbound: dict[str, Any]) -> Node | None:
     return _finish_tls_node(node)
 
 
+def _nodes_from_xray(outbound: dict[str, Any]) -> list[Node]:
+    """Xray outbound dict -> Nodes; [] for freedom/blackhole/dns/etc.
+
+    One outbound can carry several vnext/servers entries (and several
+    users per entry); each expands to its own Node, suffixed -2, -3...
+    so no endpoint is silently dropped. Raises GenerateError for a
+    recognised proxy protocol with malformed fields.
+    """
+    protocol = _as_str(outbound.get("protocol")).lower()
+    aliases = {"shadowsocks": "ss"}
+    protocol = aliases.get(protocol, protocol)
+    if protocol not in ("vless", "vmess", "trojan", "ss"):
+        return []
+    kind = protocol
+    settings = outbound.get("settings") \
+        if isinstance(outbound.get("settings"), dict) else {}
+    stream = outbound.get("streamSettings") \
+        if isinstance(outbound.get("streamSettings"), dict) else {}
+    base_name = _clean_name(_as_str(outbound.get("tag")))
+
+    def _stream_fields(node: Node) -> Node:
+        node.transport = _transport(
+            kind, _as_str(stream.get("network")) or "tcp")
+        security = _as_str(stream.get("security")).lower() or "none"
+        if security == "xtls":      # legacy XTLS == TLS + flow today
+            security = "tls"
+        if security not in ("none", "tls", "reality"):
+            raise _fail(kind, f"unsupported stream security '{security}'")
+        if kind == "trojan" and security == "none":
+            security = "tls"        # trojan implies TLS
+        node.security = security
+        tls = stream.get("tlsSettings") \
+            if isinstance(stream.get("tlsSettings"), dict) else {}
+        reality = stream.get("realitySettings") \
+            if isinstance(stream.get("realitySettings"), dict) else {}
+        if security == "tls":
+            node.sni = _as_str(tls.get("serverName"))
+            node.alpn = _as_list_str(tls.get("alpn"))
+            node.fingerprint = _as_str(tls.get("fingerprint"))
+            node.insecure = _bool(tls.get("allowInsecure", False))
+            node.pin_sha256 = _as_str(
+                tls.get("pinnedPeerCertSha256")
+                or tls.get("pinSHA256"))
+        elif security == "reality":
+            node.sni = _as_str(reality.get("serverName"))
+            node.fingerprint = _as_str(reality.get("fingerprint"))
+            node.reality_public_key = _as_str(reality.get("publicKey"))
+            node.reality_short_id = _as_str(reality.get("shortId"))
+            node.reality_spider_x = _as_str(reality.get("spiderX"))
+        ws = stream.get("wsSettings") \
+            if isinstance(stream.get("wsSettings"), dict) else {}
+        grpc = stream.get("grpcSettings") \
+            if isinstance(stream.get("grpcSettings"), dict) else {}
+        http = stream.get("httpSettings") \
+            if isinstance(stream.get("httpSettings"), dict) else {}
+        upgrade = stream.get("httpupgradeSettings") \
+            if isinstance(stream.get("httpupgradeSettings"), dict) else {}
+        xhttp = stream.get("xhttpSettings") \
+            if isinstance(stream.get("xhttpSettings"), dict) else {}
+        tcp = stream.get("tcpSettings") \
+            if isinstance(stream.get("tcpSettings"), dict) else {}
+        header = tcp.get("header") if isinstance(tcp.get("header"), dict) \
+            else {}
+        node.header_type = _as_str(header.get("type")).lower()
+        if node.header_type == "none":
+            node.header_type = ""
+        headers = ws.get("headers") \
+            if isinstance(ws.get("headers"), dict) else {}
+        node.path = _as_str(ws.get("path") or http.get("path")
+                            or upgrade.get("path") or xhttp.get("path"))
+        node.host = _as_str(
+            headers.get("Host") or headers.get("host")
+            or (_as_list_str(http.get("host")) or [""])[0]
+            or upgrade.get("host") or xhttp.get("host")
+            or grpc.get("authority"))
+        node.service_name = _as_str(grpc.get("serviceName"))
+        if node.transport in ("ws", "http", "httpupgrade", "xhttp") \
+                and not node.path:
+            node.path = "/"
+        return _finish_tls_node(node)
+
+    entries: list[tuple[str, Any, dict[str, Any]]] = []
+    if protocol in ("vless", "vmess"):
+        for vnext in settings.get("vnext") or []:
+            if not isinstance(vnext, dict):
+                continue
+            users = [u for u in vnext.get("users") or []
+                     if isinstance(u, dict)] or [{}]
+            for user in users:
+                entries.append((_as_str(vnext.get("address")),
+                                vnext.get("port"), user))
+    else:
+        for server in settings.get("servers") or []:
+            if isinstance(server, dict):
+                entries.append((_as_str(server.get("address")),
+                                server.get("port"), server))
+    if not entries:
+        raise _fail(kind, "outbound has no vnext/servers entries")
+    nodes: list[Node] = []
+    for index, (address, port, entry) in enumerate(entries, 1):
+        name = base_name if index == 1 or not base_name \
+            else f"{base_name}-{index}"
+        node = Node(kind, _check_server(kind, address),
+                    _check_port(kind, port), name=name)
+        if protocol in ("vless", "vmess"):
+            node.uuid = _check_uuid(kind, _as_str(entry.get("id")))
+        if protocol == "vless":
+            encryption = _as_str(entry.get("encryption") or "none").lower()
+            if encryption not in ("", "none"):
+                raise _fail(kind,
+                            f"unsupported encryption '{encryption}'")
+            node.flow = _as_str(entry.get("flow"))
+        elif protocol == "vmess":
+            node.cipher = _as_str(entry.get("security")) or "auto"
+            try:
+                node.alter_id = int(entry.get("alterId") or 0)
+            except (TypeError, ValueError):
+                raise _fail(kind, "alterId is not a number") from None
+        elif protocol == "trojan":
+            node.password = _as_str(entry.get("password"))
+            if not node.password:
+                raise _fail(kind, "missing password")
+            node.flow = _as_str(entry.get("flow"))
+        elif protocol == "ss":
+            node.method = _as_str(entry.get("method")).lower()
+            node.password = _as_str(entry.get("password"))
+            if not node.method or not _SS_METHOD_RE.match(node.method):
+                raise _fail(kind, "missing or invalid cipher method")
+            if not node.password:
+                raise _fail(kind, "missing password")
+        nodes.append(_stream_fields(node))
+    return nodes
+
+
+
 def _collect(nodes: list[Node | None], what: str) -> list[Node]:
     out = [n for n in nodes if n is not None]
     if not out:
@@ -776,28 +1345,41 @@ def _collect(nodes: list[Node | None], what: str) -> list[Node]:
 
 
 def _parse_link_lines(lines: list[str]) -> list[Node] | None:
-    """Parse every non-empty, non-comment line as a link; None if the
-    text is not a link list at all (first content line has no scheme)."""
+    """Parse share links and/or Surge/QX/Loon node lines, mixed freely.
+
+    Returns None when the text is not a node list at all (first
+    content line is neither a link nor a node line), so the caller
+    can try the base64-blob form. Built-in/group lines are skipped.
+    """
     content = [ln.strip() for ln in lines
-               if ln.strip() and not ln.strip().startswith("#")]
+               if ln.strip()
+               and not ln.strip().startswith(("#", ";", "//"))]
     if not content:
         return None
-    if "://" not in content[0]:
+    if "://" not in content[0] and not _looks_like_node_line(content[0]):
         return None
-    nodes = []
+    nodes: list[Node] = []
     for index, line in enumerate(content, 1):
         try:
-            nodes.append(parse_link(line))
+            if "://" in line.split("=", 1)[0] or "://" in line[:16]:
+                nodes.append(parse_link(line))
+            else:
+                node = parse_node_line(line)
+                if node is not None:
+                    nodes.append(node)
         except GenerateError as exc:
             raise GenerateError(f"line {index}: {exc}") from None
-    return _collect(nodes, "link list")
+    return _collect(nodes, "node list")
 
 
 def parse_subscription_text(text: str, _depth: int = 0) -> list[Node]:
     """Parse subscription content in any supported form.
 
-    Accepts: a plain link list, a base64-encoded link list, Clash/mihomo
-    YAML with a proxies: list, or sing-box JSON with outbounds.
+    Accepts: a plain link list, Surge/Quantumult X/Loon node lines
+    (bare, or a full client config's [Proxy] / [server_local]
+    section), a base64-encoded link list, Clash/mihomo YAML (a bare
+    proxies: list or a full config -- only proxies are taken, groups
+    and rules are ignored), or sing-box JSON with outbounds.
     """
     if not isinstance(text, str):
         raise GenerateError("subscription content must be text")
@@ -822,15 +1404,36 @@ def _parse_subscription_text(text: str, depth: int) -> list[Node]:
         except (json.JSONDecodeError, ValueError, RecursionError):
             raise GenerateError("subscription JSON is invalid") from None
         if isinstance(data, dict) and isinstance(data.get("outbounds"), list):
+            outbounds = [o for o in data["outbounds"]
+                         if isinstance(o, dict)]
+            if any(isinstance(o.get("protocol"), str) for o in outbounds):
+                return _collect(
+                    [node for o in outbounds
+                     for node in _nodes_from_xray(o)],
+                    "Xray JSON outbounds")
             return _collect(
-                [_node_from_singbox(o) for o in data["outbounds"]
-                 if isinstance(o, dict)], "sing-box JSON outbounds")
+                [_node_from_singbox(o) for o in outbounds],
+                "sing-box JSON outbounds")
         if isinstance(data, dict) and isinstance(data.get("proxies"), list):
             return _collect(
                 [_node_from_clash(p) for p in data["proxies"]
                  if isinstance(p, dict)], "Clash JSON proxies")
         raise GenerateError("subscription JSON has no outbounds/proxies list")
-    # YAML subscription: a proxies: list (possibly the whole document).
+    # Full Surge/Loon/Quantumult X config: only the proxy section.
+    section_lines = _extract_proxy_section_lines(text)
+    if section_lines is not None:
+        if not section_lines:
+            raise GenerateError(
+                "client config has no [Proxy] / [server_local] node "
+                "lines to take nodes from")
+        nodes = _parse_link_lines(section_lines)
+        if nodes is None:  # pragma: no cover - section lines checked
+            raise GenerateError("no usable proxy nodes in client config")
+        return nodes
+    # YAML subscription: a proxies: list, or a full Clash/mihomo
+    # config (proxy-groups/rules/dns are ignored by design; only the
+    # proxies are extracted). proxy-providers alone carry no inline
+    # nodes -- fetching them would be another network action.
     if re.search(r"^proxies\s*:", text, re.M):
         from .cores import parse_yaml_subset
         try:
@@ -838,11 +1441,15 @@ def _parse_subscription_text(text: str, depth: int) -> list[Node]:
         except (ValueError, RecursionError):
             raise GenerateError("subscription YAML is invalid") from None
         proxies = data.get("proxies") if isinstance(data, dict) else None
-        if not isinstance(proxies, list):
+        if not isinstance(proxies, list) or not proxies:
             raise GenerateError("subscription YAML has no proxies list")
         return _collect(
             [_node_from_clash(p) for p in proxies if isinstance(p, dict)],
             "Clash YAML proxies")
+    if re.search(r"^proxy-providers\s*:", text, re.M):
+        raise GenerateError(
+            "Clash config has proxy-providers but no inline proxies; "
+            "pass the provider subscription itself instead")
     nodes = _parse_link_lines(text.splitlines())
     if nodes is not None:
         return nodes
@@ -853,7 +1460,8 @@ def _parse_subscription_text(text: str, depth: int) -> list[Node]:
         return parse_subscription_text(decoded, _depth=depth + 1)
     raise GenerateError(
         "unrecognised subscription format (expected a share-link list, "
-        "base64 link list, Clash YAML proxies, or sing-box JSON outbounds)")
+        "Surge/Quantumult X/Loon node lines, base64 link list, Clash "
+        "YAML proxies, or sing-box JSON outbounds)")
 
 
 # --------------------------------------------------------------------------- #
@@ -1087,7 +1695,8 @@ def load_nodes(source: str, *, stdin_text: str | None = None,
 # YAML parser could misread. Round-trips through cores.parse_yaml_subset.
 # --------------------------------------------------------------------------- #
 
-_PLAIN_YAML_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-/+@]*$")
+_PLAIN_YAML_RE = re.compile(
+    r"^[A-Za-z_一-鿿][A-Za-z0-9_.\-/+@一-鿿]*$")
 _YAML_WORDS = {"true", "false", "null", "yes", "no", "on", "off", "~"}
 
 
@@ -1145,6 +1754,10 @@ def dump_yaml(data: Any) -> str:
                 elif isinstance(item, list) and item:
                     lines.append(pad + "-")
                     emit(item, indent + 1)
+                elif isinstance(item, dict):
+                    lines.append(pad + "- {}")
+                elif isinstance(item, list):
+                    lines.append(pad + "- []")
                 else:
                     lines.append(f"{pad}- {_yaml_scalar(item)}")
         else:
@@ -1159,7 +1772,10 @@ def dump_yaml(data: Any) -> str:
 # --------------------------------------------------------------------------- #
 
 _RESERVED_NAMES = {"proxy", "direct", "block", "reject", "reject-drop",
-                   "pass", "compatible", "global", "dns-out"}
+                   "pass", "compatible", "global", "dns-out",
+                   "节点选择", "自动选择", "故障转移", "广告拦截",
+                   "应用净化", "苹果服务", "微软服务", "电报信息",
+                   "国外媒体", "全球直连", "漏网之鱼"}
 _XRAY_PROTOCOLS = {"vless", "vmess", "trojan", "ss"}
 
 
@@ -1200,6 +1816,21 @@ def _validate_nodes(nodes: list[Node], core: str) -> None:
             raise GenerateError(
                 "Xray does not support shadowsocks plugins; use "
                 "--core sing-box or --core mihomo for this node")
+        if node.protocol == "ss" and core != "xray" and (
+                node.transport != "tcp" or node.security != "none"):
+            raise GenerateError(
+                f"{core} shadowsocks nodes cannot carry the "
+                f"{node.transport}/{node.security} stream this node "
+                "uses; use --core xray for this node")
+        if node.protocol in ("hysteria2", "tuic") \
+                and node.transport != "tcp":
+            raise GenerateError(
+                f"{node.protocol} is QUIC-based and cannot use the "
+                f"{node.transport} transport")
+        if node.protocol == "trojan" and node.flow and core != "xray":
+            raise GenerateError(
+                f"{core} trojan nodes cannot carry flow "
+                f"'{node.flow}'; use --core xray for this node")
         if node.protocol == "ss" and node.plugin:
             plugin_name = node.plugin.split(";", 1)[0].strip().lower()
             if plugin_name not in ("obfs-local", "simple-obfs",
@@ -1283,6 +1914,8 @@ def _singbox_outbound(node: Node, tag: str) -> dict[str, Any]:
     elif node.protocol == "vmess":
         out["security"] = node.cipher or "auto"
         out["alter_id"] = node.alter_id
+        if node.packet_encoding:
+            out["packet_encoding"] = node.packet_encoding
     elif node.protocol in ("trojan", "hysteria2", "tuic"):
         out["password"] = node.password
     if node.protocol == "hysteria2":
@@ -1293,7 +1926,7 @@ def _singbox_outbound(node: Node, tag: str) -> dict[str, Any]:
             out["server_ports"] = [p.replace("-", ":")
                                    for p in node.ports.split(",")]
             if node.hop_interval:
-                interval = node.hop_interval
+                interval = _hop_seconds(node.hop_interval)
                 out["hop_interval"] = interval if re.search(
                     r"[a-z]$", interval) else interval + "s"
         for key, value in (("up_mbps", node.up), ("down_mbps", node.down)):
@@ -1432,6 +2065,8 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
     if node.protocol == "vmess":
         out["alterId"] = node.alter_id
         out["cipher"] = node.cipher or "auto"
+        if node.packet_encoding:
+            out["packet-encoding"] = node.packet_encoding
     if node.protocol in ("trojan", "hysteria2", "tuic"):
         out["password"] = node.password
     if node.protocol == "vless" and node.flow:
@@ -1444,6 +2079,9 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
             out["obfs-password"] = node.obfs_password
         if node.ports:
             out["ports"] = node.ports
+            hop = _hop_seconds(node.hop_interval)
+            if hop.isdigit():
+                out["hop-interval"] = int(hop)
         if node.up:
             out["up"] = node.up if re.search(r"[a-zA-Z]", node.up) \
                 else f"{node.up} Mbps"
@@ -1561,6 +2199,154 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
     return config
 
 
+
+# --------------------------------------------------------------------------- #
+# ACL4SSR-style profile. Group names follow the de-facto standard
+# naming Chinese users already know from ACL4SSR/subconverter
+# templates; the structure here is our own. Rule data is *linked*,
+# never bundled (ACL4SSR is CC-BY-SA-4.0; this project is MIT):
+# mihomo rule-providers point at the ACL4SSR lists via the jsDelivr
+# mirror, sing-box rule-sets point at SagerNet's sing-geosite.
+#
+# sing-box deviations, by necessity: there is no fallback outbound
+# (故障转移 is a urltest with a large tolerance, i.e. sticky rather
+# than first-alive) and no block outbound in current sing-box
+# (广告拦截/应用净化 are route/DNS reject rules, not selectors --
+# delete those rules to stop blocking ads). mihomo gets the full
+# group structure including 广告拦截/应用净化 selectors.
+# --------------------------------------------------------------------------- #
+
+ACL4SSR_GROUPS = ("节点选择", "自动选择", "故障转移", "广告拦截",
+                  "应用净化", "苹果服务", "微软服务", "电报信息",
+                  "国外媒体", "全球直连", "漏网之鱼")
+_ACL4SSR_LISTS = ("LocalAreaNetwork", "BanAD", "BanProgramAD",
+                  "ProxyMedia", "GoogleCN", "ProxyGFWlist",
+                  "ChinaDomain")
+_HEALTH_URL = "http://www.gstatic.com/generate_204"
+
+
+def _singbox_acl4ssr_config(nodes: list[Node], names: list[str],
+                            platform: str) -> dict[str, Any]:
+    config = _singbox_config(nodes, names, "split", platform)
+    # Remote DNS goes through the manual selector now, not "proxy".
+    for server in config["dns"]["servers"]:
+        if server.get("detour") == "proxy":
+            server["detour"] = "节点选择"
+    # Ads are rejected at DNS level too (before the FakeIP rule).
+    config["dns"]["rules"].insert(
+        1, {"rule_set": ["geosite-category-ads-all"],
+            "action": "reject"})
+    groups: list[dict[str, Any]] = [
+        {"type": "selector", "tag": "节点选择",
+         "outbounds": ["自动选择", "故障转移"] + list(names) + ["direct"],
+         "default": "自动选择"},
+        {"type": "urltest", "tag": "自动选择", "outbounds": list(names),
+         "url": _HEALTH_URL, "interval": "5m", "tolerance": 50},
+        # No fallback outbound in sing-box: a sticky urltest is the
+        # closest approximation (switches only when clearly worse).
+        {"type": "urltest", "tag": "故障转移", "outbounds": list(names),
+         "url": _HEALTH_URL, "interval": "5m", "tolerance": 300},
+        {"type": "selector", "tag": "苹果服务",
+         "outbounds": ["direct", "节点选择"], "default": "direct"},
+        {"type": "selector", "tag": "微软服务",
+         "outbounds": ["direct", "节点选择"], "default": "direct"},
+        {"type": "selector", "tag": "电报信息",
+         "outbounds": ["节点选择", "direct"], "default": "节点选择"},
+        {"type": "selector", "tag": "全球直连",
+         "outbounds": ["direct", "节点选择"], "default": "direct"},
+        {"type": "selector", "tag": "漏网之鱼",
+         "outbounds": ["节点选择", "direct"], "default": "节点选择"},
+    ]
+    node_outbounds = [_singbox_outbound(n, t)
+                      for n, t in zip(nodes, names)]
+    config["outbounds"] = groups + node_outbounds + [
+        {"type": "direct", "tag": "direct"}]
+    config["route"]["rules"] = [
+        {"action": "sniff"},
+        {"protocol": "dns", "action": "hijack-dns"},
+        {"ip_is_private": True, "outbound": "全球直连"},
+        # 广告拦截: reject action (no block outbound in sing-box).
+        {"rule_set": ["geosite-category-ads-all"], "action": "reject"},
+        {"rule_set": ["geosite-apple"], "outbound": "苹果服务"},
+        {"domain_suffix": _APPLE_SUFFIXES, "outbound": "苹果服务"},
+        {"rule_set": ["geosite-microsoft"], "outbound": "微软服务"},
+        {"rule_set": ["geosite-telegram"], "outbound": "电报信息"},
+        {"rule_set": ["geosite-cn", "geoip-cn"], "outbound": "全球直连"},
+    ]
+    config["route"]["final"] = "漏网之鱼"
+    extra_sets = []
+    for tag, detour in (("geosite-category-ads-all", "节点选择"),
+                        ("geosite-apple", "direct"),
+                        ("geosite-microsoft", "direct"),
+                        ("geosite-telegram", "节点选择")):
+        extra_sets.append({
+            "tag": tag, "type": "remote", "format": "binary",
+            "url": "https://raw.githubusercontent.com/SagerNet/"
+                   f"sing-geosite/rule-set/{tag}.srs",
+            "download_detour": detour, "update_interval": "24h"})
+    config["route"]["rule_set"] = \
+        [dict(rs) for rs in _CN_RULE_SETS] + extra_sets
+    return config
+
+
+def _mihomo_acl4ssr_config(nodes: list[Node], names: list[str],
+                           platform: str) -> dict[str, Any]:
+    config = _mihomo_config(nodes, names, "split", platform)
+    config["dns"]["nameserver"] = [
+        "https://1.1.1.1/dns-query#节点选择"]
+    config["proxy-groups"] = [
+        {"name": "节点选择", "type": "select",
+         "proxies": ["自动选择", "故障转移"] + list(names) + ["DIRECT"]},
+        {"name": "自动选择", "type": "url-test", "proxies": list(names),
+         "url": _HEALTH_URL, "interval": 300, "tolerance": 50},
+        {"name": "故障转移", "type": "fallback", "proxies": list(names),
+         "url": _HEALTH_URL, "interval": 300},
+        {"name": "广告拦截", "type": "select",
+         "proxies": ["REJECT", "DIRECT"]},
+        {"name": "应用净化", "type": "select",
+         "proxies": ["REJECT", "DIRECT"]},
+        {"name": "苹果服务", "type": "select",
+         "proxies": ["DIRECT", "节点选择"]},
+        {"name": "微软服务", "type": "select",
+         "proxies": ["DIRECT", "节点选择"]},
+        {"name": "电报信息", "type": "select",
+         "proxies": ["节点选择", "DIRECT"]},
+        {"name": "国外媒体", "type": "select",
+         "proxies": ["节点选择", "DIRECT"]},
+        {"name": "全球直连", "type": "select",
+         "proxies": ["DIRECT", "节点选择"]},
+        {"name": "漏网之鱼", "type": "select",
+         "proxies": ["节点选择", "DIRECT"]},
+    ]
+    # Link-only rule data (CC-BY-SA upstream, not bundled), fetched
+    # through the jsDelivr mirror for mainland reachability.
+    config["rule-providers"] = {
+        name: {
+            "type": "http", "behavior": "classical", "format": "text",
+            "interval": 86400,
+            "url": "https://cdn.jsdelivr.net/gh/ACL4SSR/ACL4SSR"
+                   f"@master/Clash/{name}.list",
+            "path": f"./ruleset/{name}.list",
+        } for name in _ACL4SSR_LISTS
+    }
+    config["rules"] = [
+        "RULE-SET,LocalAreaNetwork,全球直连",
+        "GEOIP,private,全球直连,no-resolve",
+        "RULE-SET,BanAD,广告拦截",
+        "RULE-SET,BanProgramAD,应用净化",
+        "GEOSITE,apple,苹果服务",
+        "GEOSITE,microsoft,微软服务",
+        "GEOSITE,telegram,电报信息",
+        "RULE-SET,ProxyMedia,国外媒体",
+        "RULE-SET,GoogleCN,全球直连",
+        "RULE-SET,ProxyGFWlist,节点选择",
+        "RULE-SET,ChinaDomain,全球直连",
+        "GEOIP,CN,全球直连,no-resolve",
+        "MATCH,漏网之鱼",
+    ]
+    return config
+
+
 def _xray_stream(node: Node) -> dict[str, Any]:
     stream: dict[str, Any] = {"network": node.transport}
     if node.transport == "ws":
@@ -1630,9 +2416,12 @@ def _xray_outbound(node: Node, tag: str) -> dict[str, Any]:
         out["settings"] = {"vnext": [{"address": node.server,
                                       "port": node.port, "users": [user]}]}
     elif node.protocol == "trojan":
-        out["settings"] = {"servers": [{"address": node.server,
-                                        "port": node.port,
-                                        "password": node.password}]}
+        server: dict[str, Any] = {"address": node.server,
+                                  "port": node.port,
+                                  "password": node.password}
+        if node.flow:
+            server["flow"] = node.flow
+        out["settings"] = {"servers": [server]}
     elif node.protocol == "ss":
         out["protocol"] = "shadowsocks"
         out["settings"] = {"servers": [{"address": node.server,
@@ -1663,15 +2452,16 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
         })
     # Xray has no TUN inbound of its own; mobile embeds use the socks
     # inbound behind the platform VPN tunnel.
-    tags = names if len(names) > 1 else ["proxy"]
-    outbounds = [_xray_outbound(n, t) for n, t in zip(nodes, tags)]
+    # Keep the node's own name as its tag (conversion round-trips
+    # names); _unique_names already kept it clear of direct/block.
+    outbounds = [_xray_outbound(n, t) for n, t in zip(nodes, names)]
     outbounds.append({"tag": "direct", "protocol": "freedom"})
     outbounds.append({"tag": "block", "protocol": "blackhole"})
     if len(names) > 1:
         target = {"balancerTag": "balancer"}
         balancers = [{"tag": "balancer", "selector": list(names)}]
     else:
-        target = {"outboundTag": "proxy"}
+        target = {"outboundTag": names[0]}
         balancers = []
     rules: list[dict[str, Any]] = []
     if split:
@@ -1711,7 +2501,19 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
     return config
 
 
-_BUILDERS = {"sing-box": _singbox_config, "mihomo": _mihomo_config,
+def _build_singbox(nodes, names, profile, platform):
+    if profile == "acl4ssr":
+        return _singbox_acl4ssr_config(nodes, names, platform)
+    return _singbox_config(nodes, names, profile, platform)
+
+
+def _build_mihomo(nodes, names, profile, platform):
+    if profile == "acl4ssr":
+        return _mihomo_acl4ssr_config(nodes, names, platform)
+    return _mihomo_config(nodes, names, profile, platform)
+
+
+_BUILDERS = {"sing-box": _build_singbox, "mihomo": _build_mihomo,
              "xray": _xray_config}
 
 
@@ -1728,12 +2530,17 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
     if platform not in PLATFORMS:
         raise GenerateError(f"unknown platform '{platform}' "
                             f"(expected {', '.join(PLATFORMS)})")
+    if profile == "acl4ssr" and core == "xray":
+        raise GenerateError(
+            "the acl4ssr profile targets mihomo/sing-box group "
+            "structure; Xray has no proxy groups -- use --profile "
+            "split for Xray")
     _validate_nodes(nodes, core)
     return _BUILDERS[core](nodes, _unique_names(nodes), profile, platform)
 
 
 def render_config(config: dict[str, Any], core: str) -> str:
-    if core == "mihomo":
+    if core in ("mihomo", "hysteria2"):
         return dump_yaml(config)
     return json.dumps(config, ensure_ascii=False, indent=2,
                       sort_keys=True) + "\n"
@@ -1766,6 +2573,520 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
     return render_config(config, core), findings
 
 
+
+# --------------------------------------------------------------------------- #
+# Server-side generation: sing-box / Xray Reality servers and a
+# Hysteria2 server, from requirements rather than node links.
+#
+# Key material comes only from the ``secrets`` module (OS CSPRNG):
+# Reality X25519 private keys, UUIDs, shortIds, passwords. Private
+# keys and passwords live in the generated config (the deliverable,
+# written 0600 atomically) and in an explicitly requested client
+# link -- never in logs, summaries, error messages, or reprs.
+# Store the generated server config like a credential: anyone with
+# the Reality private key or Hysteria2 password can impersonate or
+# use the server. Back it up somewhere safe; it cannot be recovered
+# from the client link (the public key does not reveal the private).
+# --------------------------------------------------------------------------- #
+
+_HOSTNAME_RE = re.compile(
+    r"^(?=.{1,253}$)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)"
+    r"(\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$")
+
+
+def _x25519(scalar: bytes, u_coordinate: bytes) -> bytes:
+    """X25519 (RFC 7748) with the standard scalar clamping.
+
+    Pure Python so the generator stays zero-dependency; used once
+    per server generation to derive the Reality public key, so the
+    constant-time properties of a native implementation are not
+    load-bearing here (no attacker-controlled inputs, no oracle).
+    """
+    p = 2 ** 255 - 19
+    k = bytearray(scalar)
+    k[0] &= 248
+    k[31] &= 127
+    k[31] |= 64
+    n = int.from_bytes(k, "little")
+    x1 = int.from_bytes(u_coordinate, "little") & ((1 << 255) - 1)
+    x2, z2, x3, z3, swap = 1, 0, x1, 1, 0
+    a24 = 121665
+    for t in range(254, -1, -1):
+        bit = (n >> t) & 1
+        swap ^= bit
+        if swap:
+            x2, x3 = x3, x2
+            z2, z3 = z3, z2
+        swap = bit
+        a = (x2 + z2) % p
+        aa = a * a % p
+        b = (x2 - z2) % p
+        bb = b * b % p
+        e = (aa - bb) % p
+        c = (x3 + z3) % p
+        d = (x3 - z3) % p
+        da = d * a % p
+        cb = c * b % p
+        x3 = (da + cb) ** 2 % p
+        z3 = x1 * (da - cb) ** 2 % p
+        x2 = aa * bb % p
+        z2 = e * (aa + a24 * e) % p
+    if swap:
+        x2, x3 = x3, x2
+        z2, z3 = z3, z2
+    result = x2 * pow(z2, p - 2, p) % p
+    return result.to_bytes(32, "little")
+
+
+def _b64url_nopad(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _generate_uuid() -> str:
+    raw = bytearray(secrets.token_bytes(16))
+    raw[6] = (raw[6] & 0x0F) | 0x40   # version 4
+    raw[8] = (raw[8] & 0x3F) | 0x80   # variant 10xx
+    hexed = raw.hex()
+    return (f"{hexed[:8]}-{hexed[8:12]}-{hexed[12:16]}-"
+            f"{hexed[16:20]}-{hexed[20:]}")
+
+
+def reality_keypair() -> tuple[str, str]:
+    """(private_key, public_key), base64url-unpadded, secrets-drawn."""
+    private = secrets.token_bytes(32)
+    public = _x25519(private, (9).to_bytes(32, "little"))
+    return _b64url_nopad(private), _b64url_nopad(public)
+
+
+@dataclass
+class ServerResult:
+    """Generated server config. Secret-bearing fields never repr."""
+    core: str
+    protocol: str
+    text: str = field(repr=False)
+    findings: list[Finding] = field(default_factory=list)
+    client_link: str = field(default="", repr=False)
+    warnings: tuple[str, ...] = ()
+
+
+def _check_hostname(kind: str, value: str, what: str) -> str:
+    value = (value or "").strip().rstrip(".")
+    if not _HOSTNAME_RE.match(value):
+        raise GenerateError(f"{kind} server: {what} must be a "
+                            "hostname like www.example.com")
+    return value.lower()
+
+
+def _check_server_address(value: str) -> str:
+    value = (value or "").strip().strip("[]")
+    if not value or any(ch.isspace() for ch in value) \
+            or "/" in value or "@" in value:
+        raise GenerateError("server address must be a hostname or IP")
+    try:
+        ipaddress.ip_address(value)
+        return value
+    except ValueError:
+        return _check_hostname("server", value, "server address")
+
+
+def generate_server(core: str = "sing-box",
+                    protocol: str | None = None, *,
+                    port: int = 443, listen: str = "",
+                    dest: str = "www.microsoft.com", users: int = 1,
+                    flow: str = "xtls-rprx-vision",
+                    domain: str = "", email: str = "",
+                    cert: str = "", key: str = "", sni: str = "",
+                    masquerade_url: str = "", obfs: str = "",
+                    up_mbps: int = 0, down_mbps: int = 0,
+                    server_address: str = "",
+                    name: str = "proxy-doctor-server") -> ServerResult:
+    """Generate + doctor-verify a server config from requirements.
+
+    Combos: sing-box/xray + reality (VLESS+Reality), hysteria2 +
+    hysteria2. Raises GenerateError for bad requirements and
+    AuditFailed if the result does not pass the doctor with
+    0 errors. ``client_link`` is only populated when
+    ``server_address`` (the server's public hostname/IP, which
+    cannot be guessed) is given.
+    """
+    if core not in SERVER_CORES:
+        raise GenerateError(f"unknown server core '{core}' "
+                            f"(expected {', '.join(SERVER_CORES)})")
+    protocol = (protocol or ("hysteria2" if core == "hysteria2"
+                             else "reality")).lower()
+    if core in ("sing-box", "xray") and protocol != "reality":
+        raise GenerateError(f"{core} server generation supports "
+                            "protocol=reality only")
+    if core == "hysteria2" and protocol != "hysteria2":
+        raise GenerateError("hysteria2 server generation supports "
+                            "protocol=hysteria2 only")
+    port = _check_port("server", port)
+    if not isinstance(users, int) or isinstance(users, bool) \
+            or not 1 <= users <= 100:
+        raise GenerateError("users must be between 1 and 100")
+    if listen and (any(ch.isspace() for ch in listen)
+                   or "/" in listen):
+        raise GenerateError("listen must be an IP/hostname to bind")
+    address = _check_server_address(server_address) \
+        if server_address else ""
+    label = _clean_name(name) or "proxy-doctor-server"
+    warnings = [
+        "generated config contains private key material / passwords: "
+        "store it safely (mode 0600), back it up, never share it",
+    ]
+    if protocol == "reality":
+        return _generate_reality_server(
+            core, port, listen, dest, users, flow, address, label,
+            warnings)
+    return _generate_hysteria2_server(
+        port, listen, users, domain, email, cert, key, sni,
+        masquerade_url, obfs, up_mbps, down_mbps, address, label,
+        warnings)
+
+
+def _audit_server_text(text: str, core: str) -> list[Finding]:
+    if core == "hysteria2":
+        from .cores import parse_yaml_subset
+        try:
+            parsed = parse_yaml_subset(text)
+        except ValueError as exc:
+            raise GenerateError(
+                f"generated YAML did not re-parse: {exc}") from None
+        findings = audit_config(parsed, core=core)
+    else:
+        findings = audit_config(json.loads(text), core=core)
+    if any(f.severity is Severity.ERROR for f in findings):
+        raise AuditFailed(findings)
+    return findings
+
+
+def _generate_reality_server(core, port, listen, dest, users, flow,
+                             address, label, warnings) -> ServerResult:
+    dest = _check_hostname("reality", dest, "dest/SNI")
+    if flow not in ("xtls-rprx-vision", ""):
+        raise GenerateError("flow must be xtls-rprx-vision or empty")
+    private_key, public_key = reality_keypair()
+    short_id = secrets.token_hex(8)
+    uuids = [_generate_uuid() for _ in range(users)]
+    warnings.append(
+        f"Reality dest/SNI is {dest}: pick a real, reachable site "
+        "you do not control the blocking of; clients must use the "
+        "same SNI")
+    if core == "sing-box":
+        user_list = []
+        for index, uuid in enumerate(uuids, 1):
+            entry: dict[str, Any] = {"name": f"user-{index}",
+                                     "uuid": uuid}
+            if flow:
+                entry["flow"] = flow
+            user_list.append(entry)
+        config: dict[str, Any] = {
+            "log": {"level": "info", "timestamp": True},
+            "inbounds": [{
+                "type": "vless", "tag": "vless-in",
+                "listen": listen or "::", "listen_port": port,
+                "users": user_list,
+                "tls": {
+                    "enabled": True, "server_name": dest,
+                    "reality": {
+                        "enabled": True,
+                        "handshake": {"server": dest,
+                                      "server_port": 443},
+                        "private_key": private_key,
+                        "short_id": [short_id],
+                    },
+                },
+            }],
+            "outbounds": [{"type": "direct", "tag": "direct"}],
+            "route": {
+                "rules": [{"ip_is_private": True, "action": "reject"}],
+                "final": "direct",
+            },
+        }
+    else:  # xray
+        clients = []
+        for index, uuid in enumerate(uuids, 1):
+            entry = {"id": uuid, "email": f"user-{index}@localhost"}
+            if flow:
+                entry["flow"] = flow
+            clients.append(entry)
+        config = {
+            "log": {"loglevel": "warning"},
+            "inbounds": [{
+                "tag": "vless-in", "listen": listen or "0.0.0.0",
+                "port": port, "protocol": "vless",
+                "settings": {"clients": clients, "decryption": "none"},
+                "streamSettings": {
+                    "network": "tcp", "security": "reality",
+                    "realitySettings": {
+                        "show": False, "dest": f"{dest}:443",
+                        "xver": 0, "serverNames": [dest],
+                        "privateKey": private_key,
+                        "shortIds": [short_id],
+                    },
+                },
+                "sniffing": {"enabled": True,
+                             "destOverride": ["http", "tls"],
+                             "routeOnly": True},
+            }],
+            "outbounds": [
+                {"tag": "direct", "protocol": "freedom"},
+                {"tag": "block", "protocol": "blackhole"},
+            ],
+            "routing": {
+                "domainStrategy": "IPIfNonMatch",
+                "rules": [
+                    {"type": "field", "ip": ["geoip:private"],
+                     "outboundTag": "block"},
+                    {"type": "field", "network": "tcp,udp",
+                     "outboundTag": "direct"},
+                ],
+            },
+        }
+    text = render_config(config, core)
+    findings = _audit_server_text(text, core)
+    client_link = ""
+    if address:
+        from urllib.parse import quote
+        host = f"[{address}]" if ":" in address else address
+        params = (f"security=reality&pbk={public_key}&sid={short_id}"
+                  f"&sni={dest}&fp=chrome&type=tcp")
+        if flow:
+            params += f"&flow={flow}"
+        client_link = (f"vless://{uuids[0]}@{host}:{port}?{params}"
+                       f"#{quote(label)}")
+        if users > 1:
+            warnings.append("client link is for user-1 only; other "
+                            "users' UUIDs are in the server config")
+    return ServerResult(core, "reality", text, findings, client_link,
+                        tuple(warnings))
+
+
+def _generate_hysteria2_server(port, listen, users, domain, email,
+                               cert, key, sni, masquerade_url, obfs,
+                               up_mbps, down_mbps, address, label,
+                               warnings) -> ServerResult:
+    acme = bool(domain or email)
+    tls_files = bool(cert or key)
+    if acme == tls_files:
+        raise GenerateError(
+            "hysteria2 server needs exactly one TLS source: "
+            "--domain + --email (ACME) or --cert + --key (files)")
+    if acme and not (domain and email):
+        raise GenerateError("ACME needs both --domain and --email")
+    if tls_files and not (cert and key):
+        raise GenerateError("TLS files need both --cert and --key")
+    if domain:
+        domain = _check_hostname("hysteria2", domain, "domain")
+    if email and not re.match(r"^[^@\s]+@[^@\s]+$", email):
+        raise GenerateError("email does not look like an email address")
+    if obfs not in ("", "salamander", "gecko"):
+        raise GenerateError("obfs must be salamander or gecko")
+    for value, what in ((up_mbps, "up-mbps"), (down_mbps, "down-mbps")):
+        if not isinstance(value, int) or isinstance(value, bool) \
+                or not 0 <= value <= 100000:
+            raise GenerateError(f"{what} must be 0-100000")
+    passwords = [secrets.token_urlsafe(24) for _ in range(users)]
+    obfs_password = secrets.token_urlsafe(18) if obfs else ""
+    config: dict[str, Any] = {
+        "listen": f"{listen}:{port}" if listen else f":{port}",
+    }
+    if acme:
+        config["acme"] = {"domains": [domain], "email": email,
+                          "ca": "letsencrypt", "type": "http"}
+        warnings.append("ACME http challenge needs port 80 reachable "
+                        "and the domain pointing at this server")
+    else:
+        config["tls"] = {"cert": cert, "key": key}
+    if users == 1:
+        config["auth"] = {"type": "password",
+                          "password": passwords[0]}
+        client_password = passwords[0]
+    else:
+        config["auth"] = {
+            "type": "userpass",
+            "userpass": {f"user-{i}": pw
+                         for i, pw in enumerate(passwords, 1)}}
+        client_password = f"user-1:{passwords[0]}"
+        warnings.append("client link is for user-1 only; other "
+                        "users' passwords are in the server config")
+    if obfs:
+        config["obfs"] = {"type": obfs, obfs: {"password": obfs_password}}
+    if masquerade_url:
+        parts = urlsplit(masquerade_url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise GenerateError("masquerade URL must be http(s)://host")
+        config["masquerade"] = {
+            "type": "proxy", "proxy": {"url": masquerade_url,
+                                       "rewriteHost": True},
+            "listenHTTP": ":80", "listenHTTPS": ":443",
+            "forceHTTPS": True,
+        }
+    else:
+        warnings.append("no masquerade configured: unauthenticated "
+                        "probes get no cover site (add "
+                        "--masquerade-url to change that)")
+    config["resolver"] = {
+        "type": "https",
+        "https": {"addr": "1.1.1.1:443", "sni": "cloudflare-dns.com",
+                  "timeout": "4s"},
+    }
+    if up_mbps or down_mbps:
+        config["bandwidth"] = {}
+        if up_mbps:
+            config["bandwidth"]["up"] = f"{up_mbps} mbps"
+        if down_mbps:
+            config["bandwidth"]["down"] = f"{down_mbps} mbps"
+    config["udpIdleTimeout"] = "60s"
+    text = dump_yaml(config)
+    findings = _audit_server_text(text, "hysteria2")
+    client_link = ""
+    if address:
+        from urllib.parse import quote
+        client_sni = sni or domain or (
+            address if _HOSTNAME_RE.match(address) else "")
+        if not client_sni:
+            raise GenerateError(
+                "client link needs an SNI: pass --sni (or --domain) "
+                "when the server address is an IP")
+        host = f"[{address}]" if ":" in address else address
+        params = f"sni={client_sni}"
+        if obfs:
+            params += f"&obfs={obfs}&obfs-password={obfs_password}"
+        client_link = (f"hysteria2://{quote(client_password, safe='')}"
+                       f"@{host}:{port}?{params}#{quote(label)}")
+    return ServerResult("hysteria2", "hysteria2", text, findings,
+                        client_link, tuple(warnings))
+
+
+def build_generate_server_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="proxy-doctor generate-server",
+        description="Generate a server config (sing-box/Xray Reality "
+                    "or Hysteria2) with fresh keys from the secrets "
+                    "module, verified by the doctor audit (0 errors "
+                    "or nothing is emitted). The config contains "
+                    "private keys/passwords: store it safely.")
+    parser.add_argument("--core", choices=SERVER_CORES,
+                        default="sing-box")
+    parser.add_argument("--protocol", choices=("reality", "hysteria2"),
+                        default=None,
+                        help="default: reality for sing-box/xray, "
+                             "hysteria2 for hysteria2")
+    parser.add_argument("--port", type=int, default=443)
+    parser.add_argument("--listen", default="",
+                        help="bind address (default :: sing-box, "
+                             "0.0.0.0 xray, all interfaces hysteria2)")
+    parser.add_argument("--users", type=int, default=1)
+    parser.add_argument("--dest", default="www.microsoft.com",
+                        help="Reality dest/SNI hostname")
+    parser.add_argument("--no-flow", action="store_true",
+                        help="omit xtls-rprx-vision flow")
+    parser.add_argument("--domain", default="",
+                        help="hysteria2 ACME domain")
+    parser.add_argument("--email", default="",
+                        help="hysteria2 ACME email")
+    parser.add_argument("--cert", default="",
+                        help="hysteria2 TLS certificate file")
+    parser.add_argument("--key", default="",
+                        help="hysteria2 TLS private key file")
+    parser.add_argument("--sni", default="",
+                        help="hysteria2 client-link SNI")
+    parser.add_argument("--masquerade-url", default="")
+    parser.add_argument("--obfs", choices=("", "salamander", "gecko"),
+                        default="")
+    parser.add_argument("--up-mbps", type=int, default=0)
+    parser.add_argument("--down-mbps", type=int, default=0)
+    parser.add_argument("--server-address", default="",
+                        help="public hostname/IP clients dial; "
+                             "required for a client link")
+    parser.add_argument("--name", default="proxy-doctor-server",
+                        help="client link remark")
+    parser.add_argument("--client-link", action="store_true",
+                        help="print the client share link to stdout "
+                             "(contains credentials; requires -o and "
+                             "--server-address)")
+    parser.add_argument("--client-output", metavar="FILE",
+                        help="write the client share link to FILE "
+                             "(mode 0600, atomic, .bak kept)")
+    parser.add_argument("-o", "--output", metavar="FILE",
+                        help="write the server config to FILE "
+                             "(mode 0600, atomic, .bak kept)")
+    return parser
+
+
+def generate_server_main(argv: list[str] | None = None) -> int:
+    args = build_generate_server_parser().parse_args(argv)
+    if args.client_link and not args.output:
+        print("proxy-doctor generate-server: --client-link needs -o "
+              "so the config and the link do not mix on stdout",
+              file=sys.stderr)
+        return 2
+    if (args.client_link or args.client_output) \
+            and not args.server_address:
+        print("proxy-doctor generate-server: a client link needs "
+              "--server-address (the public address clients dial)",
+              file=sys.stderr)
+        return 2
+    if args.client_output and args.output and \
+            Path(args.client_output).resolve() == \
+            Path(args.output).resolve():
+        print("proxy-doctor generate-server: --client-output and -o "
+              "must be different files", file=sys.stderr)
+        return 2
+    try:
+        result = generate_server(
+            args.core, args.protocol, port=args.port,
+            listen=args.listen, dest=args.dest, users=args.users,
+            flow="" if args.no_flow else "xtls-rprx-vision",
+            domain=args.domain, email=args.email, cert=args.cert,
+            key=args.key, sni=args.sni,
+            masquerade_url=args.masquerade_url, obfs=args.obfs,
+            up_mbps=args.up_mbps, down_mbps=args.down_mbps,
+            server_address=args.server_address, name=args.name)
+    except AuditFailed as exc:
+        print(f"proxy-doctor generate-server: {exc}", file=sys.stderr)
+        return 1
+    except GenerateError as exc:
+        print(f"proxy-doctor generate-server: {exc}", file=sys.stderr)
+        return 2
+    backup = None
+    try:
+        if args.output:
+            backup = _write_output(args.output, result.text)
+        if args.client_output:
+            _write_output(args.client_output,
+                          result.client_link + "\n")
+    except OSError as exc:
+        print(f"proxy-doctor generate-server: cannot write output "
+              f"({exc.strerror or exc})", file=sys.stderr)
+        return 2
+    if not args.output:
+        sys.stdout.write(result.text)
+    if args.client_link:
+        print(result.client_link)
+    counts = {sev: sum(1 for f in result.findings if f.severity is sev)
+              for sev in Severity}
+    summary = (f"proxy-doctor generate-server: core={result.core} "
+               f"protocol={result.protocol} port={args.port} "
+               f"users={args.users} "
+               f"score={score_findings(result.findings)}/100 "
+               f"errors=0 warnings={counts[Severity.WARN]} "
+               f"info={counts[Severity.INFO]}")
+    if backup:
+        summary += f" backup={backup}"
+    if not args.output:
+        summary += " (config on stdout contains private keys)"
+    print(summary, file=sys.stderr)
+    for warning in result.warnings:
+        print(f"  warning: {warning}", file=sys.stderr)
+    for finding in result.findings:
+        if finding.severity is Severity.WARN:
+            print(f"  warning {finding.code} at {finding.path or '-'}",
+                  file=sys.stderr)
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # CLI: proxy-doctor generate --from <link|file|url|-> ...
 # --------------------------------------------------------------------------- #
@@ -1782,35 +3103,38 @@ def build_generate_parser() -> argparse.ArgumentParser:
                         metavar="SOURCE",
                         help="share link (vless/vmess/trojan/ss/"
                              "hysteria2/tuic), http(s) subscription URL, "
-                             "local subscription file (base64 link list, "
-                             "Clash YAML, sing-box JSON), or - for stdin")
+                             "local file (base64 link list, Clash YAML "
+                             "full config, sing-box JSON, Surge/"
+                             "Quantumult X/Loon node lines), or - stdin")
     parser.add_argument("--core", choices=CORES, default="sing-box",
                         help="target core (default sing-box)")
     parser.add_argument("--profile", choices=PROFILES, default="split",
                         help="split: CN/Apple/LAN direct + foreign proxy "
                              "+ strict split DNS + FakeIP; global: "
                              "everything via proxy; minimal: local mixed/"
-                             "socks inbound + proxy (default split)")
+                             "socks inbound + proxy; acl4ssr: ACL4SSR-"
+                             "style groups (节点选择/自动选择/故障转移/"
+                             "广告拦截/漏网之鱼) + rule-providers, "
+                             "mihomo/sing-box only (default split)")
     parser.add_argument("--platform", choices=PLATFORMS, default="desktop",
                         help="target platform (default desktop)")
     parser.add_argument("-o", "--output", metavar="FILE",
-                        help="write the config to FILE (mode 0600) "
+                        help="write the config to FILE (mode 0600, "
+                             "atomic rename, .bak of previous kept) "
                              "instead of stdout")
     return parser
 
 
-def _write_output(path: str, text: str) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-    except BaseException:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        raise
+def _write_output(path: str, text: str) -> str | None:
+    """Render->check->atomic apply for generated configs.
+
+    The text was already verified (0 doctor errors) before this is
+    called. Writes via temp file + fsync + atomic rename, mode 0600,
+    keeping a .bak of any previous file; a failure leaves the old
+    file intact and no partial file behind. Returns backup path.
+    """
+    backup = atomic_write_text(path, text, mode=0o600, backup=True)
+    return str(backup) if backup is not None else None
 
 
 def generate_main(argv: list[str] | None = None) -> int:
@@ -1829,9 +3153,10 @@ def generate_main(argv: list[str] | None = None) -> int:
     except GenerateError as exc:
         print(f"proxy-doctor generate: {exc}", file=sys.stderr)
         return 2
+    backup = None
     if args.output:
         try:
-            _write_output(args.output, text)
+            backup = _write_output(args.output, text)
         except OSError as exc:
             print(f"proxy-doctor generate: cannot write output "
                   f"({exc.strerror or exc})", file=sys.stderr)
@@ -1847,6 +3172,8 @@ def generate_main(argv: list[str] | None = None) -> int:
                f"info={counts[Severity.INFO]}")
     if not args.output:
         summary += " (config on stdout contains secrets)"
+    if backup:
+        summary += f" backup={backup}"
     print(summary, file=sys.stderr)
     for finding in findings:
         if finding.severity is Severity.WARN:

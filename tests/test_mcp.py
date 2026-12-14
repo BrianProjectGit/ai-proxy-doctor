@@ -63,7 +63,9 @@ class HandshakeTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in tools], list(TOOL_NAMES))
         self.assertEqual(set(TOOL_NAMES),
                          {"check_config", "generate_config",
-                          "list_checks", "explain_check"})
+                          "convert_config", "explain_config",
+                          "diff_configs", "list_checks",
+                          "explain_check"})
         for tool in tools:
             self.assertTrue(tool["description"])
             self.assertEqual(tool["inputSchema"]["type"], "object")

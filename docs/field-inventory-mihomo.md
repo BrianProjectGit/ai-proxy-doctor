@@ -1296,3 +1296,20 @@ warn instead of erroring (forward compatibility).
 | `mihomo/proxy-openvpn-tls-wrap-conflict` | warn | OpenVPN tls-auth/tls-crypt/tls-crypt-v2 conflict |
 | `mihomo/proxy-masque-h3-l4proxy-udp` | info | MASQUE h3-l4proxy does not carry UDP |
 | `mihomo/proxy-zerotier-network-invalid` | warn | ZeroTier network ID shape is wrong |
+
+## Schema-derived pass 2026-12-14 (meta-json-schema denominator)
+
+Derived with `scripts/derive_from_schema.py` from meta-json-schema
+(MIT, https://github.com/dongchengjie/meta-json-schema; schema file
+not bundled).  Denominator: 1089 path-fields / 618 distinct leaves;
+182 gap leaves closed: 118 into SPECS above (+135 section.field
+entries counting tun/listener shared family twice; schema-only
+specs are *unverified*, checks capped at info) and 64 deep-nested
+leaves into `src/proxy_doctor/schema_fields.py`
+(`MIHOMO_SCHEMA_FIELDS`) with WARN-capped checks
+`mihomo/schema-field-type-invalid` /
+`mihomo/schema-field-enum-unknown` (en + 简体中文).  Leaf coverage
+70.6% -> 100% (leaf metric; see docs/COVERAGE.md).  Unknown
+top-level key stays INFO-only, never error.
+
+Deep-registry fields: `acknodelay`, `addr`, `after-bytes`, `autoexpire`, `base-nanoseconds`, `brutal`, `burst-bytes-per-sec`, `bytes-per-sec`, `conn`, `connection-enrolment`, `connection-ready`, `connection-recall-exit`, `crypt`, `datashard`, `defer-instance-derived-write-time`, `dest`, `dscp`, `embedded-traffic-generator`, `explicit-nonce-ciphersuites`, `framesize`, `goto-location`, `h2-do-not-wait-for-download-finish`, `handshake`, `handshake-for-server-name`, `keepalive`, `limit-fallback-download`, `limit-fallback-upload`, `max-time-difference`, `min-record-len`, `nc`, `next-step`, `no-sse-header`, `nocomp`, `nodelay`, `parityshard`, `primary-egress-outbound`, `primary-ingress-outbound`, `primary-key`, `quic-version-probe`, `rate-limit`, `ratelimit`, `rcvwnd`, `resend`, `restls-script`, `sc-max-buffered-posts`, `sc-stream-up-server-secs`, `scavengettl`, `sequence-watermarking-enabled`, `server-names`, `smuxbuf`, `smuxver`, `sndwnd`, `sockbuf`, `steps`, `streambuf`, `strict-mode`, `transport-layer-padding`, `uniform-random-multiplier-nanoseconds`, `value`, `values`, `wait-time`, `weight`, `wildcard-sni`, `world`.

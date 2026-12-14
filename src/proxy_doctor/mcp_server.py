@@ -17,6 +17,14 @@ Tools (all read-only, offline, deterministic):
 * ``list_checks``    -- check codes, optionally filtered by core.
 * ``explain_check``  -- one code -> title/problem/fix/example in
   English and Simplified Chinese.
+* ``convert_config`` -- config text + target core -> converted config
+  (sing-box/mihomo/Xray via the unified node model, 0 audit errors or
+  nothing) plus skipped/warning notes.
+* ``explain_config`` -- config text -> plain-language summary of what
+  it does (nodes/routing/DNS/modes, en/zh) + semantic summary JSON.
+  Credentials are never shown.
+* ``diff_configs``   -- two config texts -> semantic diff (nodes,
+  rules, DNS), credential values hidden.
 
 Malformed input never crashes the server: JSON parse errors get
 -32700, invalid requests -32600, unknown methods -32601, invalid
@@ -48,7 +56,7 @@ _MAX_LINE = 16 * 1024 * 1024        # one JSON-RPC message
 _MAX_TEXT = 10 * 1024 * 1024        # config / subscription text argument
 
 _GENERATE_CORES = ("sing-box", "mihomo", "xray")
-_PROFILES = ("split", "global", "minimal")
+_PROFILES = ("split", "global", "minimal", "acl4ssr")
 _PLATFORMS = ("ios", "android", "desktop")
 
 TOOLS: list[dict[str, Any]] = [
@@ -108,7 +116,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Generate a sing-box, mihomo or Xray config from share "
             "link(s) or subscription text (base64 link list, Clash "
-            "YAML, sing-box JSON) and self-verify it with the doctor "
+            "YAML, sing-box JSON, Surge/Quantumult X/Loon node lines) "
+            "and self-verify it with the doctor "
             "audit. Returns the config text plus score and findings; "
             "nothing is emitted unless the audit has 0 errors. The "
             "input and output contain node secrets. Subscription "
@@ -127,7 +136,10 @@ TOOLS: list[dict[str, Any]] = [
                                            "+ strict split DNS + "
                                            "FakeIP; global: everything "
                                            "via proxy; minimal: local "
-                                           "inbound + proxy."},
+                                           "inbound + proxy; acl4ssr: "
+                                           "ACL4SSR-style groups + "
+                                           "rule-providers "
+                                           "(mihomo/sing-box)."},
                 "platform": {"type": "string",
                              "enum": list(_PLATFORMS),
                              "default": "desktop"},
@@ -193,6 +205,115 @@ TOOLS: list[dict[str, Any]] = [
                              "code": {"type": "string"},
                              "en": {"type": "object"},
                              "zh": {"type": "object"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "convert_config",
+        "title": "Convert a config to another core",
+        "description": (
+            "Convert a sing-box/mihomo/Xray config (given as text) to "
+            "another of those cores via the unified node model "
+            "(vless/vmess/trojan/ss/hysteria2/tuic). Nodes are "
+            "preserved; routing/DNS/inbounds are regenerated from the "
+            "verified template for the profile, not translated "
+            "rule-by-rule. Emitted only when the self-audit has 0 "
+            "errors; unsupported nodes/fields are reported in "
+            "skipped/warnings, never dropped silently. Input and "
+            "output contain node secrets."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string",
+                         "description": "Full source config contents."},
+                "to": {"type": "string", "enum": list(_GENERATE_CORES),
+                       "description": "Target core."},
+                "from": {"type": "string",
+                         "enum": ["auto", *_GENERATE_CORES],
+                         "default": "auto",
+                         "description": "Source core; auto detects."},
+                "profile": {"type": "string", "enum": list(_PROFILES),
+                            "default": "split"},
+                "platform": {"type": "string",
+                             "enum": list(_PLATFORMS),
+                             "default": "desktop"},
+            },
+            "required": ["text", "to"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "config": {"type": "string"},
+                             "score": {"type": "integer"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "explain_config",
+        "title": "Explain what a config does",
+        "description": (
+            "Plain-language summary of what a proxy config does: "
+            "nodes, groups, inbounds, routing, DNS and modes, in "
+            "English or Simplified Chinese, plus the secret-free "
+            "semantic summary as JSON. Credentials are never shown. "
+            "Not an audit; use check_config for problems."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string",
+                         "description": "Full config contents."},
+                "core": {"type": "string",
+                         "enum": ["auto", *CORES], "default": "auto"},
+                "lang": {"type": "string", "enum": ["en", "zh", "auto"],
+                         "default": "en"},
+            },
+            "required": ["text"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "explanation": {"type": "string"},
+                             "summary": {"type": "object"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "diff_configs",
+        "title": "Semantic diff of two configs",
+        "description": (
+            "Semantic difference between two proxy configs given as "
+            "text: nodes/groups/inbounds added, removed or changed; "
+            "routing/DNS rules added, removed or reordered; final/"
+            "mode changes. Formatting is ignored and credential "
+            "values are never shown (only 'credentials changed')."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "before": {"type": "string",
+                           "description": "First config contents."},
+                "after": {"type": "string",
+                          "description": "Second config contents."},
+                "core": {"type": "string",
+                         "enum": ["auto", *CORES], "default": "auto",
+                         "description": "Force for both; auto "
+                                        "detects each (cross-core "
+                                        "diffs allowed)."},
+                "lang": {"type": "string", "enum": ["en", "zh", "auto"],
+                         "default": "en"},
+            },
+            "required": ["before", "after"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "identical": {"type": "boolean"},
+                             "diff": {"type": "object"}},
                          "additionalProperties": True},
         "annotations": {"readOnlyHint": True, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
@@ -457,11 +578,80 @@ def _tool_explain_check(args: dict) -> tuple[dict, bool]:
     return {"ok": True, **entry}, False
 
 
+def _tool_convert_config(args: dict) -> tuple[dict, bool]:
+    from .convert import ConvertError, convert_text
+
+    text = _arg_text(args, ("text", "config", "config_text", "input"))
+    target = _arg_enum(args, "to", _GENERATE_CORES, "")
+    if not target:
+        raise _InvalidParams(
+            "argument 'to' must be one of: " + ", ".join(_GENERATE_CORES))
+    source = _arg_enum(args, "from", ("auto", *_GENERATE_CORES), "auto")
+    profile = _arg_enum(args, "profile", _PROFILES, "split")
+    platform = _arg_enum(args, "platform", _PLATFORMS, "desktop")
+    try:
+        result = convert_text(text, target, source_core=source,
+                              profile=profile, platform=platform)
+    except ConvertError as exc:
+        return {"ok": False, "to": target, "error": str(exc)}, True
+    payload = result.summary()
+    payload["config"] = result.text
+    return payload, False
+
+
+def _parse_for_tool(text: str, core: str):
+    from .cli import parse_config_text
+
+    return parse_config_text(text, core, source="<mcp>")
+
+
+def _tool_explain_config(args: dict) -> tuple[dict, bool]:
+    from .cli import resolve_lang
+    from .explain import render_explanation, summarize_config
+
+    text = _arg_text(args, ("text", "config", "config_text", "input"))
+    core = _arg_enum(args, "core", ("auto", *CORES), "auto")
+    lang = resolve_lang(_arg_enum(args, "lang", ("en", "zh", "auto"),
+                                  "en"))
+    config, error, resolved = _parse_for_tool(text, core)
+    if error is not None:
+        return {"ok": False, "error": error}, True
+    summary = summarize_config(config, core=resolved)
+    return {"ok": True, "core": resolved, "lang": lang,
+            "explanation": render_explanation(summary, lang=lang),
+            "summary": summary}, False
+
+
+def _tool_diff_configs(args: dict) -> tuple[dict, bool]:
+    from .cli import resolve_lang
+    from .diff import diff_configs, render_diff
+
+    before_text = _arg_text(args, ("before",))
+    after_text = _arg_text(args, ("after",))
+    core = _arg_enum(args, "core", ("auto", *CORES), "auto")
+    lang = resolve_lang(_arg_enum(args, "lang", ("en", "zh", "auto"),
+                                  "en"))
+    before, error, core_before = _parse_for_tool(before_text, core)
+    if error is not None:
+        return {"ok": False, "error": error}, True
+    after, error, core_after = _parse_for_tool(after_text, core)
+    if error is not None:
+        return {"ok": False, "error": error}, True
+    diff = diff_configs(before, after, core_before=core_before,
+                        core_after=core_after)
+    return {"ok": True, "identical": diff["identical"],
+            "text": render_diff(diff, lang=lang), "diff": diff}, False
+
+
+
 _TOOL_FUNCS = {
     "check_config": _tool_check_config,
     "generate_config": _tool_generate_config,
     "list_checks": _tool_list_checks,
     "explain_check": _tool_explain_check,
+    "convert_config": _tool_convert_config,
+    "explain_config": _tool_explain_config,
+    "diff_configs": _tool_diff_configs,
 }
 
 
@@ -507,8 +697,11 @@ def _initialize(request_id: Any, params: Any) -> dict:
             "or editing a config, call check_config and fix error "
             "findings (summary.next_actions first) until "
             "summary.errors is 0. generate_config builds a verified "
-            "config from share-link/subscription text. Configs "
-            "contain secrets: do not share them."),
+            "config from share-link/subscription text. "
+            "convert_config converts between sing-box/mihomo/Xray, "
+            "explain_config summarises what a config does, and "
+            "diff_configs shows the semantic difference between two "
+            "configs. Configs contain secrets: do not share them."),
     })
 
 
@@ -631,7 +824,8 @@ def serve(in_stream: Any = None, out_stream: Any = None) -> int:
 _USAGE = """usage: proxy-doctor mcp
 
 Run the proxy-doctor MCP server on stdio (newline-delimited JSON-RPC
-2.0). Tools: check_config, generate_config, list_checks, explain_check.
+2.0). Tools: check_config, generate_config, convert_config, explain_config,
+diff_configs, list_checks, explain_check.
 Point an MCP client at this command, e.g.:
 
   {"mcpServers": {"proxy-doctor": {"command": "proxy-doctor",

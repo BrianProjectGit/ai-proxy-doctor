@@ -1846,14 +1846,14 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
 import base64 as _base64
 
 
-def _deep_add(ctx, code, path, value="", type_="", tag=""):
+def _deep_add(ctx, code, path, value="", type_="", tag="", field=""):
     from .field_defs import BY_CODE
 
     d = BY_CODE[code]
     message = (d.problem.replace("{value}", _clean(value))
                .replace("{type}", _clean(type_))
                .replace("{tag}", _clean(tag))
-               .replace("{field}", ""))
+               .replace("{field}", _clean(field)))
     ctx.add(Severity(d.severity), code, message, path=path, hint=d.fix)
 
 
@@ -1965,9 +1965,10 @@ _KNOWN_DNS = {"udp", "tcp", "tls", "https", "quic", "h3", "local", "hosts",
               "openvpn", "openconnect", "ikev2"}
 _KNOWN_ENDPOINT = {"wireguard", "tailscale", "openvpn-client",
                    "openvpn-server", "openconnect", "masque-client",
-                   "masque-server"}
+                   "masque-server", "ikev2-client", "ikev2-server"}
 _KNOWN_SERVICE = {"api", "derp", "resolved", "ssm-api", "ccm", "ocm",
-                  "hysteria-realm", "observability"}
+                  "hysteria-realm", "observability", "oom-killer",
+                  "usbip-client", "usbip-server"}
 _TOP_KEYS = {"log", "dns", "ntp", "inbounds", "outbounds", "endpoints",
              "route", "experimental", "services", "certificate",
              "certificate_providers", "http_clients", "network_namespaces",
@@ -2013,6 +2014,7 @@ def _check_deep(ctx, cfg):
     _deep_endpoints_services(ctx, endpoints, services, S)
     _deep_experimental(ctx, cfg, dns_servers, S)
     _deep_unused(ctx, cfg, outbounds, dns_servers, rule_sets, route, dns, S)
+    _check_schema_fields(ctx, cfg)
 
 
 def _deep_config_shape(ctx, cfg):
@@ -2051,6 +2053,81 @@ def _deep_config_shape(ctx, cfg):
                     _deep_add(ctx, "config/item-not-object", f"{name}[{i}]",
                               value=name)
 
+
+
+# Free-form maps whose keys are user data, not sing-box field names:
+# never descend into them for schema field matching.
+_SCHEMA_SKIP_SUBTREE = {"headers", "extra_headers", "hosts", "predefined",
+                        "metadata", "client_metadata", "form_entries",
+                        "dhcp_options"}
+
+
+def _schema_type_ok(types, value, field):
+    if value is None:
+        return True
+    for t in types:
+        if t == "boolean" and isinstance(value, bool):
+            return True
+        if t == "integer" and _is_int(value):
+            return True
+        if t == "number" and isinstance(value, (int, float)) \
+                and not isinstance(value, bool):
+            return True
+        if t == "string" and isinstance(value, str):
+            return True
+        if t == "array" and isinstance(value, list):
+            return True
+        if t == "object" and isinstance(value, dict):
+            return True
+    # Duration-typed fields are schema strings, but sing-box also
+    # accepts plain seconds as a number in several of them.
+    if types == ("string",) and _is_int(value) and any(
+            hint in field for hint in ("interval", "timeout", "lifetime",
+                                       "delay", "ttl", "window")):
+        return True
+    return False
+
+
+def _check_schema_fields(ctx, cfg):
+    """Type/enum checks for schema-derived deep fields (WARN-capped).
+
+    Field specs come from schema_fields.SINGBOX_SCHEMA_FIELDS, derived
+    from the official sing-box schema.json denominator (see
+    docs/COVERAGE.md).  Matching is by field name inside known
+    top-level sections only; unknown top-level subtrees are skipped
+    (unknown fields are INFO-only, never errors).
+    """
+    from .schema_fields import SINGBOX_SCHEMA_FIELDS
+
+    def visit(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if not isinstance(key, str):
+                    continue
+                child = f"{path}.{key}" if path else key
+                spec = SINGBOX_SCHEMA_FIELDS.get(key)
+                if spec is not None and value is not None:
+                    types, enum = spec
+                    if types and not _schema_type_ok(types, value, key):
+                        _deep_add(ctx, "schema/field-type-invalid", child,
+                                  value=type(value).__name__,
+                                  type_="/".join(types), field=key)
+                    elif enum and isinstance(value, (str, int)) \
+                            and not isinstance(value, bool) \
+                            and str(value) != "" \
+                            and str(value) not in enum:
+                        _deep_add(ctx, "schema/field-enum-unknown", child,
+                                  value=value, type_=", ".join(enum),
+                                  field=key)
+                if key not in _SCHEMA_SKIP_SUBTREE:
+                    visit(value, child)
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                visit(item, f"{path}[{i}]")
+
+    for key, value in cfg.items():
+        if key in _TOP_KEYS:
+            visit({key: value}, "")
 
 def _tls_enabled(item):
     tls = item.get("tls")

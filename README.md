@@ -126,6 +126,35 @@ Gate your dotfiles repo in CI:
 - run: proxy-doctor --strict config.json
 ```
 
+### Convert, explain, diff
+
+```bash
+proxy-doctor convert config.json --to mihomo -o config.yaml   # sing-box <-> mihomo <-> xray
+proxy-doctor explain config.json                             # what does this config do?
+proxy-doctor explain --lang zh config.yaml                   # 简体中文说明
+proxy-doctor diff old.json new.json                          # semantic diff, not text diff
+```
+
+**Convert** extracts every proxy node (vless/vmess/trojan/ss/hysteria2/tuic)
+into a unified node model and regenerates the target core from the verified
+template (`--profile split|global|minimal`, `--platform ios|android|desktop`).
+Nodes are preserved; routing/DNS/inbounds are regenerated, not translated
+rule-by-rule — the command says so, and anything it cannot carry (unsupported
+outbounds, Xray-only spiderX, ...) is reported as skipped/warning, never
+dropped silently. Combinations that would break (hysteria2/tuic into Xray,
+xhttp into sing-box, insecure TLS) fail with nothing emitted. Output is
+emitted only when it passes the doctor audit with 0 errors.
+
+**Explain** summarises nodes, groups, inbounds, routing, DNS and modes in
+plain language (English or 简体中文， `--format json` for the semantic
+summary). Credentials are never shown. **Diff** compares two configs
+semantically — nodes/groups/inbounds added, removed or changed, routing/DNS
+rules added, removed or reordered, final/mode changes — ignoring formatting;
+credential changes are reported without values. Exit `0` identical, `1`
+differences, `2` unreadable. All three are also MCP tools
+(`convert_config`, `explain_config`, `diff_configs`) and library functions
+(`convert_config`, `explain_config`, `diff_configs`).
+
 ## What it checks
 
 | Area | Checks |
@@ -174,7 +203,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap
 
-AI-first, in phases: **P1 agent interface** (this release — AGENTS.md, SKILL.md, llms.txt, `--format agent`), **P2 auto-fix loop** (`--fix` dry-run diffs), **P3 MCP server + skill packaging**, **P4 CI/GitHub Action + SARIF**, **P5 ecosystem** (community rule packs, subscription configs). Full plan: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) （简体中文）. Next major phase after v0.7.0: a config **generator** — share links / subscriptions / manual fields in, template-generated config out, emitted only if it passes doctor with 0 errors; plan: [docs/GENERATOR-PLAN.md](docs/GENERATOR-PLAN.md) （简体中文）.
+AI-first, in phases: **P1 agent interface** (this release — AGENTS.md, SKILL.md, llms.txt, `--format agent`), **P2 auto-fix loop** (`--fix` dry-run diffs), **P3 MCP server + skill packaging**, **P4 CI/GitHub Action + SARIF**, **P5 ecosystem** (community rule packs, subscription configs). Full plan: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) （简体中文）. Config **generator**: `proxy-doctor generate --from <link|subscription|Surge/Quantumult X/Loon node lines> --core sing-box|mihomo|xray --profile split|global|minimal|acl4ssr` (ACL4SSR-style groups + rule-providers for mihomo/sing-box) and `proxy-doctor generate-server --core sing-box|xray|hysteria2` (Reality/Hysteria2 servers, keys from `secrets`) — template-generated, emitted only if it passes doctor with 0 errors, written atomically (0600, `.bak` kept). Details: [docs/generator-v2.md](docs/generator-v2.md); original plan: [docs/GENERATOR-PLAN.md](docs/GENERATOR-PLAN.md) （简体中文）.
 
 Underneath, checks keep growing one version per day: a themed roadmap covering every area of sing-box, mihomo, Xray, Hysteria2, TUIC, and WireGuard (then Shadowsocks/V2Ray) (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
 

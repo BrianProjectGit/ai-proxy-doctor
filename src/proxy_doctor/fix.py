@@ -35,15 +35,13 @@ import copy
 import difflib
 import ipaddress
 import json
-import os
 import re
-import stat
-import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .atomic_write import atomic_write_bytes
 from .checks import PRIVATE_V4, PRIVATE_V6, Finding, Severity, audit_config
 
 FAKEIP_V4 = "198.18.0.0/15"
@@ -1470,7 +1468,9 @@ def apply_fix(path: str | Path, result: FixResult) -> Path | None:
     rewritten config; a symlinked config is written through to its
     target (the symlink itself is kept). An existing ``.bak`` is
     never clobbered: ``.bak.1``, ``.bak.2``, ... are used instead.
-    The write is atomic (temp file in the same directory + replace).
+    The write is render->check->atomic apply (see atomic_write):
+    temp file in the same directory, fsync, atomic rename; a failure
+    leaves the original byte-for-byte intact, never a partial file.
     """
     if not result.changed:
         return None
@@ -1481,31 +1481,5 @@ def apply_fix(path: str | Path, result: FixResult) -> Path | None:
             and original_bytes != expected.encode("utf-8"):
         raise OSError("file changed since it was read; re-run "
                       "--fix=apply")
-    mode = stat.S_IMODE(target.stat().st_mode)
-    backup = target.with_name(target.name + ".bak")
-    counter = 0
-    while backup.exists() or backup.is_symlink():
-        counter += 1
-        backup = target.with_name(f"{target.name}.bak.{counter}")
-    # Backup first, with the original mode (configs hold secrets).
-    fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(original_bytes)
-        os.chmod(backup, mode)
-    except BaseException:
-        backup.unlink(missing_ok=True)
-        raise
-    data = result.text.encode("utf-8")
-    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent),
-                                    prefix=target.name + ".",
-                                    suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        os.chmod(tmp_name, mode)
-        os.replace(tmp_name, target)
-    except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
-        raise
-    return backup
+    return atomic_write_bytes(target, result.text.encode("utf-8"),
+                              backup=True, preserve_mode=True)

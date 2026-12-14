@@ -93,6 +93,30 @@ proxy-doctor --lang en config.json    # English
 
 退出码：`0` 无错误（警告默认不失败，`--strict` 时失败）、`1` 有错误、`2` 配置读不了或 JSON 不合法。
 
+### 转换、解释、对比
+
+```bash
+proxy-doctor convert config.json --to mihomo -o config.yaml   # sing-box <-> mihomo <-> xray
+proxy-doctor explain --lang zh config.yaml                   # 这个配置是做什么的？
+proxy-doctor diff old.json new.json                          # 语义对比，不是文本对比
+```
+
+**转换**把所有代理节点（vless/vmess/trojan/ss/hysteria2/tuic）抽到统一的
+节点模型，再用已验证的模板生成目标核心的配置（`--profile
+split|global|minimal`、`--platform ios|android|desktop`）。节点会被完整
+保留；路由/DNS/入站是重新生成的，不是逐条翻译规则——命令会明确说明，
+带不走的东西（不支持的出站、Xray 专有的 spiderX 等）会报告为
+skipped/warning，绝不静默丢弃。会生成坏配置的组合（hysteria2/tuic 转
+Xray、xhttp 转 sing-box、不安全的 TLS）会直接失败且不输出任何东西。
+只有通过 doctor 审计且 0 错误时才输出。
+
+**解释**用通俗语言（英文或简体中文，`--format json` 输出语义摘要）说明
+节点、分组、入站、路由、DNS 和模式，绝不显示凭据。**对比**做语义
+diff——节点/分组/入站的新增、删除、变更，路由/DNS 规则的新增、删除、
+重排，final/模式变化——忽略格式；凭据变化只报告「已变更」，不显示
+具体值。退出码 `0` 相同、`1` 有差异、`2` 读不了。三者也都是 MCP
+工具（`convert_config`、`explain_config`、`diff_configs`）和库函数。
+
 ## 常见问题
 
 **能替代 `sing-box check` 吗？**

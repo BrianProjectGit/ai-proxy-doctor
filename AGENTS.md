@@ -44,6 +44,29 @@ Generate a config from a share link or subscription (self-verified,
 ```bash
 proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
 proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
+proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
+proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+```
+
+`--from` also accepts Surge/Quantumult X/Loon node lines and full
+Clash YAML configs (proxies extracted). Profiles: split/global/
+minimal/acl4ssr (ACL4SSR-style groups, mihomo/sing-box only).
+Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept).
+`generate-server` makes sing-box/Xray Reality or Hysteria2 server
+configs with keys from `secrets`; the config contains private keys
+— never quote them, and only request `--client-link` when the user
+wants the credential printed. Details: docs/generator-v2.md.
+
+Convert between cores (nodes preserved via the unified model,
+routing/DNS regenerated from the verified template, 0 audit errors or
+nothing emitted; read the skipped/warning lines on stderr and report
+them), explain a config in plain language, or diff two configs
+semantically (credential values are never shown by explain/diff):
+
+```bash
+proxy-doctor convert config.json --to mihomo -o config.yaml
+proxy-doctor explain config.json            # --lang zh for 简体中文
+proxy-doctor diff old.json new.json         # exit 0 same / 1 diff / 2 bad
 ```
 
 Useful variants:

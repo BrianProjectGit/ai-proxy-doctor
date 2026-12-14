@@ -129,7 +129,7 @@ DEFS: list[Def] = [
          "Check the spelling against: log, dns, ntp, inbounds, outbounds, "
          "endpoints, route, experimental, services.",
          "核对拼写，顶层只能是 log、dns、ntp、inbounds、outbounds、endpoints、route、experimental、services 等。",
-         '"route": { "final": "proxy" }', severity="warn"),
+         '"route": { "final": "proxy" }', severity="info"),
     invalid("config/section-not-list", "a list section (inbounds/outbounds/…)",
             "a JSON array [ ... ]", "JSON 数组 [ ... ]",
             '"inbounds": [ { "type": "mixed", "tag": "in" } ]'),
@@ -148,14 +148,43 @@ DEFS: list[Def] = [
          "hysteria/vless/shadowtls/tuic/hysteria2/anytls/naive/ssh/tor/"
          "selector/urltest",
          '"type": "vless"', severity="warn"),
-    enum("endpoint/unknown-type", "endpoint type", "wireguard/tailscale",
+    enum("endpoint/unknown-type", "endpoint type",
+         "wireguard/tailscale/openvpn-client/openvpn-server/openconnect/"
+         "masque-client/masque-server/ikev2-client/ikev2-server",
          '"type": "wireguard"', severity="warn"),
     enum("dns/unknown-server-type", "DNS server type",
          "udp/tcp/tls/https/quic/h3/local/hosts/fakeip/dhcp/mdns/rcode/"
-         "tailscale/resolved",
+         "tailscale/resolved/openvpn/openconnect/ikev2",
          '"type": "https"', severity="warn"),
-    enum("service/unknown-type", "service type", "api/derp/resolved/ssm-api",
+    enum("service/unknown-type", "service type",
+         "api/derp/resolved/ssm-api/ccm/ocm/hysteria-realm/oom-killer/"
+         "usbip-client/usbip-server",
          '"type": "derp"', severity="warn"),
+    # Schema-derived deep fields (schema_fields.py; official schema.json
+    # denominator, see docs/COVERAGE.md).  Matched by field name across
+    # contexts, so WARN-capped: never an error for a same-named key in
+    # a context the schema does not describe.
+    note("schema/field-type-invalid", "Field has the wrong JSON type",
+         "字段的 JSON 类型写错了",
+         "Field '{field}' is written as {value}, but the official "
+         "sing-box schema defines it as {type}. sing-box will reject "
+         "it or ignore the setting.",
+         "字段「{field}」写成了 {value}，但官方 sing-box schema 里它"
+         "应该是 {type}。sing-box 会拒绝它，或把这个设置忽略掉。",
+         "Rewrite {field} with the schema type (see Example), or "
+         "delete it if you meant a different field.",
+         "把 {field} 改成 schema 规定的类型，看示例；如果本来想写的"
+         "是别的字段，就删掉它。",
+         '"store": "mozilla"', severity="warn"),
+    note("schema/field-enum-unknown", "Field value is not in the schema list",
+         "字段的值不在 schema 列表里",
+         "Field '{field}' is '{value}', which is not one of the values "
+         "the official sing-box schema allows for it: {type}.",
+         "字段「{field}」写的是「{value}」，不在官方 sing-box schema "
+         "允许的值里。只能填：{type}。",
+         "Change {field} to one of the listed values.",
+         "把 {field} 改成列表里的其中一个值。",
+         '"store": "mozilla"', severity="warn"),
 
     # ------------------------------------------------------------------ #
     # Outbound: per-protocol required / enum / range

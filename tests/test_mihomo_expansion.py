@@ -82,7 +82,7 @@ def place(spec, value=MISSING):
     if sec == "general":
         return item({})
     if sec in ("dns", "tun", "sniffer", "profile", "experimental",
-               "ntp", "iptables", "tls", "geox-url"):
+               "ntp", "iptables", "tls", "geox-url", "clash-for-android"):
         return {sec: item({})}
     if sec == "controller-cors":
         return {"external-controller-cors": item({})}
@@ -107,6 +107,13 @@ def place(spec, value=MISSING):
             {"type": "http", "url": "https://example.com/sub"})}}
     if sec in ("tuic-server",):
         return {sec: item({})}
+    if sec == "sniffer-sniff":
+        return {"sniffer": {"enable": True, "sniff": item({})}}
+    if sec == "provider-override-proxy-name":
+        return {"proxy-providers": {"pp": {
+            "type": "http", "url": "https://example.com/sub",
+            "override": {"proxy-name": [item(
+                {"pattern": "a", "target": "b"})]}}}}
     if sec == "provider-override":
         return {"proxy-providers": {"pp": {
             "type": "http", "url": "https://example.com/sub",
@@ -236,6 +243,11 @@ WGKEY = "A" * 43 + "="
 EXPLICIT_CASES = {
     "mihomo/section-wrong-type": {"dns": "oops"},
     "mihomo/unknown-top-level-key": cfg(**{"bogus-key": 1}),
+    "mihomo/schema-field-type-invalid": cfg(listeners=[
+        {"name": "in1", "type": "tun", "kcp-tun": {"datashard": "x"}}]),
+    "mihomo/schema-field-enum-unknown": cfg(listeners=[
+        {"name": "in1", "type": "tun",
+         "shadow-tls": {"wildcard-sni": "bogus"}}]),
     "mihomo/proxy-not-mapping": cfg(proxies=["just-a-string"]),
     "mihomo/group-not-mapping": cfg(**{"proxy-groups": ["x"]}),
     "mihomo/listener-not-mapping": cfg(listeners=["x"]),

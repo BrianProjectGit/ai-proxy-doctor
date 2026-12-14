@@ -38,9 +38,24 @@ when available. This tool validates intent, not just syntax.
    Still failing: stop, show remaining findings, ask the user.
 5. Report: final score, changes made, anything left and why.
 
+Also: `proxy-doctor convert config --to sing-box|mihomo|xray` converts
+between cores via the unified node model (nodes preserved, routing/DNS
+regenerated from the verified template; report its skipped/warning
+lines), `proxy-doctor explain config` summarises what a config does in
+plain language (en/zh, no secrets), and `proxy-doctor diff a b` shows
+the semantic difference (exit 0 same / 1 diff / 2 unreadable).
+
 Exit codes: `0` pass, `1` errors (warnings too with `--strict`),
 `2` unreadable/invalid JSON (output still parses; fix JSON first).
 Add `--lang zh` for Simplified Chinese finding text.
+
+Generating instead of hand-writing: `proxy-doctor generate --from
+<link|subscription|node-lines> --core sing-box|mihomo|xray
+--profile split|global|minimal|acl4ssr -o config` and
+`proxy-doctor generate-server --core sing-box|xray|hysteria2 -o
+server-config` emit only configs that pass the audit with 0 errors
+(atomic writes, mode 0600, `.bak` kept). Server configs contain
+private keys — never quote them. See docs/generator-v2.md.
 
 ## Rules
 

@@ -3,6 +3,10 @@
 > Deterministic verifier for proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard),
 > built for AI agents that
 > write configs. Offline, read-only by default, zero dependencies (Python 3.10+).
+> Convert/explain/diff: `proxy-doctor convert config --to sing-box|mihomo|xray`
+> (unified node model, verified template, 0 errors or nothing emitted),
+> `proxy-doctor explain config` (plain language en/zh, no secrets),
+> `proxy-doctor diff a b` (semantic diff, exit 0/1/2).
 > Safe auto-fix: `proxy-doctor check --fix config` (dry-run diff) /
 > `--fix=apply` (writes, .bak backup, re-audited; ambiguous fixes skipped).
 > Catches what schema checks cannot: DNS leaks, FakeIP collisions,
@@ -18,7 +22,7 @@
 - Worked fix-loop example: examples/agent-workflow.md
 - Roadmap (AI-first): docs/AI-FIRST-PLAN.md
 - Roadmap (multi-core): docs/MULTI-CORE-PLAN.md
-- Roadmap (config generator, planned): docs/GENERATOR-PLAN.md
+- Config generator: `proxy-doctor generate` (links/subscriptions/Surge/QX/Loon lines -> sing-box/mihomo/Xray, profiles split/global/minimal/acl4ssr) and `proxy-doctor generate-server` (Reality/Hysteria2 servers, secrets-drawn keys); 0 audit errors or nothing emitted, atomic 0600 writes with .bak. Docs: docs/generator-v2.md, plan: docs/GENERATOR-PLAN.md
 
 Run after creating or editing any sing-box/mihomo/Xray/Hysteria2/TUIC/WireGuard config (core auto-detected; --core to force), before applying it:
 

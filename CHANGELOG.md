@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14
+
+### Added
+
+- **Schema-driven derivation**: official sing-box schema.json + mihomo
+  meta-json-schema used as coverage denominator (ideas only, nothing
+  bundled); gap fields added. Total check codes: **2,748**.
+- **Generator v2**: ACL4SSR-style profile, Surge/Quantumult X/Loon node
+  lines, full Clash YAML input, server-side generation (Reality/Hysteria2
+  with `secrets` keys), atomic writes (temp+fsync+rename, .bak).
+- **Convert / explain / diff**: cross-core conversion via unified node
+  model (0-error gate), plain-language config explanation, semantic diff.
+- Hardening: expanded fuzz + performance tests.
+
 ## [0.10.0] - 2026-12-14
 
 ### Added

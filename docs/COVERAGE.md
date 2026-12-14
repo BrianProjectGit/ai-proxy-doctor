@@ -38,6 +38,92 @@
 `examples/samples/` 19 个样本逐个运行 CLI 退出码均为 0（0 errors）。
 未推送、未改版本号。
 
+
+## Schema 分母覆盖率（2026-12-14 新增，官方 schema 派生）
+
+竞品调研（`docs/research-competitors-20261214.md` §5）建议用官方
+schema 做字段库存分母。本轮落地：`scripts/derive_from_schema.py`
+从 schema URL/文件提取字段清单（path、类型、enum、required；解析
+`$ref` 含嵌套 JSON-pointer、`allOf/anyOf/oneOf`、数组折叠为 `[]`、
+map 折叠为 `.*`，同路径变体合并、enum 取并集、required 为任一变体
+必填），再与我们的字段清单做 diff 输出缺口报告。
+**许可**：sing-box 核心 GPL-3.0、mihomo 核心 GPL-3.0、
+meta-json-schema 本身 MIT；schema 文件与上游代码一律不打包进本仓库，
+只派生字段名/类型/enum/required 这类配置格式事实并注明来源。
+
+来源：
+- sing-box 官方：https://sing-box.sagernet.org/schema.json
+  （Draft 2020-12，2026-12-14 抓取，488 KB）
+- mihomo：https://raw.githubusercontent.com/dongchengjie/meta-json-schema/main/schemas/meta-json-schema.json
+  （meta-json-schema，MIT，2026-12-14 抓取，470 KB；注意它比官方
+  文档新旧混杂，如 `tls.custom-certifactes` 疑似上游拼写错误，
+  我们同时收了正确拼写 `custom-certificates`，两者都标 unverified）
+
+口径（与上文文档口径并列，不互相冒充）：
+- **path-field** = 去重后的 (父路径, 字段) 对；同路径的变体对象
+  （如所有 outbound 类型都在 `outbounds[]`）合并为一条。
+- **leaf** = 不分上下文的不同字段名。我们的 sing-box 检查大多是
+  上下文通用的（dial/TLS/transport 在每个上下文都跑），所以 leaf
+  覆盖率是主要缺口指标；path-field 数字标注为「leaf 已知」，
+  **不是**逐上下文语义覆盖率。
+- sing-box「已知」= 本清单 md 字段 + checks/field_defs/
+  community_checks 里引用的字段名 + `schema_fields` 注册表；
+  mihomo「已知」= SPECS 字段 + TOP_LEVEL_KEYS + 段容器键 +
+  `schema_fields` 注册表。
+
+| 核心 | schema path-field | 不同 leaf | required path-field | enum path-field | 补前 leaf 覆盖 | 缺口 leaf | 补后 leaf 覆盖 | 补后 path-field leaf 已知 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| sing-box | 2995 | 624 | 74 | 393 | 352/624 = 56.4% | 272 | **624/624 = 100%** | 2995/2995 = 100% |
+| mihomo | 1089 | 618 | 78 | 127 | 436/618 = 70.6% | 182 | **618/618 = 100%** | 1089/1089 = 100% |
+
+补前 path-field leaf 已知：sing-box 2417/2995 = 80.7%，
+mihomo 862/1089 = 79.2%。
+
+### 缺口怎么补的
+
+- **sing-box 272 个缺口 leaf**（多为文档爬取拿不到的深层字段：
+  OpenVPN/OpenConnect/IKEv2/MASQUE endpoint、USB/IP 与 OOM-killer
+  service、ACME DNS-01、certificate 顶层对象等）→
+  `src/proxy_doctor/schema_fields.py` 的 `SINGBOX_SCHEMA_FIELDS`
+  数据驱动注册表（272 字段，其中 28 个带闭集 enum），
+  `checks._check_schema_fields` 在已知顶层段内按字段名做类型/enum
+  检查，**上限 WARN**（同名字段出现在 schema 未描述的上下文时
+  绝不报 error）；自由格式 map（headers/hosts/predefined 等）
+  不下钻。另补识别 endpoint 类型 `ikev2-client/ikev2-server`、
+  service 类型 `oom-killer/usbip-client/usbip-server`。
+- **mihomo 182 个缺口 leaf** → 上下文明确的 118 个进
+  `mihomo_fields.SPECS`（新增 135 条 section.field 规格，含
+  tun/listener 共用族重复计数：general 的 geosite-matcher/lgbm-*、
+  `clash-for-android` 新段、dns 三字段、tun+listener
+  auto-redirect/exclude-* 族、listener 专属 21 字段、proxy 通用
+  23 字段、group smart/LightGBM 7 字段、AmneziaWG 29 字段、
+  provider `override-expr` 与 `proxy-name[].pattern/target`
+  必填、rule-provider `path-in-bundle`、sniffer
+  `port-whitelist/sniffing` 与 `sniff.HTTP/TLS/QUIC`、tls
+  `custom-certifactes`）；深层嵌套的 64 个（listener
+  kcp-tun/reality-config/shadow-tls/tlsmirror-config、proxy
+  tlsmirror-opts 等）进 `MIHOMO_SCHEMA_FIELDS` 注册表，
+  `cores._mihomo_schema_fields` 只走 listeners/proxies/tuic-server
+  子树，WARN 上限。仅 schema 证明、文档未验证的规格标
+  `unverified=True`，检查封顶 INFO。
+- **未知字段只 INFO、永不 error**（学 flutter_sing_box 对官方
+  schema 严格模式的处理）：sing-box `config/unknown-top-level-key`
+  由 warn 降为 info，与 mihomo `mihomo/unknown-top-level-key`
+  （原本 info）一致；两者都有测试锁定
+  （`tests/test_schema_derivation.py`）。未知类型值仍为 warn。
+- required 口径说明：schema 的 required 多为变体条件必填
+  （如某 outbound 类型的 `server`），已由原有语义检查覆盖；
+  本轮新增的必填只有 mihomo `proxy-name[].pattern/target`。
+  逐变体 required 机械派生未做，不冒充。
+
+复现：
+`python3 scripts/derive_from_schema.py --core sing-box https://sing-box.sagernet.org/schema.json`
+（mihomo 同理换 URL 与 `--core mihomo`；`--format json|markdown`
+输出缺口报告，`--emit-registry` 重新生成注册表字面量）。
+验证（2026-12-14 本轮结束时）：全量 317 测试通过；
+`examples/samples/` 23 个样本逐个运行 CLI 退出码均为 0（0 errors）；
+未推送、未改版本号（仍 0.10.0）。
+
 ---
 
 ## sing-box（sing-box.sagernet.org）
