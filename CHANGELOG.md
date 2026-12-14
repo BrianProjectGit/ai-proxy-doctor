@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-15
+
+### Fixed
+
+- **Findings secret redaction + terminal escape sanitization (audit H3)**
+  Central sanitize_text applied to every Finding (message/hint/path/
+  title/example), localized zh rendering, source path and explain
+  strings: C0/C1 control characters stripped (terminal injection),
+  URL credentials/query redacted, secret-typed key=value and long
+  key-like values redacted, length capped. Malformed UUIDs and
+  WireGuard lines are no longer echoed. Fix diff context lines and
+  live binary-output redaction (quoted JSON secrets) hardened too.
+
+
 ## [0.15.4] - 2026-12-15
 
 ### Fixed

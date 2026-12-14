@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .checks import Finding, Severity, audit_config, score_findings
+from .checks import (Finding, Severity, audit_config, sanitize_text,
+                     score_findings)
 
 _ICONS = {Severity.ERROR: "✗", Severity.WARN: "⚠", Severity.INFO: "ℹ"}
 
@@ -329,7 +330,9 @@ def _localized(finding: Finding, lang: str) -> tuple[str, str, str, str]:
     if lang == "zh" and finding.code in ZH:
         title, problem, fix = ZH[finding.code]
         example = EXAMPLES_ZH.get(finding.code, example)
-    return title, problem, fix, example
+    return (sanitize_text(title, limit=300), sanitize_text(problem),
+            sanitize_text(fix),
+            sanitize_text(example, limit=2000, redact_secrets=False))
 
 
 def agent_payload(source: str, findings: list[Finding], ok: bool,
@@ -377,7 +380,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
         "tool": {"name": "proxy-doctor", "version": __version__},
         "core": core,
         "ok": ok,
-        "source": source,
+        "source": sanitize_text(source, limit=500),
         "score": score_findings(findings),
         "sub_scores": _sub_scores(findings),
         "summary": {**counts, "next_actions": next_actions},
@@ -454,7 +457,8 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
 
     labels = _LABELS[lang]
     counts = _summary(findings)
-    print(_paint(f"proxy-doctor: {source}", "cyan", color, bold=True))
+    print(_paint(f"proxy-doctor: {sanitize_text(source, limit=500)}",
+                 "cyan", color, bold=True))
     shown = [f for f in findings if not quiet or f.severity is Severity.ERROR]
     if not shown:
         text = labels["no_errors"] if quiet and findings else labels["none"]
@@ -463,7 +467,7 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
         sev_color = _SEV_COLOR[finding.severity]
         title, problem, fix = finding.title or finding.code, finding.message, finding.hint
         if lang == "zh" and finding.code in ZH:
-            title, problem, fix = ZH[finding.code]
+            title, problem, fix = (sanitize_text(t) for t in ZH[finding.code])
         head = (f"  {_ICONS[finding.severity]} "
                 f"{finding.severity.value.upper():5} {title}")
         print(_paint(head, sev_color, color, bold=True)

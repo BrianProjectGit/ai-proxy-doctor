@@ -114,8 +114,14 @@ class FixResult:
         # a missing final newline would glue the next diff line on.
         old = [ln if ln.endswith(("\n", "\r")) else ln + "\n" for ln in old]
         new = [ln if ln.endswith(("\n", "\r")) else ln + "\n" for ln in new]
-        return "".join(difflib.unified_diff(
+        diff = "".join(difflib.unified_diff(
             old, new, fromfile=f"a/{label}", tofile=f"b/{label}"))
+        # Context lines can carry neighbouring passwords/keys into
+        # agent logs; redact secret-typed values, keep the structure.
+        from .checks import sanitize_text
+        return "\n".join(
+            sanitize_text(line, limit=500) if line[:1] in "+- " else line
+            for line in diff.split("\n"))
 
 
 # --------------------------------------------------------------------------- #

@@ -31,6 +31,42 @@ class Severity(str, Enum):
     INFO = "info"
 
 
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+_URL_CRED_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s'\"]+@")
+_URL_QUERY_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^\s'\"]*?)\?[^\s'\"]*")
+_SECRET_KV_RE = re.compile(
+    r"(?i)\b(password|passwd|secret|token|private[_-]?key|"
+    r"preshared[_-]?key|uuid)(\s*[:=]\s*)[^\s,;'\"]+")
+_LONG_B64_RE = re.compile(r"\b[A-Za-z0-9+/_-]{43,}={0,2}\b")
+
+
+def sanitize_text(text: Any, *, limit: int = 1500,
+                  redact_secrets: bool = True) -> str:
+    """Make config-derived text safe for terminal/log/agent output.
+
+    Strips C0/C1 control characters (terminal escape injection from a
+    malicious tag/name), redacts URL credentials/query strings and
+    secret-typed key=value echoes, and caps length so a megabyte
+    malformed value cannot amplify into logs (audit 2026-12-15 H3).
+    """
+    out = str(text).encode("utf-8", "backslashreplace").decode("utf-8")
+    out = _CONTROL_RE.sub("", out)
+    if redact_secrets:
+        if "://" in out:
+            out = _URL_CRED_RE.sub(r"\1<redacted>@", out)
+            out = _URL_QUERY_RE.sub(r"\1?<query redacted>", out)
+        lowered = out.lower()
+        if any(k in lowered for k in ("password", "passwd", "secret",
+                                       "token", "private", "preshared",
+                                       "uuid")):
+            out = _SECRET_KV_RE.sub(r"\1\2<redacted>", out)
+        if len(out) >= 43:
+            out = _LONG_B64_RE.sub("<long value redacted>", out)
+    if len(out) > limit:
+        out = out[:limit] + f"... [truncated, {len(out)} chars total]"
+    return out
+
+
 @dataclass(frozen=True)
 class Finding:
     severity: Severity
@@ -40,6 +76,20 @@ class Finding:
     hint: str = ""
     title: str = ""
     example: str = ""
+
+    def __post_init__(self) -> None:
+        # Every finding is output-bound: sanitize centrally so no
+        # emit site can leak secrets or terminal escapes by echoing
+        # config values. Examples are registry text (placeholders),
+        # so only control characters are stripped there.
+        object.__setattr__(self, "message", sanitize_text(self.message))
+        object.__setattr__(self, "hint", sanitize_text(self.hint))
+        object.__setattr__(self, "path",
+                           sanitize_text(self.path, limit=500))
+        object.__setattr__(self, "title",
+                           sanitize_text(self.title, limit=300))
+        object.__setattr__(self, "example", sanitize_text(
+            self.example, limit=2000, redact_secrets=False))
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -110,11 +160,8 @@ def _by_tag(items: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def _clean(text: Any) -> str:
-    """Make arbitrary config-derived text safe to print/encode.
-
-    JSON can carry lone surrogates (\\ud800) which crash UTF-8 output.
-    """
-    return str(text).encode("utf-8", "backslashreplace").decode("utf-8")
+    """Make arbitrary config-derived text safe to print/encode."""
+    return sanitize_text(text)
 
 
 _WALK_MAX_DEPTH = 64
@@ -960,7 +1007,8 @@ def _check_outbounds_v2(ctx, cfg, outbounds, endpoints, route, dns) -> None:
                         path=f"{path}.uuid")
             elif not _UUID_RE.match(str(uuid)):
                 ctx.add(Severity.ERROR, "outbound/uuid-malformed",
-                        f"Outbound '{tag}' uuid '{uuid}' is not a valid UUID; "
+                        f"Outbound '{tag}' uuid is not a valid UUID "
+                        f"({len(str(uuid))} chars); "
                         "the server will reject the handshake.",
                         path=f"{path}.uuid",
                         hint="Copy the UUID from the server config exactly (8-4-4-4-12 hex).")
@@ -2220,7 +2268,7 @@ def _deep_outbounds(ctx, outbounds, S):
                         path=f"{p}.uuid")
             elif not _UUID_RE.match(str(uuid)):
                 ctx.add(Severity.ERROR, "outbound/uuid-malformed",
-                        f"TUIC outbound uuid '{uuid}' is not a valid UUID.",
+                        "TUIC outbound uuid is not a valid UUID.",
                         path=f"{p}.uuid")
         # shadowsocks
         if t == "shadowsocks":

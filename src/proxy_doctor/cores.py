@@ -3227,7 +3227,10 @@ def parse_wireguard_ini(text: str) -> dict:
                 raise ValueError(f"unknown section [{name}]")
             continue
         if current is None or "=" not in line:
-            raise ValueError(f"malformed line: {line[:60]!r}")
+            # Never echo the line: it may be a private key missing "=".
+            raise ValueError(
+                "malformed line (expected key = value; line content "
+                "not shown because it may contain a key)")
         key, value = line.split("=", 1)
         key = _WG_CANON.get(key.strip().lower(), key.strip())
         value = value.strip()

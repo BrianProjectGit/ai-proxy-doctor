@@ -34,9 +34,10 @@ _MAX_SHOWN = 15
 def _s(value: Any) -> str:
     if value is None or isinstance(value, (dict, list)):
         return ""
-    # Lone surrogates (JSON \\ud800) must not reach output/JSON.
-    return str(value).encode("utf-8", "backslashreplace") \
-        .decode("utf-8").strip()
+    # Config-derived strings: strip terminal escapes, redact URL
+    # credentials/query (legacy DNS address may carry a token).
+    from .checks import sanitize_text
+    return sanitize_text(value, limit=500).strip()
 
 
 def _dict(value: Any) -> dict[str, Any]:

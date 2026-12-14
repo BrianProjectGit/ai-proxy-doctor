@@ -494,9 +494,9 @@ DEFS += [
          severity="error"),
     note("inbound/user-uuid-malformed", "A user UUID is malformed",
          "有用户的 UUID 格式不对",
-         "User uuid '{value}' is not a valid UUID; that user will be "
+         "A user uuid is not a valid UUID; that user will be "
          "rejected.",
-         "用户 uuid「{value}」不是合法 UUID，这个用户会被拒绝。",
+         "有用户的 uuid 不是合法 UUID，这个用户会被拒绝。",
          "Generate a UUID (sing-box generate uuid) and copy it exactly.",
          "生成一个 UUID（sing-box generate uuid）并原样复制。",
          '"uuid": "123e4567-e89b-12d3-a456-426614174000"', severity="error"),

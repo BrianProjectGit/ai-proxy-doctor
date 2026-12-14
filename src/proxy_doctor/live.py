@@ -513,11 +513,13 @@ def _finding(lang: str, severity: Severity, code: str,
 _SECRET_PATTERNS = [
     (re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
                 r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"), "<uuid redacted>"),
-    (re.compile(r"(?i)\b(password|passwd|secret|private[_-]?key|token|"
-                r"public[_-]?key|short[_-]?id|auth)\b(\s*[:=]\s*)\S+"),
-     r"\1\2<redacted>"),
+    (re.compile(r"(?i)(\"?(?:password|passwd|secret|private[_-]?key|"
+                r"token|public[_-]?key|short[_-]?id|auth)\"?\s*[:=]\s*)"
+                r"(\"[^\"]*\"|'[^']*'|\S+)"),
+     r"\1<redacted>"),
     (re.compile(r"(?i)(https?://)[^/@\s]+@"), r"\1<redacted>@"),
-    (re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b"), "<long value redacted>"),
+    (re.compile(r"\b[A-Za-z0-9+/_-]{40,}={0,2}\b"),
+     "<long value redacted>"),
 ]
 
 
