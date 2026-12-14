@@ -76,6 +76,8 @@ class Finding:
     hint: str = ""
     title: str = ""
     example: str = ""
+    detail: str = ""
+    params: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         # Every finding is output-bound: sanitize centrally so no
@@ -90,6 +92,11 @@ class Finding:
                            sanitize_text(self.title, limit=300))
         object.__setattr__(self, "example", sanitize_text(
             self.example, limit=2000, redact_secrets=False))
+        object.__setattr__(self, "detail",
+                           sanitize_text(self.detail, limit=300))
+        object.__setattr__(self, "params", tuple(
+            (str(k), sanitize_text(v, limit=200))
+            for k, v in self.params))
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -253,6 +260,8 @@ class _Context:
         message: str,
         path: str = "",
         hint: str = "",
+        detail: str = "",
+        params: dict | None = None,
     ) -> None:
         if len(self.findings) >= _MAX_FINDINGS:
             if not self._truncated:
@@ -263,7 +272,9 @@ class _Context:
                     "omitted. Fix the reported issues and re-run."))
             return
         self.findings.append(Finding(
-            severity, code, _clean(message), _clean(path), _clean(hint)))
+            severity, code, _clean(message), _clean(path), _clean(hint),
+            detail=detail,
+            params=tuple((params or {}).items())))
 
 
 def _enrich(findings: list[Finding]) -> list[Finding]:
@@ -1922,7 +1933,9 @@ def _deep_add(ctx, code, path, value="", type_="", tag="", field=""):
                .replace("{type}", _clean(type_))
                .replace("{tag}", _clean(tag))
                .replace("{field}", _clean(field)))
-    ctx.add(Severity(d.severity), code, message, path=path, hint=d.fix)
+    ctx.add(Severity(d.severity), code, message, path=path, hint=d.fix,
+            params={"value": str(value), "type": str(type_),
+                    "tag": str(tag), "field": str(field)})
 
 
 def _is_int(v):

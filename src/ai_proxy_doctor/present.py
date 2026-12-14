@@ -2440,3 +2440,60 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
         EXAMPLES[_code] = _example
         EXAMPLES_ZH.setdefault(_code, _example)
 del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
+
+
+_PLACEHOLDER_FALLBACK_ZH = {
+    "detail": "",
+    "value": "该值",
+    "field": "该字段",
+    "type": "规定的类型或取值",
+    "tag": "该标签",
+    "target": "该目标",
+    "ipproto": "该协议",
+}
+_PLACEHOLDER_FALLBACK_EN = {
+    "detail": "",
+    "value": "the value",
+    "field": "the field",
+    "type": "the documented type/value",
+    "tag": "the tag",
+    "target": "the target",
+    "ipproto": "the protocol",
+}
+
+
+def fill_placeholders(text: str, lang: str = "zh", detail: str = "",
+                      params: dict | None = None) -> str:
+    """Substitute {detail}/{value}/... in a registry template.
+
+    Registry problem text is a template; rendered output must never
+    contain a literal placeholder (audit 2026-12-15: 52% of zh
+    problems did). Concrete detail/params from the emit site win;
+    otherwise a grammatical generic noun in the target language.
+    """
+    import re as _re
+
+    values = dict(params or {})
+    if detail:
+        values.setdefault("detail", detail)
+    fallback = (_PLACEHOLDER_FALLBACK_ZH if lang == "zh"
+                else _PLACEHOLDER_FALLBACK_EN)
+
+    def _sub(match):
+        key = match.group(1)
+        return str(values.get(key) or fallback.get(key, ""))
+
+    out = _re.sub(r"\{([a-z_]+)\}", _sub, text or "")
+    out = _re.sub(r"\s+", " ", out).strip()
+    out = out.replace(" 。", "。").replace(" ，", "，").replace(" .", ".")
+    return out
+
+
+def render_zh(code: str, detail: str = "",
+              params: dict | None = None) -> tuple[str, str, str] | None:
+    """(title, problem, fix) in Simplified Chinese, placeholders filled."""
+    row = ZH.get(code)
+    if row is None:
+        return None
+    return tuple(fill_placeholders(part, "zh", detail, params)
+                 for part in row)  # type: ignore[return-value]

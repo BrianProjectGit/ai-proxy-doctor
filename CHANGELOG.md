@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-15
+
+### Fixed
+
+- **Chinese {detail} placeholder completion (audit High)**
+  Finding now carries detail/params from emit sites (mihomo detail,
+  sing-box deep-check value/field/type/tag); zh rendering substitutes
+  the concrete value, falling back to a grammatical Simplified
+  Chinese generic noun. MCP catalog and en fix templates are filled
+  the same way. Tests assert no literal placeholder remains in
+  rendered zh/en text or the MCP catalog for any code.
+
+
 ## [0.17.0] - 2026-12-15
 
 ### Fixed

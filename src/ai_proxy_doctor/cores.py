@@ -429,10 +429,13 @@ class _Sink:
         self.findings: list[Finding] = []
 
     def add(self, severity: Severity, code: str, message: str,
-            path: str = "", hint: str = "") -> None:
+            path: str = "", hint: str = "", detail: str = "",
+            params: dict | None = None) -> None:
         if len(self.findings) < 2000:
-            self.findings.append(Finding(severity, code, _clean(message),
-                                         _clean(path), _clean(hint)))
+            self.findings.append(Finding(
+                severity, code, _clean(message), _clean(path),
+                _clean(hint), detail=detail,
+                params=tuple((params or {}).items())))
 
 
 def _add_extra(sink: _Sink, extra) -> None:
@@ -442,7 +445,7 @@ def _add_extra(sink: _Sink, extra) -> None:
     for code, path, detail in extra:
         severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
         message = problem + (f" ({detail})" if detail else "")
-        sink.add(sev[severity], code, message, path, fix)
+        sink.add(sev[severity], code, message, path, fix, detail=detail)
 
 
 def _add_community(sink: _Sink, extra) -> None:
@@ -452,7 +455,7 @@ def _add_community(sink: _Sink, extra) -> None:
     for code, path, detail in extra:
         severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
         message = problem + (f" ({detail})" if detail else "")
-        sink.add(sev[severity], code, message, path, fix)
+        sink.add(sev[severity], code, message, path, fix, detail=detail)
 
 
 def _add_hardening(sink: _Sink, extra) -> None:
@@ -462,7 +465,7 @@ def _add_hardening(sink: _Sink, extra) -> None:
     for code, path, detail in extra:
         severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
         message = problem + (f" ({detail})" if detail else "")
-        sink.add(sev[severity], code, message, path, fix)
+        sink.add(sev[severity], code, message, path, fix, detail=detail)
 
 
 def _finish(sink: _Sink) -> list[Finding]:
@@ -790,7 +793,8 @@ def _add(sink: _Sink, code: str, path: str = "", detail: str = "") -> None:
         return
     message = d["problem_en"].replace("{detail}", detail).strip()
     message = re.sub(r"\s+", " ", message)
-    sink.add(_sev(d["severity"]), code, message, path, d["fix_en"])
+    sink.add(_sev(d["severity"]), code, message, path, d["fix_en"],
+             detail=detail)
 
 
 def _is_anchor_ref(value: Any) -> bool:

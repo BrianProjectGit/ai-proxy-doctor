@@ -428,8 +428,13 @@ def _catalog() -> dict[str, dict[str, Any]]:
                  "fix": zh_fix, "example": example})
     except Exception:  # noqa: BLE001
         pass
+    from .present import fill_placeholders
     for entry in catalog.values():
         for lang in ("en", "zh"):
+            for field_name in ("title", "problem", "fix"):
+                if entry[lang].get(field_name):
+                    entry[lang][field_name] = fill_placeholders(
+                        entry[lang][field_name], lang)
             for field_name in ("title", "problem", "fix", "example"):
                 entry[lang].setdefault(field_name, "")
             if not entry[lang]["fix"]:

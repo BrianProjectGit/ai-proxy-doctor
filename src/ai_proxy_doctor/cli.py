@@ -323,13 +323,21 @@ _MAX_NEXT_ACTIONS = 10
 
 def _localized(finding: Finding, lang: str) -> tuple[str, str, str, str]:
     """(title, problem, fix, example) in the requested language."""
-    from .present import EXAMPLES_ZH, ZH
+    from .present import EXAMPLES_ZH, render_zh
 
     title = finding.title or finding.code
     problem, fix, example = finding.message, finding.hint, finding.example
-    if lang == "zh" and finding.code in ZH:
-        title, problem, fix = ZH[finding.code]
-        example = EXAMPLES_ZH.get(finding.code, example)
+    from .present import fill_placeholders
+    problem = fill_placeholders(problem, "en", finding.detail,
+                                dict(finding.params))
+    fix = fill_placeholders(fix, "en", finding.detail,
+                            dict(finding.params))
+    if lang == "zh":
+        rendered = render_zh(finding.code, finding.detail,
+                             dict(finding.params))
+        if rendered is not None:
+            title, problem, fix = rendered
+            example = EXAMPLES_ZH.get(finding.code, example)
     return (sanitize_text(title, limit=300), sanitize_text(problem),
             sanitize_text(fix),
             sanitize_text(example, limit=2000, redact_secrets=False))
@@ -453,7 +461,7 @@ def _paint(text: str, color: str, enabled: bool, bold: bool = False) -> str:
 
 def _print_text(source: str, findings: list[Finding], quiet: bool,
                 lang: str = "en", color: bool = False) -> None:
-    from .present import EXAMPLES_ZH, ZH
+    from .present import EXAMPLES_ZH, render_zh
 
     labels = _LABELS[lang]
     counts = _summary(findings)
@@ -466,8 +474,12 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
     for finding in shown:
         sev_color = _SEV_COLOR[finding.severity]
         title, problem, fix = finding.title or finding.code, finding.message, finding.hint
-        if lang == "zh" and finding.code in ZH:
-            title, problem, fix = (sanitize_text(t) for t in ZH[finding.code])
+        if lang == "zh":
+            rendered = render_zh(finding.code, finding.detail,
+                                 dict(finding.params))
+            if rendered is not None:
+                title, problem, fix = tuple(
+                    sanitize_text(t) for t in rendered)
         head = (f"  {_ICONS[finding.severity]} "
                 f"{finding.severity.value.upper():5} {title}")
         print(_paint(head, sev_color, color, bold=True)
