@@ -942,6 +942,48 @@ _BINARY_SPECS: dict[str, tuple[list[str], list[str] | None]] = {
 }
 
 
+def official_binary_validation(core: str, config_path: str,
+                               binary: str | None = None,
+                               timeout: float = 15.0,
+                               which=shutil.which, run=None):
+    """Run the official core's validate-only command, if available.
+
+    Returns (status, detail): status is "pass", "fail" or "skipped".
+    "skipped" (binary absent, or core has no validate-only mode) is
+    never reported as a pass: generator self-check does not replace
+    official validation, and absence of the binary proves nothing.
+    """
+    spec = _BINARY_SPECS.get(core)
+    if spec is None or spec[1] is None:
+        return "skipped", f"{core} has no validate-only mode"
+    candidates = spec[0]
+    chosen = binary
+    if chosen is None:
+        for name in candidates:
+            chosen = which(name)
+            if chosen:
+                break
+    if not chosen:
+        return "skipped", ("official binary not found on PATH "
+                           f"({' / '.join(candidates)}); "
+                           "official validation NOT run")
+    argv = _binary_argv(core, chosen, config_path) or []
+    runner = run or subprocess.run
+    try:
+        proc = runner(argv, capture_output=True, text=True,
+                      errors="replace", timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        return "fail", f"{' '.join(argv)} timed out after {timeout:g}s"
+    except OSError as exc:
+        return "fail", f"{' '.join(argv)} could not start: {exc}"
+    out = "" if core == "wireguard" else redact_output(
+        ((getattr(proc, "stdout", "") or "") + "\n" +
+         (getattr(proc, "stderr", "") or "")).strip())[:500]
+    if proc.returncode == 0:
+        return "pass", f"{' '.join(argv)} exited 0"
+    return "fail", f"{' '.join(argv)} exited {proc.returncode}: {out}"
+
+
 def _binary_argv(core: str, binary: str, config_path: str) -> list[str] | None:
     spec = _BINARY_SPECS.get(core)
     if not spec or spec[1] is None:

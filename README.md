@@ -119,7 +119,10 @@ That headline needs its denominator: **824 of the 3,021 codes are generated fiel
 ## FAQ
 
 **Does it replace `sing-box check` / `xray run -test` / `mihomo -t`?**
-No — run both. The core validates schema; ai-proxy-doctor validates *intent*. A config can parse perfectly and still leak DNS.
+No — run both. The core validates schema; ai-proxy-doctor validates *intent*. A config can parse perfectly and still leak DNS. Generator self-check does not replace official validation either: `generate --official-check` runs the official binary's validate-only command when present and reports **skipped** (never passed) when absent.
+
+**Does a clean audit prove no leak on the real network?**
+No. Static audit cannot prove that: OS DNS behaviour, NetworkManager/systemd-resolved, VPN kill-switch gaps, apps bypassing the tunnel and IPv6 runtime behaviour live outside the config file. `live` is limited probing, not end-to-end proof; only on-device testing on the real network settles it. Permission stages (read-only audit → workspace edits → human-authorized deploy/live, no root): [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 **Will it upload my config anywhere?**
 The static audit never touches the network. `generate --from https://…` fetches the subscription URL you give it, and `live` sends only its disclosed probes after consent. Config contents, UUIDs, passwords and keys are never sent by any mode.

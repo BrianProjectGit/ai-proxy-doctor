@@ -117,7 +117,10 @@ cat config.json | ai-proxy-doctor --format agent -
 ## 常见问题
 
 **能替代 `sing-box check` / `xray run -test` / `mihomo -t` 吗？**
-不能，两个都跑。核心验证格式，ai-proxy-doctor 验证*意图*。配置可以解析得完美无缺，同时泄漏 DNS。
+不能，两个都跑。核心验证格式，ai-proxy-doctor 验证*意图*。配置可以解析得完美无缺，同时泄漏 DNS。生成器自检也不能替代官方验证：`generate --official-check` 在官方二进制存在时运行其只验证命令，不存在时报告**跳过**（绝不报通过）。
+
+**审计干净能证明真实网络不泄漏吗？**
+不能。静态审计证明不了：操作系统 DNS 行为、NetworkManager/systemd-resolved、VPN kill-switch 缺口、App 绕过隧道、IPv6 运行时行为都在配置文件之外。`live` 是有限探测，不是端到端证明；只有在真实网络真机测试才能定论。权限三阶段（只读审计 → 工作区编辑 → 人工授权部署/live，不需要 root）：[docs/PERMISSIONS.md](docs/PERMISSIONS.md)。
 
 **会把我的配置上传到哪里吗？**
 静态审计不联网。`generate --from https://…` 会拉你给的订阅地址，`live` 只发送披露过且经同意的探测。任何模式都不发送配置内容、UUID、密码和密钥。

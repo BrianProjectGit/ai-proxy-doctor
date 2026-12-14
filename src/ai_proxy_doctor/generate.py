@@ -3818,6 +3818,15 @@ def build_generate_parser() -> argparse.ArgumentParser:
                              "guide (checklist) to FILE")
     parser.add_argument("--lang", choices=["en", "zh", "auto"],
                         default="auto", help="guide language")
+    parser.add_argument("--official-check", action="store_true",
+                        help="also run the official core binary's "
+                             "validate-only command (sing-box check / "
+                             "mihomo -t / xray run -test) when present; "
+                             "reported as skipped, never as passed, "
+                             "when the binary is absent")
+    parser.add_argument("--core-binary", default=None, metavar="PATH",
+                        help="official core binary path for "
+                             "--official-check")
     parser.add_argument("-o", "--output", metavar="FILE",
                         help="write the config to FILE (mode 0600, "
                              "atomic rename, .bak of previous kept) "
@@ -3898,6 +3907,22 @@ def generate_main(argv: list[str] | None = None) -> int:
     if backup:
         summary += f" backup={backup}"
     print(summary, file=sys.stderr)
+    if args.official_check:
+        import tempfile
+        from .live import official_binary_validation
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".conf", delete=False) as tmp:
+            tmp.write(text)
+            tmp_path = tmp.name
+        try:
+            status, detail = official_binary_validation(
+                args.core, tmp_path, binary=args.core_binary)
+        finally:
+            os.unlink(tmp_path)
+        print(f"ai-proxy-doctor generate: official-check={status} "
+              f"({detail})", file=sys.stderr)
+        if status == "fail":
+            return 1
     for finding in findings:
         if finding.severity is Severity.WARN:
             print(f"  warning {finding.code} at {finding.path or '-'}",

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-15
+
+### Added
+
+- `generate --official-check [--core-binary PATH]`: runs the
+  official core binary's validate-only command (sing-box check /
+  mihomo -t / xray run -test) when present; reported as skipped,
+  never passed, when absent. Generator self-check does not
+  replace official validation.
+- docs/PERMISSIONS.md: three-stage permission boundary
+  (read-only audit -> workspace-only edits -> human-authorized
+  deploy/live, no root) and the limits of static audit / live
+  probing (cannot prove no real-network leak).
+
 ## [0.21.0] - 2026-12-15
 
 ### Added
