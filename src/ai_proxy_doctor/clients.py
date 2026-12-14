@@ -1432,7 +1432,8 @@ def audit_client(config: Any, core: str,
                 Severity(sev), "client/implicit-defaults",
                 pen + " Missing explicit: " + ", ".join(missing),
                 "", fen, ten, ex))
-    add("client/settings-reminder")
+    if cli is not None:
+        add("client/settings-reminder")
     return findings
 
 

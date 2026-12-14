@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.8] - 2026-12-14
+
+### Fixed
+
+- **Score caps, dedupe, next_actions/settings noise**
+  Exact duplicate findings de-duplicated centrally. Score: warning
+  penalty capped at 3 per code, info penalty capped at 10 total.
+  next_actions excludes info when errors/warnings exist.
+  client/settings-reminder only when a client is named.
+
 ## [0.17.7] - 2026-12-14
 
 ### Fixed

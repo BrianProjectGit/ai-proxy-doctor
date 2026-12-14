@@ -396,6 +396,8 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
     # preserved within a severity; de-duplicated by (code, path).
     rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     ordered = sorted(findings, key=lambda f: rank[f.severity])
+    if any(f.severity is not Severity.INFO for f in ordered):
+        ordered = [f for f in ordered if f.severity is not Severity.INFO]
     next_actions, seen = [], set()
     for finding in ordered:
         key = (finding.code, finding.path)

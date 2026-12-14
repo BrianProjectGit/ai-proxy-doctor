@@ -291,7 +291,7 @@ def _enrich(findings: list[Finding]) -> list[Finding]:
     ]
 
 
-def audit_config(config: Any, core: str = "auto") -> list[Finding]:
+def _audit_config_impl(config: Any, core: str = "auto") -> list[Finding]:
     """Audit a parsed config for the given core (auto-detect by default).
 
     core: "auto" | "sing-box" | "mihomo" | "xray" | "hysteria2" | "tuic" |
@@ -926,12 +926,40 @@ _DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)(ms|s|m|h|d)$")
 _DURATION_MULT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
+def audit_config(config: Any, core: str = "auto") -> list[Finding]:
+    """Audit, de-duplicating exact duplicate findings (same code,
+    path and message from overlapping check groups)."""
+    seen: set[tuple] = set()
+    out: list[Finding] = []
+    for finding in _audit_config_impl(config, core):
+        key = (finding.code, finding.path, finding.message)
+        if key not in seen:
+            seen.add(key)
+            out.append(finding)
+    return out
+
+
 def score_findings(findings: list[Finding]) -> int:
-    """Health score 0-100: -15 per error, -5 per warning, -1 per info."""
-    penalty = sum(
-        {Severity.ERROR: 15, Severity.WARN: 5, Severity.INFO: 1}[f.severity]
-        for f in findings
-    )
+    """Health score 0-100.
+
+    -15 per error; -5 per warning (max 3 counted per code, so one
+    repeated issue cannot zero the score alone); -1 per info with
+    total info penalty capped at 10 (info is advisory, not a tax
+    per secret/node).
+    """
+    penalty = 0
+    warn_by_code: dict[str, int] = {}
+    info = 0
+    for f in findings:
+        if f.severity is Severity.ERROR:
+            penalty += 15
+        elif f.severity is Severity.WARN:
+            warn_by_code[f.code] = warn_by_code.get(f.code, 0) + 1
+            if warn_by_code[f.code] <= 3:
+                penalty += 5
+        else:
+            info += 1
+    penalty += min(info, 10)
     return max(0, 100 - penalty)
 
 
