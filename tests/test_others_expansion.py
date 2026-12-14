@@ -526,11 +526,11 @@ class SamplesGateTest(unittest.TestCase):
 
 class CleanBasesTest(unittest.TestCase):
     def test_bases_stay_clean(self):
-        self.assertEqual(audit_config(HY2_SERVER, "hysteria2"), [])
-        self.assertEqual(audit_config(HY2_CLIENT, "hysteria2"), [])
-        self.assertEqual(audit_config(TUIC_CLIENT, "tuic"), [])
-        self.assertEqual(audit_config(TUIC_SERVER, "tuic"), [])
-        self.assertEqual(audit_config(WG(), "wireguard"), [])
+        self.assertEqual([f.code for f in audit_config(HY2_SERVER, "hysteria2") if f.severity.value != "info"], [])
+        self.assertEqual([f.code for f in audit_config(HY2_CLIENT, "hysteria2") if f.severity.value != "info"], [])
+        self.assertEqual([f.code for f in audit_config(TUIC_CLIENT, "tuic") if f.severity.value != "info"], [])
+        self.assertEqual([f.code for f in audit_config(TUIC_SERVER, "tuic") if f.severity.value != "info"], [])
+        self.assertEqual([f.code for f in audit_config(WG(), "wireguard") if f.severity.value != "info"], [])
 
 
 if __name__ == "__main__":

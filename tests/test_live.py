@@ -76,7 +76,7 @@ class FakeDeps:
                 else b'{"ip": "192.0.2.1"}'),
             dns_udp=lambda host, port, name, timeout: self._record(
                 "dns_udp", host, port, name) or dns_answer(
-                "114.114.114.114" if "baidu" in name else "198.18.0.5"),
+                "114.114.114.114" if "gov.cn" in name else "198.18.0.5"),
             doh_query=lambda url, name, timeout: self._record(
                 "doh_query", url, name) or dns_answer("142.250.0.1"),
             system_resolve=lambda name, timeout: self._record(
@@ -217,8 +217,8 @@ class DisclosureTest(unittest.TestCase):
         self.assertIn("Egress IP: not requested", text)
         self.assertNotIn("api.ipify.org?format=json direct", text)
         self.assertIn("limited", text)                  # DNS limited mode
-        self.assertIn("www.baidu.com", text)            # fakeip spot check
-        self.assertIn("www.google.com", text)
+        self.assertIn("www.gov.cn", text)               # fakeip spot check
+        self.assertIn("en.wikipedia.org", text)
 
         plan, _ = make_plan(egress=True)
         text = "\n".join(plan.disclosure)
@@ -477,7 +477,7 @@ class EgressTest(unittest.TestCase):
 
         fake = FakeDeps(http_get=lambda u, t, p: (200, b"hello"))
         report, _ = self.run_egress(egress=True, fake=fake)
-        self.assertIn("live/egress-unparseable", codes(report, "egress"))
+        self.assertIn("live/egress-direct-failed", codes(report, "egress"))
 
     def test_auth_proxy_skipped(self):
         cfg = dict(SINGBOX)
@@ -490,6 +490,10 @@ class EgressTest(unittest.TestCase):
 
     def test_parse_egress_ip_and_url_validation(self):
         self.assertEqual(parse_egress_ip(b'{"ip": "1.2.3.4"}'), "1.2.3.4")
+        self.assertEqual(parse_egress_ip(
+            b"fl=1\nh=1.1.1.1\nip=203.0.113.7\nloc=JP\n"), "203.0.113.7")
+        self.assertEqual(DEFAULT_EGRESS_URL,
+                         "https://1.1.1.1/cdn-cgi/trace")
         self.assertEqual(parse_egress_ip(b"2001:db8::1\n"), "2001:db8::1")
         self.assertIsNone(parse_egress_ip(b"<html>nope</html>"))
         self.assertIsNotNone(LiveOptions(
@@ -544,13 +548,15 @@ class DnsCheckTest(unittest.TestCase):
                             ("live/dns-answers-differ",
                              "live/dns-answers-overlap")))
         self.assertTrue(report.checks[3].data["limited"])
-        self.assertEqual(fake.called("doh_query")[0][2], "www.google.com")
+        self.assertEqual(fake.called("doh_query")[0][2], "en.wikipedia.org")
 
         cfg = {"outbounds": []}
         report, fake = self.run_dns(cfg)
-        self.assertIn("live/dns-doh-none", codes(report, "dns"))
-        self.assertEqual(fake.called("doh_query"), [])
-        self.assertEqual(fake.called("system_resolve"), [])
+        # No config DoH: disclosed Cloudflare/Quad9 reference DoH.
+        self.assertIn("live/dns-reference-doh", codes(report, "dns"))
+        doh_urls = [c[1] for c in fake.called("doh_query")]
+        self.assertEqual(doh_urls, ["https://cloudflare-dns.com/dns-query",
+                                    "https://dns.quad9.net/dns-query"])
 
     def test_doh_failure_is_warn(self):
         def boom(url, name, timeout):
@@ -573,11 +579,11 @@ class FakeipCheckTest(unittest.TestCase):
         self.assertIn("live/fakeip-ok", codes(report, "fakeip"))
         self.assertIn("live/fakeip-cn-real", codes(report, "fakeip"))
         names = [c[3] for c in fake.called("dns_udp")]
-        self.assertEqual(names, ["www.baidu.com", "www.google.com"])
+        self.assertEqual(names, ["www.gov.cn", "en.wikipedia.org"])
 
     def test_foreign_real_and_cn_fake_warn(self):
         def dns(host, port, name, timeout):
-            return dns_answer("198.18.0.9" if "baidu" in name
+            return dns_answer("198.18.0.9" if "gov.cn" in name
                               else "142.250.0.1")
         report, _ = self.run_fakeip(fake=FakeDeps(dns_udp=dns))
         self.assertIn("live/fakeip-cn-fake", codes(report, "fakeip"))

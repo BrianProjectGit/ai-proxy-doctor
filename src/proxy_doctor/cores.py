@@ -455,6 +455,16 @@ def _add_community(sink: _Sink, extra) -> None:
         sink.add(sev[severity], code, message, path, fix)
 
 
+def _add_hardening(sink: _Sink, extra) -> None:
+    from .hardening import DEFS
+    sev = {"error": Severity.ERROR, "warn": Severity.WARN,
+           "info": Severity.INFO}
+    for code, path, detail in extra:
+        severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
+        message = problem + (f" ({detail})" if detail else "")
+        sink.add(sev[severity], code, message, path, fix)
+
+
 def _finish(sink: _Sink) -> list[Finding]:
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return _enrich(sorted(sink.findings,
@@ -506,6 +516,8 @@ def audit_xray(config: Any) -> list[Finding]:
                     sink.findings.append(finding)
         from .community_checks import xray_extra as _community_xray
         _add_community(sink, _community_xray(cfg))
+        from .hardening import xray_extra as _hardening_xray
+        _add_hardening(sink, _hardening_xray(cfg))
     except Exception as exc:  # noqa: BLE001 - crash-proofing boundary
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -984,6 +996,11 @@ def _mihomo_community(sink: _Sink, cfg: dict) -> None:
     _add_community(sink, mihomo_extra(cfg))
 
 
+def _mihomo_hardening(sink: _Sink, cfg: dict) -> None:
+    from .hardening import mihomo_extra
+    _add_hardening(sink, mihomo_extra(cfg))
+
+
 def audit_mihomo(config: Any) -> list[Finding]:
     sink = _Sink()
     if not isinstance(config, dict):
@@ -1006,6 +1023,7 @@ def audit_mihomo(config: Any) -> list[Finding]:
         lambda: _mihomo_listeners_tunnels(sink, ctx),
         lambda: _mihomo_schema_fields(sink, ctx),
         lambda: _mihomo_community(sink, cfg),
+        lambda: _mihomo_hardening(sink, cfg),
     ]
     for group in groups:
         try:
@@ -2639,6 +2657,8 @@ def audit_hysteria2(config: Any) -> list[Finding]:
         _add_extra(sink, hy2_extra(cfg, is_client))
         from .community_checks import hy2_extra as _community_hy2
         _add_community(sink, _community_hy2(cfg, is_client))
+        from .hardening import hy2_extra as _hardening_hy2
+        _add_hardening(sink, _hardening_hy2(cfg, is_client))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -2978,6 +2998,8 @@ def audit_tuic(config: Any) -> list[Finding]:
         _add_extra(sink, tuic_extra(cfg, is_client))
         from .community_checks import tuic_extra as _community_tuic
         _add_community(sink, _community_tuic(cfg, is_client))
+        from .hardening import tuic_extra as _hardening_tuic
+        _add_hardening(sink, _hardening_tuic(cfg, is_client))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -3227,6 +3249,8 @@ def audit_wireguard(config: Any) -> list[Finding]:
             iface, peers, dups if isinstance(dups, list) else None))
         from .community_checks import wg_extra as _community_wg
         _add_community(sink, _community_wg(iface, peers))
+        from .hardening import wg_extra as _hardening_wg
+        _add_hardening(sink, _hardening_wg(iface, peers))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "

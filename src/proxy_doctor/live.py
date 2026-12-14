@@ -59,13 +59,30 @@ from . import __version__
 from .checks import Finding, Severity
 
 #: Default egress endpoint, used ONLY when the user passes --egress
-#: (or supplies their own with --egress-url).  Documented in README.
-DEFAULT_EGRESS_URL = "https://api.ipify.org?format=json"
+#: (or supplies their own with --egress-url).  Cloudflare's
+#: /cdn-cgi/trace is operated by a major network operator, returns
+#: minimal key=value data (ip/loc), needs no account/cookies, and is
+#: the same endpoint browsers/CDN debugging already use.  See
+#: docs/LIVE-PRIVACY.md for operator/privacy analysis and how to
+#: self-host.  ipify is kept only as a documented alternative via
+#: --egress-url, not a default.
+DEFAULT_EGRESS_URL = "https://1.1.1.1/cdn-cgi/trace"
+EGRESS_FALLBACK_URLS = ("https://cloudflare.com/cdn-cgi/trace",)
+
+#: Reference DoH resolvers for the limited comparison when the config
+#: has no DoH endpoint of its own: Cloudflare (cloudflare-dns.com)
+#: and Quad9 (dns.quad9.net, privacy-focused nonprofit).  Disclosed
+#: before any query; the authoritative user-domain method remains
+#: the gold standard.  See docs/LIVE-PRIVACY.md.
+REFERENCE_DOH_URLS = ("https://cloudflare-dns.com/dns-query",
+                      "https://dns.quad9.net/dns-query")
 
 #: Spot-check domains for the FakeIP/routing check and the limited
-#: DoH-vs-system comparison.  Overridable; always disclosed first.
-DEFAULT_CN_DOMAIN = "www.baidu.com"
-DEFAULT_FOREIGN_DOMAIN = "www.google.com"
+#: DoH-vs-system comparison.  Chosen for low tracking: a government
+#: portal (CN) and Wikimedia (nonprofit, foreign).  Overridable via
+#: --cn-domain/--foreign-domain; always disclosed first.
+DEFAULT_CN_DOMAIN = "www.gov.cn"
+DEFAULT_FOREIGN_DOMAIN = "en.wikipedia.org"
 
 LIVE_SECTIONS = ("binary", "node", "egress", "dns", "fakeip")
 
@@ -269,7 +286,87 @@ class LiveReport:
                         "checks": {c.id: c.status for c in self.checks}},
             "checks": [c.to_dict() for c in self.checks],
             "findings": [f.to_dict() for f in self.findings],
+            "feedback_suggestions": feedback_suggestions(self.findings),
         }
+
+
+#: Feedback loop (docs/ROADMAP-STEALTH.md): each live finding maps to
+#: the static check(s) that should have caught it, the generator
+#: preset fix, and the regression sample to add.  Live evidence that
+#: static analysis missed becomes a new/calibrated static check; a
+#: live pass on a config static flagged calibrates severity down.
+FEEDBACK_MAP: dict[str, dict[str, Any]] = {
+    "live/egress-same": {
+        "static_checks": ["route/final-direct",
+                          "leak/singbox-direct-catchall-rule",
+                          "leak/mihomo-rule-direct-catchall",
+                          "leak/xray-rule-direct-catchall"],
+        "generator_fix": "stealth/anti-leak profiles route MATCH/final "
+                         "to proxy; verify generated split rules",
+        "regression_sample": "config whose final/MATCH is direct",
+    },
+    "live/dns-test-system-resolved": {
+        "static_checks": ["leak/singbox-dns-final-local",
+                          "leak/mihomo-dns-disabled-tun",
+                          "dns/plaintext-via-direct"],
+        "generator_fix": "hardened profiles keep final DNS on "
+                         "encrypted proxy-detoured resolver",
+        "regression_sample": "dns.final = local/dhcp resolver",
+    },
+    "live/dns-test-no-config-path": {
+        "static_checks": ["leak/singbox-tun-no-dns-hijack"],
+        "generator_fix": "generated TUN configs include hijack-dns / "
+                         "dns-hijack any:53",
+        "regression_sample": "TUN config without DNS hijack",
+    },
+    "live/fakeip-foreign-real": {
+        "static_checks": ["leak/singbox-fakeip-a-only",
+                          "dns/https-svcb-not-rejected",
+                          "leak/mihomo-no-disable-qtype-65",
+                          "leak/mihomo-fake-ip-filter-broad"],
+        "generator_fix": "hardened profiles reject HTTPS/SVCB and set "
+                         "disable-qtype-65 (mihomo)",
+        "regression_sample": "FakeIP with broad fake-ip-filter",
+    },
+    "live/fakeip-cn-fake": {
+        "static_checks": ["leak/singbox-geoip-only-split"],
+        "generator_fix": "anti-leak profile pairs geosite-cn DNS "
+                         "split with geoip-cn route split",
+        "regression_sample": "split config missing geosite-cn DNS rule",
+    },
+    "live/node-tls-failed": {
+        "static_checks": ["censor/reality-sni-mismatch",
+                          "censor/alpn-transport-mismatch",
+                          "censor/tls-min-version-old"],
+        "generator_fix": "generator aligns SNI/Host/ALPN from node link",
+        "regression_sample": "node with SNI != reality dest name",
+    },
+    "live/node-unreachable": {
+        "static_checks": ["censor/unusual-port-tls",
+                          "censor/plain-vless-vmess-no-tls",
+                          "censor/wireguard-plain-fingerprint"],
+        "generator_fix": "stealth profile prefers 443/TLS-shaped nodes",
+        "regression_sample": "plain protocol node on unusual port",
+    },
+    "live/dns-doh-failed": {
+        "static_checks": ["leak/singbox-doh-bootstrap-local",
+                          "leak/mihomo-proxy-server-nameserver-plaintext"],
+        "generator_fix": "generated DoH uses IP literal + proxy detour",
+        "regression_sample": "DoH by domain with local bootstrap",
+    },
+}
+
+
+def feedback_suggestions(findings) -> list[dict[str, Any]]:
+    """Map live findings to static-check/generator/regression actions."""
+    out, seen = [], set()
+    for f in findings:
+        entry = FEEDBACK_MAP.get(f.code)
+        if entry is None or f.code in seen:
+            continue
+        seen.add(f.code)
+        out.append({"live_code": f.code, **entry})
+    return out
 
 
 class LiveProbeError(OSError):
@@ -432,7 +529,7 @@ def redact_output(text: str, limit: int = _MAX_BINARY_OUTPUT) -> str:
 
 
 def parse_egress_ip(body: bytes) -> str | None:
-    """Extract an IP from an egress endpoint body (JSON or plain text)."""
+    """Extract an IP from an egress body (trace key=value, JSON, text)."""
     try:
         text = body.decode("utf-8", "replace").strip()
     except Exception:
@@ -448,6 +545,9 @@ def parse_egress_ip(body: bytes) -> str | None:
             candidates.append(parsed.strip())
     except (ValueError, RecursionError):
         pass
+    for line in text.splitlines():
+        if line.startswith("ip="):
+            candidates.append(line[3:].strip())
     candidates.append(text.split()[0] if text.split() else "")
     for cand in candidates:
         try:
@@ -944,10 +1044,18 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
             lang,
             f"- Egress IP: HTTPS/HTTP GET {_display_url(egress_url)} "
             "directly (the endpoint sees your direct egress IP and "
-            f"User-Agent '{_USER_AGENT}'; no cookies/auth).",
+            f"User-Agent '{_USER_AGENT}'; no cookies/auth). "
+            + ("Default endpoint operator: Cloudflare; fallback "
+               "cloudflare.com/cdn-cgi/trace. See docs/LIVE-PRIVACY.md."
+               if not o.egress_url else
+               "Custom endpoint supplied by you via --egress-url."),
             f"- 出口 IP：直连 GET {_display_url(egress_url)}"
             f"（该端点会看到你的直连出口 IP 和 User-Agent '{_USER_AGENT}'；"
-            "无 cookie/认证）。"))
+            "无 cookie/认证）。"
+            + ("默认端点运营方：Cloudflare；备用 "
+               "cloudflare.com/cdn-cgi/trace。见 docs/LIVE-PRIVACY.md。"
+               if not o.egress_url else
+               "自定义端点由你通过 --egress-url 提供。")))
         proxy = plan.local_proxy
         if proxy and not proxy.auth_required:
             lines.append(_t(
@@ -1036,10 +1144,17 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
             else:
                 lines.append(_t(
                     lang,
-                    "- DNS: no DoH endpoint in config and no "
-                    "--dns-test-domain; nothing sent.",
-                    "- DNS：配置中无 DoH 端点且未提供 --dns-test-domain；"
-                    "不发送任何数据。"))
+                    "- DNS (limited, no DoH in config): DoH POST query "
+                    f"for '{o.foreign_domain}' (A) to reference resolvers "
+                    "Cloudflare (cloudflare-dns.com) and Quad9 "
+                    "(dns.quad9.net, privacy-focused nonprofit), plus "
+                    "the system resolver, and compare answers. Limited "
+                    "evidence only; see docs/LIVE-PRIVACY.md.",
+                    "- DNS（受限模式，配置无 DoH）：向参考解析器 Cloudflare"
+                    "（cloudflare-dns.com）和 Quad9（dns.quad9.net，注重"
+                    f"隐私的非营利组织）发送 DoH POST 查询 "
+                    f"'{o.foreign_domain}'（A 记录），并与系统解析器对比。"
+                    "仅为有限证据；见 docs/LIVE-PRIVACY.md。"))
     if "fakeip" not in o.skip:
         if plan.dns_inbound:
             lines.append(_t(
@@ -1358,41 +1473,38 @@ def _check_egress(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
     data: dict[str, Any] = {"url": _display_url(url)}
 
     def fetch(proxy: LocalProxy | None, label: str) -> str | None:
-        try:
-            status, body = deps.http_get(url, o.timeout, proxy)
-        except (OSError, ssl.SSLError) as exc:
-            code = ("live/egress-proxy-failed" if proxy
-                    else "live/egress-direct-failed")
-            findings.append(_finding(
-                lang, Severity.WARN if proxy else Severity.WARN, code,
-                f"Egress lookup {label} failed",
-                f"出口查询（{label}）失败",
-                f"GET {_display_url(url)} {label} failed: {exc}",
-                f"GET {_display_url(url)}（{label}）失败：{exc}",
-                hint_en=("Is the core running with this config and "
-                         "the local inbound listening?" if proxy else
-                         "Check direct connectivity and the endpoint URL."),
-                hint_zh=("核心是否正以此配置运行、本地入站是否在监听？"
-                         if proxy else "检查直连连通性和端点 URL。")))
-            data[label] = {"error": str(exc)}
-            return None
-        ip = parse_egress_ip(body) if status == 200 else None
-        data[label] = {"http_status": status, "ip": ip}
-        if ip is None:
-            findings.append(_finding(
-                lang, Severity.WARN, "live/egress-unparseable",
-                "Egress endpoint returned no IP",
-                "出口端点没有返回 IP",
-                f"GET {_display_url(url)} {label} returned HTTP "
-                f"{status} with no parseable IP address in the body "
-                "(body not shown: it is third-party content).",
-                f"GET {_display_url(url)}（{label}）返回 HTTP {status}，"
-                "响应体中没有可解析的 IP 地址（不展示响应体：它是第三方内容）。",
-                hint_en="Use an endpoint that returns {\"ip\": \"...\"} "
-                        "or a bare IP, e.g. the default --egress.",
-                hint_zh="使用返回 {\"ip\": \"...\"} 或裸 IP 的端点，"
-                        "例如默认的 --egress。"))
-        return ip
+        urls = [url]
+        if not o.egress_url:  # default endpoint: documented fallbacks
+            urls += [u for u in EGRESS_FALLBACK_URLS if u != url]
+        last_exc: Exception | None = None
+        for attempt_url in urls:
+            try:
+                status, body = deps.http_get(attempt_url, o.timeout, proxy)
+            except (OSError, ssl.SSLError) as exc:
+                last_exc = exc
+                continue
+            ip = parse_egress_ip(body) if status == 200 else None
+            if ip is not None:
+                data[label] = {"http_status": status, "ip": ip,
+                               "url": _display_url(attempt_url)}
+                return ip
+            last_exc = ValueError(f"HTTP {status}, no IP in body")
+        exc = last_exc or OSError("egress lookup failed")
+        code = ("live/egress-proxy-failed" if proxy
+                else "live/egress-direct-failed")
+        findings.append(_finding(
+            lang, Severity.WARN, code,
+            f"Egress lookup {label} failed",
+            f"出口查询（{label}）失败",
+            f"GET {_display_url(url)} {label} failed: {exc}",
+            f"GET {_display_url(url)}（{label}）失败：{exc}",
+            hint_en=("Is the core running with this config and "
+                     "the local inbound listening?" if proxy else
+                     "Check direct connectivity and the endpoint URL."),
+            hint_zh=("核心是否正以此配置运行、本地入站是否在监听？"
+                     if proxy else "检查直连连通性和端点 URL。")))
+        data[label] = {"error": str(exc)}
+        return None
 
     direct_ip = fetch(None, "direct")
     proxy = plan.local_proxy
@@ -1609,23 +1721,27 @@ def _check_dns(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
     # Limited mode: DoH endpoints in config vs system resolver.
     data["limited"] = True
     data["query_name"] = o.foreign_domain
+    endpoints = plan.doh_endpoints or [
+        DohEndpoint(url=u, via_proxy_hint=False, path="reference-doh")
+        for u in REFERENCE_DOH_URLS]
     if not plan.doh_endpoints:
+        data["reference_doh"] = list(REFERENCE_DOH_URLS)
         findings.append(_finding(
-            lang, Severity.INFO, "live/dns-doh-none",
-            "No DoH endpoint in config; DNS comparison skipped",
-            "配置中无 DoH 端点；跳过 DNS 对比",
-            "Without --dns-test-domain, the only live DNS check is "
-            "comparing the config's DoH endpoints with the system "
-            "resolver, and this config has no DoH endpoint. No "
-            "third-party leak-test site is used by default.",
-            "没有 --dns-test-domain 时，唯一的实时 DNS 检查是对比配置中"
-            "的 DoH 端点与系统解析器，而此配置没有 DoH 端点。"
-            "默认不使用任何第三方泄漏测试网站。",
-            hint_en="Pass --dns-test-domain with a domain whose "
-                    "authoritative logs you can read for real evidence.",
-            hint_zh="用你能看权威日志的域名加 --dns-test-domain，"
-                    "才能拿到真实证据。"))
-        return LiveCheck("dns", "skip", findings, data)
+            lang, Severity.INFO, "live/dns-reference-doh",
+            "No DoH in config; using Cloudflare/Quad9 reference DoH",
+            "配置无 DoH；使用 Cloudflare/Quad9 参考 DoH",
+            "Limited comparison only: reference resolvers are "
+            "Cloudflare (cloudflare-dns.com) and Quad9 "
+            "(dns.quad9.net, privacy-focused nonprofit), disclosed "
+            "before the query. For real leak evidence use "
+            "--dns-test-domain with a domain you control. No "
+            "third-party leak-test site is ever used.",
+            "仅为受限对比：参考解析器为 Cloudflare"
+            "（cloudflare-dns.com）和 Quad9（dns.quad9.net，注重隐私的"
+            "非营利组织），查询前已披露。要拿真实泄漏证据，请用你控制"
+            "的域名加 --dns-test-domain。永不使用第三方泄漏测试网站。",
+            hint_en="Pass --dns-test-domain for authoritative evidence.",
+            hint_zh="加 --dns-test-domain 拿权威证据。"))
     try:
         system_ips = deps.system_resolve(o.foreign_domain, o.timeout)
         data["system"] = {"answers": system_ips}
@@ -1640,7 +1756,7 @@ def _check_dns(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
             f"'{o.foreign_domain}': {exc}",
             f"系统解析器无法解析 '{o.foreign_domain}'：{exc}"))
     data["doh"] = []
-    for endpoint in plan.doh_endpoints:
+    for endpoint in endpoints:
         entry: dict[str, Any] = {"endpoint": endpoint.display,
                                  "via_proxy_hint": endpoint.via_proxy_hint}
         try:

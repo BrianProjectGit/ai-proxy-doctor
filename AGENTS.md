@@ -137,3 +137,5 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
 ## Live verification (opt-in only)
 
 `proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
+
+Anti-leak/anti-censorship: `leak/`+`censor/` checks and `sub_scores` (leak/censorship, higher safer) are part of every audit; generator profiles `stealth`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/ANTI-CENSORSHIP.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-STEALTH.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.

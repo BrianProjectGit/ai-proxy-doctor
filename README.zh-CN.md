@@ -18,6 +18,7 @@
 - 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
 - 🧪 **适合 CI**：明确的退出码（0 通过 / 1 有错误 / 2 读不了）
 - 📱 **懂移动端**：能查出 iOS 的 `enforceRoutes` 等平台坑
+- 🛡️ **防泄漏 + 抗审查**：85 条语义检查（`leak/`+`censor/`：DNS/IPv6/UDP 泄漏路径、协议可指纹性、Reality/伪装质量）、独立的防泄漏分与抗审查分子评分、生成器加固档案（`--profile stealth|anti-leak`）。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) · [docs/ROADMAP-STEALTH.md](docs/ROADMAP-STEALTH.md)
 - 🧩 **新旧格式都认**：现代 `"type": "https"` 和旧版 `"address": "https://..."` DNS 写法都支持
 
 ## 给 AI agent
@@ -128,7 +129,7 @@ proxy-doctor live config.json --dns-test-domain example.org   # 用你自己的�
 proxy-doctor live config.json --format agent --yes            # agent JSON（需用户批准）
 ```
 
-五项检查：核心二进制校验（sing-box check / xray run -test / mihomo -t，有才跑）、节点连通与延迟（TCP+TLS 握手，不发凭据）、出口 IP 对比、DNS 泄漏（默认不用第三方泄漏站；用你自己的权威域名看解析器来源）、FakeIP 抽查。探测前会打印确切披露内容；无 `--yes` 需确认；配置内容、UUID、密码、密钥永不发送。静态 = 配置逻辑推断，实时 = 实际网络证据，两者互补。详情：[docs/live-verification.md](docs/live-verification.md)。
+五项检查：核心二进制校验（sing-box check / xray run -test / mihomo -t，有才跑）、节点连通与延迟（TCP+TLS 握手，不发凭据）、出口 IP 对比、DNS 泄漏（默认不用第三方泄漏站；用你自己的权威域名看解析器来源）、FakeIP 抽查。探测前会打印确切披露内容；无 `--yes` 需确认；配置内容、UUID、密码、密钥永不发送。静态 = 配置逻辑推断，实时 = 实际网络证据，两者互补。默认出口端点为 Cloudflare `https://1.1.1.1/cdn-cgi/trace`（备用 cloudflare.com；`--egress-url` 可覆盖，可自托管）；参考 DoH 为 Cloudflare/Quad9；永不使用第三方泄漏测试站。详情：[docs/live-verification.md](docs/live-verification.md) · 端点隐私：[docs/LIVE-PRIVACY.md](docs/LIVE-PRIVACY.md)。
 
 ## 常见问题
 

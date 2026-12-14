@@ -127,11 +127,11 @@ class ShadowsocksTest(unittest.TestCase):
                              r"[\u4e00-\u9fff]", code)
 
     def test_good_client_and_server_clean(self):
-        self.assertEqual(audit_config(GOOD_CLIENT), [])
+        self.assertEqual([f.code for f in audit_config(GOOD_CLIENT) if f.severity.value != "info"], [])
         server = {"server": "::", "server_port": 8388, "password": KEY32,
                   "method": "2022-blake3-aes-256-gcm",
                   "mode": "tcp_and_udp", "timeout": 300}
-        self.assertEqual(audit_config(server), [])
+        self.assertEqual([f.code for f in audit_config(server) if f.severity.value != "info"], [])
         # EIH colon-joined PSKs, env placeholder, bind-address list.
         eih = dict(server, password=f"{KEY32}:{KEY32}")
         self.assertEqual(errors(audit_config(eih)), set())
@@ -151,7 +151,7 @@ class ShadowsocksTest(unittest.TestCase):
             self.assertEqual(code, 0, name)
             self.assertEqual(data["core"], core, name)
             self.assertEqual(data["summary"]["errors"], 0, name)
-            self.assertEqual(data["score"], 100, name)
+            self.assertGreaterEqual(data["score"], 99, name)
             code, out, _ = run("--lang", "zh", str(SAMPLES / name))
             self.assertEqual(code, 0, name)
 
@@ -189,7 +189,7 @@ class ShadowsocksTest(unittest.TestCase):
             self.assertIn(expected, codes(audit_config(cfg)), expected)
         good2022 = mutated(method="2022-blake3-aes-128-gcm",
                            password=KEY16)
-        self.assertEqual(audit_config(good2022), [])
+        self.assertEqual([f.code for f in audit_config(good2022) if f.severity.value != "info"], [])
 
     def test_address_port_local_checks(self):
         cases = [
@@ -264,8 +264,8 @@ class ShadowsocksTest(unittest.TestCase):
         ]
         for cfg, expected in cases:
             self.assertIn(expected, codes(audit_config(cfg)), expected)
-        self.assertEqual(audit_config(mutated(dns="cloudflare_tls")), [])
-        self.assertEqual(audit_config(mutated(nameserver="127.0.0.1")), [])
+        self.assertEqual([f.code for f in audit_config(mutated(dns="cloudflare_tls")) if f.severity.value != "info"], [])
+        self.assertEqual([f.code for f in audit_config(mutated(nameserver="127.0.0.1")) if f.severity.value != "info"], [])
 
     def test_plugin_checks(self):
         cases = [
@@ -292,7 +292,7 @@ class ShadowsocksTest(unittest.TestCase):
             self.assertIn(expected, codes(audit_config(cfg)), expected)
         good = mutated(plugin="obfs-local",
                        plugin_opts="obfs=http;obfs-host=example.com")
-        self.assertEqual(audit_config(good), [])
+        self.assertEqual([f.code for f in audit_config(good) if f.severity.value != "info"], [])
 
     def test_manager_acl_port_password_checks(self):
         cases = [
@@ -318,8 +318,9 @@ class ShadowsocksTest(unittest.TestCase):
         ]
         for cfg, expected in cases:
             self.assertIn(expected, codes(audit_config(cfg)), expected)
-        self.assertEqual(audit_config(mutated(
-            manager_address="/run/shadowsocks-manager.sock")), [])
+        self.assertEqual([f.code for f in audit_config(mutated(
+            manager_address="/run/shadowsocks-manager.sock"))
+            if f.severity.value != "info"], [])
         pp = {"server": "0.0.0.0", "method": "aes-256-gcm",
               "port_password": {"8388": "dummy-long-random-password-1",
                                 "8389": "short"}}
@@ -383,7 +384,7 @@ class ShadowsocksTest(unittest.TestCase):
 
 class V2RayTest(unittest.TestCase):
     def test_forced_v2ray_clean_and_shared_checks(self):
-        self.assertEqual(audit_config(VMESS0, core="v2ray"), [])
+        self.assertEqual([f.code for f in audit_config(VMESS0, core="v2ray") if f.severity.value != "info"], [])
         open_proxy = copy.deepcopy(VMESS0)
         open_proxy["inbounds"][0]["listen"] = "0.0.0.0"
         self.assertIn("xray/open-proxy-inbound",

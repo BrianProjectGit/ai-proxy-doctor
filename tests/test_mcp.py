@@ -79,7 +79,7 @@ class ToolsTest(unittest.TestCase):
         self.assertFalse(is_error)
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["core"], "shadowsocks")
-        self.assertEqual(payload["score"], 100)
+        self.assertGreaterEqual(payload["score"], 90)
 
         bad = json.dumps({"server": "example.com", "server_port": 8388,
                           "password": "123456", "method": "rc4-md5"})

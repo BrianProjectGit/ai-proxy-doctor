@@ -353,6 +353,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
         "ok": ok,
         "source": source,
         "score": score_findings(findings),
+        "sub_scores": _sub_scores(findings),
         "summary": {**counts, "next_actions": next_actions},
         "findings": items,
     }
@@ -373,12 +374,19 @@ _LABELS = {
     "en": {"where": "Where", "problem": "Problem", "fix": "Fix",
            "example": "Example", "summary": "Summary", "score": "score",
            "errors": "error(s)", "warnings": "warning(s)", "info": "info",
-           "none": "no issues found", "no_errors": "no errors"},
+           "none": "no issues found", "no_errors": "no errors",
+           "leak_score": "leak-resistance", "censor_score": "censorship-resistance"},
     "zh": {"where": "位置", "problem": "问题", "fix": "怎么改",
            "example": "示例", "summary": "总结", "score": "评分",
            "errors": "个错误", "warnings": "个警告", "info": "个提示",
-           "none": "没有发现问题", "no_errors": "没有错误"},
+           "none": "没有发现问题", "no_errors": "没有错误",
+           "leak_score": "防泄漏", "censor_score": "抗审查"},
 }
+
+
+def _sub_scores(findings):
+    from .hardening import sub_scores
+    return sub_scores(findings)
 
 
 def resolve_lang(choice: str) -> str:
@@ -441,10 +449,13 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
                 print("      " + _paint(line, "green", color))
     score = score_findings(findings)
     score_color = "green" if score >= 80 else "yellow" if score >= 50 else "red"
+    subs = _sub_scores(findings)
     summary = (f"{labels['summary']}: {counts['errors']} {labels['errors']}, "
                f"{counts['warnings']} {labels['warnings']}, "
                f"{counts['info']} {labels['info']} — "
-               f"{labels['score']} {score}/100")
+               f"{labels['score']} {score}/100, "
+               f"{labels['leak_score']} {subs['leak']}/100, "
+               f"{labels['censor_score']} {subs['censorship']}/100")
     print(_paint(summary, score_color, color, bold=True))
 
 
@@ -709,6 +720,7 @@ def _main(argv: list[str] | None = None) -> int:
                     "core": resolved_core,
                     "source": args.config,
                     "score": score_findings(findings),
+                    "sub_scores": _sub_scores(findings),
                     "summary": counts,
                     "findings": [f.to_dict() for f in findings],
                 },

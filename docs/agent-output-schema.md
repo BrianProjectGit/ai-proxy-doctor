@@ -28,6 +28,7 @@ Guarantees:
 | `ok` | bool | True when no errors (and no warnings under `--strict`) |
 | `source` | string | Config path as given (`"-"` for stdin) |
 | `score` | int | Health score 0–100 (−15/error, −5/warning, −1/info) |
+| `sub_scores` | object | Additive: `{"leak": int, "censorship": int}` leak-resistance / censorship-resistance 0–100, higher safer, same weights counted once per code (docs/ANTI-LEAK.md, docs/ANTI-CENSORSHIP.md) |
 | `summary.errors` | int | Error count (after `--only`/`--ignore`/`--min-severity` filters) |
 | `summary.warnings` | int | Warning count |
 | `summary.info` | int | Info count |

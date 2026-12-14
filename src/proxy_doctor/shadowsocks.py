@@ -860,7 +860,25 @@ def audit_shadowsocks(config: Any) -> list[Finding]:
         return _enrich(sorted(findings,
                               key=lambda f: (order[f.severity], f.code,
                                              f.path)))
-    return _finish(e.rows)
+    findings = _finish(e.rows)
+    try:
+        from .hardening import DEFS as _HDEFS, ss_extra
+        sev = {"error": Severity.ERROR, "warn": Severity.WARN,
+               "info": Severity.INFO}
+        seen = {(f.code, f.path) for f in findings}
+        for code, path, detail in ss_extra(cfg):
+            if (code, path) in seen:
+                continue
+            severity, _t, _zt, problem, _zp, fix, _zf, _ex = _HDEFS[code]
+            message = problem + (f" ({detail})" if detail else "")
+            findings.append(Finding(sev[severity], code, _clean(message),
+                                    _clean(path), _clean(fix)))
+    except Exception:  # noqa: BLE001 - hardening must never crash audit
+        pass
+    order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
+    return _enrich(sorted(findings,
+                          key=lambda f: (order[f.severity], f.code,
+                                         f.path)))
 
 
 # --------------------------------------------------------------------------- #

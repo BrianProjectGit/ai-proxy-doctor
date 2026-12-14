@@ -8,7 +8,7 @@ dns:
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
   nameserver:
-    - https://1.1.1.1/dns-query#PROXY
+    - https://1.1.1.1/dns-query#PROXY&disable-qtype-65=true
   default-nameserver:
     - 223.5.5.5
 tun:
@@ -24,6 +24,9 @@ proxies:
     server: example.com
     port: 443
     uuid: 00000000-0000-4000-8000-000000000000
+    tls: true
+    servername: www.example.com
+    client-fingerprint: chrome
 proxy-groups:
   - name: PROXY
     type: select
@@ -31,6 +34,8 @@ proxy-groups:
       - node-1
       - DIRECT
 rules:
+  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
+  - AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT
   - DOMAIN-SUFFIX,example.com,DIRECT
   - GEOIP,CN,DIRECT,no-resolve
   - MATCH,PROXY

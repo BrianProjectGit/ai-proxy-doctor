@@ -51,7 +51,11 @@ from .atomic_write import atomic_write_text
 from .checks import Finding, Severity, audit_config, score_findings
 
 CORES = ("sing-box", "mihomo", "xray")
-PROFILES = ("split", "global", "minimal", "acl4ssr")
+PROFILES = ("split", "global", "minimal", "acl4ssr",
+            "stealth", "anti-leak")
+# Hardened presets: stealth = global proxy + QUIC/STUN reject +
+# strict DNS; anti-leak = split routing with the same hardening.
+HARDENED_PROFILES = ("stealth", "anti-leak")
 SERVER_CORES = ("sing-box", "xray", "hysteria2")
 PLATFORMS = ("ios", "android", "desktop")
 LINK_SCHEMES = ("vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "tuic")
@@ -1949,8 +1953,9 @@ def _singbox_outbound(node: Node, tag: str) -> dict[str, Any]:
 
 def _singbox_config(nodes: list[Node], names: list[str], profile: str,
                     platform: str) -> dict[str, Any]:
-    split = profile == "split"
-    fakeip = profile in ("split", "global")
+    split = profile in ("split", "anti-leak")
+    hardened = profile in HARDENED_PROFILES
+    fakeip = profile in ("split", "global", "stealth", "anti-leak")
     inbounds: list[dict[str, Any]] = []
     if profile == "minimal" or platform == "desktop":
         inbounds.append({"type": "mixed", "tag": "mixed-in",
@@ -2007,6 +2012,14 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
         {"action": "sniff"},
         {"protocol": "dns", "action": "hijack-dns"},
     ]
+    if hardened:
+        # QUIC hides SNI from domain rules; STUN can reveal the real
+        # interface address. Reject both so browsers fall back to
+        # TCP and WebRTC cannot leak (docs/ANTI-LEAK.md).
+        route_rules.append({"network": "udp", "port": 443,
+                            "action": "reject"})
+        route_rules.append({"network": "udp", "port": [3478, 5349],
+                            "action": "reject"})
     if split:
         route_rules.append({"ip_is_private": True, "outbound": "direct"})
         route_rules.append({"domain_suffix": _APPLE_SUFFIXES,
@@ -2141,8 +2154,9 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
 
 def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
                    platform: str) -> dict[str, Any]:
-    split = profile == "split"
-    fakeip = profile in ("split", "global")
+    split = profile in ("split", "anti-leak")
+    hardened = profile in HARDENED_PROFILES
+    fakeip = profile in ("split", "global", "stealth", "anti-leak")
     dns: dict[str, Any] = {
         "enable": True,
         "ipv6": True,
@@ -2151,7 +2165,8 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         "default-nameserver": ["223.5.5.5", "119.29.29.29"],
         "proxy-server-nameserver": ["https://223.5.5.5/dns-query"],
         "direct-nameserver": ["https://223.5.5.5/dns-query"],
-        "nameserver": ["https://1.1.1.1/dns-query#PROXY"],
+        "nameserver": ["https://1.1.1.1/dns-query#PROXY"
+                       + ("&disable-qtype-65=true" if hardened else "")],
     }
     if fakeip:
         dns["fake-ip-range"] = "198.18.0.1/16"
@@ -2169,7 +2184,7 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         "mixed-port": 7890,
         "bind-address": "127.0.0.1",
         "allow-lan": False,
-        "mode": "global" if profile == "global" else "rule",
+        "mode": "global" if profile == "global" else "rule",  # stealth: rule+MATCH
         "log-level": "info",
         "ipv6": True,
         "dns": dns,
@@ -2187,14 +2202,17 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
     members = list(names) + (["DIRECT"] if split else [])
     config["proxy-groups"] = [{"name": "PROXY", "type": "select",
                                "proxies": members}]
+    reject_rules = (["AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
+                     "AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT"]
+                    if hardened else [])
     if split:
-        rules = ["GEOIP,private,DIRECT,no-resolve"]
+        rules = reject_rules + ["GEOIP,private,DIRECT,no-resolve"]
         rules += [f"DOMAIN-SUFFIX,{suffix},DIRECT"
                   for suffix in _APPLE_SUFFIXES]
         rules += ["GEOSITE,cn,DIRECT", "GEOIP,CN,DIRECT,no-resolve",
                   "MATCH,PROXY"]
     else:
-        rules = ["MATCH,PROXY"]
+        rules = reject_rules + ["MATCH,PROXY"]
     config["rules"] = rules
     return config
 
@@ -2434,8 +2452,9 @@ def _xray_outbound(node: Node, tag: str) -> dict[str, Any]:
 
 def _xray_config(nodes: list[Node], names: list[str], profile: str,
                  platform: str) -> dict[str, Any]:
-    split = profile == "split"
-    fakeip = profile in ("split", "global")
+    split = profile in ("split", "anti-leak")
+    hardened = profile in HARDENED_PROFILES
+    fakeip = profile in ("split", "global", "stealth", "anti-leak")
     dest_override = ["http", "tls", "quic"] + (["fakedns"] if fakeip else [])
     inbounds = [{
         "tag": "socks-in", "protocol": "socks", "listen": "127.0.0.1",
@@ -2464,6 +2483,11 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
         target = {"outboundTag": names[0]}
         balancers = []
     rules: list[dict[str, Any]] = []
+    if hardened:
+        rules.append({"type": "field", "network": "udp", "port": 443,
+                      "outboundTag": "block"})
+        rules.append({"type": "field", "network": "udp",
+                      "port": "3478,5349", "outboundTag": "block"})
     if split:
         rules.append({"type": "field", "ip": ["geoip:private"],
                       "outboundTag": "direct"})

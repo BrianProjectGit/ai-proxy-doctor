@@ -1,4 +1,4 @@
-# Good Hysteria2 server config (example) — scores 100.
+# Good Hysteria2 server config (example).
 listen: :443
 
 tls:

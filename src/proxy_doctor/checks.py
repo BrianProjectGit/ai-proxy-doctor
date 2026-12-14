@@ -318,6 +318,7 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
                                   outbounds, endpoints, dns_servers, dns, route),
         lambda: _check_deep(ctx, cfg),
         lambda: _check_community(ctx, cfg),
+        lambda: _check_hardening(ctx, cfg),
     ]
     for group in groups:
         try:
@@ -3816,6 +3817,18 @@ def _deep_unused(ctx, cfg, outbounds, dns_servers, rule_sets, route, dns, S):
 def _check_community(ctx: _Context, cfg: dict[str, Any]) -> None:
     """Community-pitfall checks (community_checks.py)."""
     from .community_checks import DEFS, singbox_extra
+
+    sev = {"error": Severity.ERROR, "warn": Severity.WARN,
+           "info": Severity.INFO}
+    for code, path, detail in singbox_extra(cfg):
+        severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
+        message = problem + (f" ({detail})" if detail else "")
+        ctx.add(sev[severity], code, message, path, fix)
+
+
+def _check_hardening(ctx: _Context, cfg: dict[str, Any]) -> None:
+    """Anti-leak / anti-censorship checks (hardening.py)."""
+    from .hardening import DEFS, singbox_extra
 
     sev = {"error": Severity.ERROR, "warn": Severity.WARN,
            "info": Severity.INFO}

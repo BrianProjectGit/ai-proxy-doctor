@@ -74,3 +74,5 @@ Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)
 ## Live verification (opt-in only)
 
 `proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
+
+Anti-leak/anti-censorship checks (`leak/`/`censor/`) and sub-scores are included; use `--profile stealth|anti-leak` for hardened generation. See docs/ANTI-LEAK.md and docs/ANTI-CENSORSHIP.md.

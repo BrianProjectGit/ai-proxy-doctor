@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-15
+
+### Added
+
+- **Anti-leak + anti-censorship semantic checks**: 85 new `leak/` +
+  `censor/` checks across all cores (DNS/IPv6/UDP leak paths, ECS,
+  FakeIP gaps, over-broad direct rules, protocol fingerprintability,
+  Reality/masquerade quality, TLS shape, weak ciphers/passwords).
+  Total check codes: **2,833**. Docs: docs/ANTI-LEAK.md,
+  docs/ANTI-CENSORSHIP.md, docs/ROADMAP-STEALTH.md （简体中文）.
+- **Sub-scores**: `sub_scores.leak` / `sub_scores.censorship`
+  (0-100, higher safer) in agent/JSON output and text summary.
+- **Hardened generator profiles**: `--profile stealth` (global +
+  QUIC/STUN reject + strict DNS) and `--profile anti-leak` (split +
+  same hardening), self-verified 0 errors across cores/platforms.
+- **Live privacy endpoints**: default egress is now Cloudflare
+  `https://1.1.1.1/cdn-cgi/trace` (fallback cloudflare.com;
+  ipify demoted to documented `--egress-url` alternative);
+  reference DoH Cloudflare/Quad9; low-tracking spot domains
+  (www.gov.cn / en.wikipedia.org); docs/LIVE-PRIVACY.md with
+  operator analysis, never-list, and self-hosting.
+- **Live feedback loop**: live report emits `feedback_suggestions`
+  mapping live findings to static checks, generator fixes, and
+  regression samples.
+
 ## [0.12.0] - 2026-12-14
 
 ### Added

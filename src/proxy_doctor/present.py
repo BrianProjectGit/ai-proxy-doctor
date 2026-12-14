@@ -2385,3 +2385,17 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
         EXAMPLES[_code] = _example
         EXAMPLES_ZH.setdefault(_code, _example)
 del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
+
+
+# --- Anti-leak / anti-censorship checks (hardening.py) --------------------- #
+from .hardening import DEFS as _HARDENING_DEFS  # noqa: E402
+
+for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
+            _example) in _HARDENING_DEFS.items():
+    TITLES[_code] = _title
+    ZH[_code] = (_ztitle, _zprob, _zfix)
+    FIXES.setdefault(_code, _fix)
+    if _example:
+        EXAMPLES[_code] = _example
+        EXAMPLES_ZH.setdefault(_code, _example)
+del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
