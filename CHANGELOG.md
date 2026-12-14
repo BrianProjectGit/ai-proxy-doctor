@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.10] - 2026-12-14
+
+### Fixed
+
+- **Proprietary-format clients no longer misjudged as core consumers**
+  Shadowrocket/Quantumult X/Surge/Loon/Egern/Surfboard/Potatso/daed
+  use their own config formats; core-mismatch and implicit-default
+  judgements no longer fire for them, and guidance states the
+  native-format caveat explicitly.
+
 ## [0.17.9] - 2026-12-14
 
 ### Fixed

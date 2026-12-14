@@ -168,6 +168,16 @@ _IOS_NE_SETTINGS = (
        "leaks", "community"),
 )
 
+# Clients with their own proprietary config format: the cores tuple
+# is only the closest guidance analogue. They do NOT consume
+# mihomo/Xray config files, so core-mismatch and core-specific
+# implicit-default judgements must not fire for them (audit
+# 2026-12-15).
+NON_NATIVE_FORMAT_CLIENTS = frozenset({
+    "shadowrocket", "quantumult-x", "surge", "loon", "egern",
+    "surfboard", "potatso", "daed",
+})
+
 CLIENTS: dict[str, Client] = {}
 
 
@@ -1308,7 +1318,8 @@ def audit_client(config: Any, core: str,
             and plat not in cli.platforms:
         add("client/platform-mismatch")
     if cli is not None and core not in cli.cores \
-            and core not in ("auto",):
+            and core not in ("auto",) \
+            and cli.name not in NON_NATIVE_FORMAT_CLIENTS:
         add("client/core-mismatch")
     if plat is None and cli is not None and len(cli.platforms) == 1:
         plat = cli.platforms[0]
@@ -1388,7 +1399,9 @@ def audit_client(config: Any, core: str,
                 add("client/deprecated-setting", dep_field)
     # Explicit-over-defaults principle: flag reliance on client
     # defaults where the config file can state the behaviour.
-    if isinstance(config, dict):
+    if isinstance(config, dict) and not (
+            cli is not None
+            and cli.name in NON_NATIVE_FORMAT_CLIENTS):
         missing = []
         if core == "sing-box":
             dns = config.get("dns") if isinstance(
@@ -1447,6 +1460,23 @@ def client_guidance(platform: str | None = None,
         plat = cli.platforms[0]
     seen: set[str] = set()
     out: list[dict[str, str]] = []
+    if cli is not None and cli.name in NON_NATIVE_FORMAT_CLIENTS:
+        out.append({
+            "key": "native-format", "scope": "client",
+            "setting": "自有配置格式" if lang == "zh" else "Native config format",
+            "expect": ("该客户端不直接读取 mihomo/Xray 配置文件；"
+                       "核心格式仅作对照，节点/规则需按其自有格式导入"
+                       if lang == "zh" else
+                       "This client does not read mihomo/Xray config "
+                       "files directly; the core format is an analogue "
+                       "only -- import nodes/rules in its own format"),
+            "why": ("把核心配置当作该客户端配置会误判默认值与入站行为"
+                    if lang == "zh" else
+                    "Treating a core config as this client's config "
+                    "misjudges defaults and inbound behaviour"),
+            "danger": "breaks", "evidence": "community",
+        })
+        seen.add("native-format")
 
     def emit(settings: tuple[Setting, ...], scope: str) -> None:
         for s in settings:
