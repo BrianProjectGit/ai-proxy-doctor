@@ -89,7 +89,7 @@ cat config.json | ai-proxy-doctor --format agent -
 
 **生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray/Quantumult X 配置；档案 `split|global|minimal|acl4ssr|stealth|anti-leak`。只有通过 ai-proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
 
-**Quantumult X geosite 等价**：QX 没有 geosite；`--core quantumultx` 审计原生 .conf（geoip/FILTER_REGION 解析判断 DNS 泄漏、含 IP 规则的远程清单、DoH 语法、dns_exclusion_list），`generate --core quantumultx` 用 filter_remote 域名清单（ChinaMaxNoIP/Global/Apple）加官方 `host-keyword, ., proxy` 兜底生成防泄漏配置。映射表与取舍：[docs/QUANTUMULTX-GEOSITE.md](docs/QUANTUMULTX-GEOSITE.md)。
+**Quantumult X geosite 等价**：QX 没有 geosite；`--core quantumultx` 审计原生 .conf（geoip/FILTER_REGION 解析判断 DNS 泄漏、含 IP 规则的远程清单、DoH 语法、dns_exclusion_list），`generate --core quantumultx` 只引用内容审计为 0 条 IP 规则的 filter_remote 清单（ChinaMaxNoIP；Global/Apple 含 IP 规则不引用）加官方 `host-keyword, ., proxy` 兜底生成防泄漏配置。映射表与取舍：[docs/QUANTUMULTX-GEOSITE.md](docs/QUANTUMULTX-GEOSITE.md)。
 
 **Live**（`live`，仅显式开启）：核心二进制验证、节点连通、出口 IP、DNS 与 FakeIP 探测。任何探测前先打印确切披露内容并请求确认（`--yes` 跳过询问但不跳过披露）。默认出口端点是 Cloudflare `https://1.1.1.1/cdn-cgi/trace`（备用 `https://cloudflare.com/cdn-cgi/trace`）；FakeIP 抽查域名默认 `www.gov.cn` / `en.wikipedia.org`；参考 DoH 为 Cloudflare/Quad9；永不使用第三方泄漏测试站。详情：[docs/live-verification.md](docs/live-verification.md) · [docs/LIVE-PRIVACY.md](docs/LIVE-PRIVACY.md)。
 

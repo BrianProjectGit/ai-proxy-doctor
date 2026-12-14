@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-15
+
+### Fixed
+
+- **QX generator no longer references IP-bearing lists.** Every
+  referenced blackmatrix7 list was content-audited (downloaded and
+  counted, `scripts/audit_qx_lists.py`): ChinaMaxNoIP 110230 rules /
+  0 IP, Microsoft 712/0, but Global 36014/119, Apple 1880/13,
+  Advertising 291159/489, Netflix 1158/1119, Telegram 40/15 (no
+  NoIP variants exist; Sukka non_ip is Surge format without an
+  official QX parser guarantee, ACL4SSR ProxyGFWlist has 84 IP
+  rules). Global is redundant under the proxy catch-all and Apple
+  is replaced by 8 local host-suffix rules, so the generator now
+  references only verified 0-IP lists. `qx/remote-ip-rules` now
+  flags any known IP-bearing remote list even with a catch-all
+  (remote evaluation order is undocumented), with audit counts in
+  the finding detail. Registry: `quantumultx.QX_LIST_AUDIT`.
+
 ## [0.18.0] - 2026-12-15
 
 ### Added

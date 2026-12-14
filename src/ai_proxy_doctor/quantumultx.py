@@ -16,10 +16,13 @@ skip the DNS query for all the non-matched hosts" --
 ``dns_exclusion_list`` get placeholder-IP (198.18.0.0/15) mapping and
 resolve-on-remote, so proxied domains are never resolved locally.
 
-Static only: filter_remote list contents are not fetched. Known
-IP-bearing list names are recognised statically (verified against
-blackmatrix7/ios_rule_script on 2026-12-15: ChinaMaxNoIP has 0 IP
-rules; China has 21, ChinaMax 12557, Global 119, Apple 13).
+Static only: filter_remote list contents are not fetched at check
+time. Referenced lists are content-audited (downloaded and counted,
+not just HEAD-checked) into QX_LIST_AUDIT below; re-audit with
+scripts/audit_qx_lists.py. A list with IP rules is flagged even
+when a local catch-all exists: whether QX evaluates remote IP rules
+before the local catch-all (resolve-to-test) is not documented, so
+the generator only references lists verified to have 0 IP rules.
 """
 
 from __future__ import annotations
@@ -56,13 +59,32 @@ def qx_list_url(name: str) -> str:
     return f"{_BM7}/{name}/{name}.list"
 
 
-# Known IP-bearing remote lists (static recognition; contents not
-# fetched). China/ChinaMax have NoIP counterparts; the rest carry a
-# small IP tail that only matters without a domain catch-all.
-_IP_LISTS = {"china", "chinamax", "global", "apple", "proxy",
-             "netflix", "youtube", "telegram", "google", "lan",
-             "privacy", "advertising"}
-_NOIP_SUGGEST = {"china": "ChinaMaxNoIP", "chinamax": "ChinaMaxNoIP"}
+# Content audit of every blackmatrix7 QuantumultX list this project
+# references (generator, geosite map, examples, docs): downloaded and
+# counted 2026-12-15 via scripts/audit_qx_lists.py. name ->
+# (total rules, IP rules [ip-cidr/ip6-cidr/geoip/ip-asn], date).
+# Only 0-IP lists may be referenced by the generator.
+QX_LIST_AUDIT: dict[str, tuple[int, int, str]] = {
+    "ChinaMaxNoIP": (110230, 0, "2026-12-15"),
+    "Microsoft": (712, 0, "2026-12-15"),
+    "Global": (36014, 119, "2026-12-15"),
+    "Apple": (1880, 13, "2026-12-15"),
+    "Google": (711, 5, "2026-12-15"),
+    "YouTube": (196, 3, "2026-12-15"),
+    "Netflix": (1158, 1119, "2026-12-15"),
+    "Telegram": (40, 15, "2026-12-15"),
+    "Advertising": (291159, 489, "2026-12-15"),
+    "China": (3753, 21, "2026-12-15"),
+    "ChinaMax": (123114, 12557, "2026-12-15"),
+    "Proxy": (7502, 100, "2026-12-15"),
+    "Privacy": (39936, 11, "2026-12-15"),
+}
+_IP_LISTS = {name.lower() for name, (_t, ip, _d)
+             in QX_LIST_AUDIT.items() if ip > 0}
+_NOIP_SUGGEST = {"china": "ChinaMaxNoIP", "chinamax": "ChinaMaxNoIP",
+                 "global": "drop it (redundant under the proxy "
+                           "catch-all)",
+                 "apple": "local host-suffix rules"}
 
 _SECTIONS = {"general", "dns", "policy", "server_remote",
              "server_local", "filter_remote", "filter_local",
@@ -203,17 +225,26 @@ _def("qx/ip-rules-with-catchall", "info",
 _def("qx/remote-ip-rules", "warn",
      "Remote list contains IP rules (resolve-to-test leak)",
      "远程清单含 IP 规则（解析判断泄漏）",
-     "This filter_remote list is known to contain ip-cidr/geoip "
-     "rules. Without a domain catch-all, unmatched domains are "
-     "resolved locally to test those IP rules. Prefer the NoIP "
-     "domain-only variant where one exists.",
-     "这个 filter_remote 清单已知含有 ip-cidr/geoip 规则。没有域名"
-     "兜底时，未命中的域名会在本地解析来测试这些 IP 规则。有 NoIP "
-     "纯域名版本时优先用 NoIP 版。",
-     "Use ChinaMaxNoIP instead of China/ChinaMax, and add "
-     "'host-keyword, ., proxy' before final.",
-     "用 ChinaMaxNoIP 代替 China/ChinaMax，并在 final 之前加 "
-     "'host-keyword, ., proxy'。",
+     "This filter_remote list was content-audited and contains "
+     "ip-cidr/ip6-cidr/geoip/ip-asn rules (count in detail). "
+     "Unmatched domains may be resolved locally to test those IP "
+     "rules; a local host-keyword catch-all is not documented to "
+     "protect against remote-list IP rules, so this fires even "
+     "with a catch-all. Only lists verified to have 0 IP rules "
+     "(ChinaMaxNoIP, Microsoft) are safe references.",
+     "这个 filter_remote 清单经内容审计含有 ip-cidr/ip6-cidr/"
+     "geoip/ip-asn 规则（数量见 detail）。未命中的域名可能在本地"
+     "解析来测试这些 IP 规则；本地 host-keyword 兜底是否能挡住"
+     "远程清单的 IP 规则没有官方文档保证，所以有兜底也报警。"
+     "只有验证为 0 条 IP 规则的清单（ChinaMaxNoIP、Microsoft）"
+     "才是安全引用。",
+     "Drop the list or replace it: China/ChinaMax -> ChinaMaxNoIP; "
+     "Global is redundant under the proxy catch-all; Apple -> "
+     "local host-suffix rules. Keep 'host-keyword, ., proxy' "
+     "before final.",
+     "删掉或替换：China/ChinaMax 换 ChinaMaxNoIP；Global 在代理"
+     "兜底下冗余可删；Apple 改本地 host-suffix 规则。保留 final "
+     "之前的 'host-keyword, ., proxy'。",
      qx_list_url("ChinaMaxNoIP") +
      ", tag=CN, force-policy=direct, enabled=true")
 _def("qx/geosite-unsupported", "error",
@@ -380,17 +411,18 @@ _def("qx/dns-exclusion-placeholder", "info",
 _def("qx/no-domain-lists", "info",
      "No geosite-equivalent domain lists",
      "没有 geosite 等价域名清单",
-     "No [filter_remote] domain list (ChinaMaxNoIP/Global/Apple) "
+     "No [filter_remote] domain list (e.g. ChinaMaxNoIP) "
      "is enabled, so split routing relies on geoip/FILTER_REGION "
      "or final alone. Domain lists are the geosite equivalent and "
      "avoid resolve-to-test leaks.",
-     "没有启用 [filter_remote] 域名清单（ChinaMaxNoIP/Global/"
-     "Apple），分流只能靠 geoip/FILTER_REGION 或 final。域名清单"
+     "没有启用 [filter_remote] 域名清单（如 ChinaMaxNoIP），"
+     "分流只能靠 geoip/FILTER_REGION 或 final。域名清单"
      "是 geosite 的等价物，也能避免解析判断泄漏。",
-     "Add ChinaMaxNoIP (direct) + Global (proxy) filter_remote "
-     "lists; see docs/QUANTUMULTX-GEOSITE.md.",
-     "加 ChinaMaxNoIP（直连）+ Global（代理）filter_remote 清单；"
-     "见 docs/QUANTUMULTX-GEOSITE.md。")
+     "Add the ChinaMaxNoIP (direct, verified 0 IP rules) "
+     "filter_remote list plus the proxy catch-all; see "
+     "docs/QUANTUMULTX-GEOSITE.md.",
+     "加 ChinaMaxNoIP（直连，已验证 0 条 IP 规则）filter_remote "
+     "清单加代理兜底；见 docs/QUANTUMULTX-GEOSITE.md。")
 _def("qx/policy-undefined", "warn",
      "Rule points at an undefined policy",
      "规则指向未定义的策略",
@@ -539,14 +571,25 @@ def audit_quantumultx(config: Any) -> list[Finding]:
 
     if has_filter_region and not has_catchall:
         add("qx/filter-region-dns-leak", "[filter_remote] FILTER_REGION")
-    if ip_list_names and not has_catchall:
-        name, line = ip_list_names[0]
+    seen_ip_lists: set[str] = set()
+    for name, _line in ip_list_names:
+        if name.lower() in seen_ip_lists:
+            continue
+        seen_ip_lists.add(name.lower())
+        total, ip_count, audited = QX_LIST_AUDIT.get(
+            name, (0, 0, ""))
+        # Registry keys are canonical case; match case-insensitively.
+        if not ip_count:
+            for key, value in QX_LIST_AUDIT.items():
+                if key.lower() == name.lower():
+                    total, ip_count, audited = value
+                    break
         suggest = _NOIP_SUGGEST.get(name.lower(), "")
         add("qx/remote-ip-rules", "[filter_remote]",
-            detail=f"{name} list" + (f"; use {suggest}" if suggest
-                                     else ""))
-    if has_catchall and (geoip_rules or has_filter_region
-                         or ip_list_names):
+            detail=(f"{name} list: {ip_count} IP rules / {total} "
+                    f"rules, content-audited {audited}"
+                    + (f"; {suggest}" if suggest else "")))
+    if has_catchall and (geoip_rules or has_filter_region):
         add("qx/ip-rules-with-catchall", "[filter_local]")
     if not has_domain_list:
         add("qx/no-domain-lists", "[filter_remote]")

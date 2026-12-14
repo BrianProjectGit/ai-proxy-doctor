@@ -7,34 +7,57 @@ Quantumult X（QX）没有 geosite 规则类型。写 `geosite, cn, direct`
 ## 1. geosite 的等价物：[filter_remote] 域名清单
 
 `[filter_remote]` 远程规则集加 `force-policy` 就是 geosite 的
-等价物。常用映射（blackmatrix7 QuantumultX 格式 `.list`，URL 已
-逐个验证可达；清单内容由 blackmatrix7 维护，与 geosite 维护者
-不是同一方，所以是「等价」不是「相同」）：
+等价物。常用映射（blackmatrix7 QuantumultX 格式 `.list`；清单内容由
+blackmatrix7 维护，与 geosite 维护者不是同一方，所以是「等价」
+不是「相同」）。**引用链接必须先验内容、不能只验可达**：下表
+每份清单都下载计数过（2026-12-15，`scripts/audit_qx_lists.py`
+可复跑），含 IP 规则的清单会重新打开第 2 节的泄漏机制。
 
-| geosite | QX 清单 | 策略 |
-|---|---|---|
-| `geosite:cn` / `geosite:geolocation-cn` | ChinaMaxNoIP | direct |
-| `geosite:geolocation-!cn` | Global | proxy |
-| `geosite:apple` | Apple | direct |
-| `geosite:google` | Google | proxy |
-| `geosite:youtube` | YouTube | proxy |
-| `geosite:netflix` | Netflix | proxy |
-| `geosite:telegram` | Telegram | proxy |
-| `geosite:microsoft` | Microsoft | direct |
-| `geosite:category-ads-all` | Advertising | reject |
+| geosite | QX 清单 | 策略 | 规则数 | IP 规则数 | 生成器引用 |
+|---|---|---|---|---|---|
+| `geosite:cn` / `geosite:geolocation-cn` | ChinaMaxNoIP | direct | 110230 | **0** | ✅ |
+| `geosite:microsoft` | Microsoft | direct | 712 | **0** | ✅（acl4ssr） |
+| `geosite:geolocation-!cn` | Global | proxy | 36014 | 119 | ❌ 兜底下冗余 |
+| `geosite:apple` | Apple | direct | 1880 | 13 | ❌ 改本地后缀 |
+| `geosite:google` | Google | proxy | 711 | 5 | ❌ |
+| `geosite:youtube` | YouTube | proxy | 196 | 3 | ❌ |
+| `geosite:netflix` | Netflix | proxy | 1158 | 1119 | ❌ |
+| `geosite:telegram` | Telegram | proxy | 40 | 15 | ❌ |
+| `geosite:category-ads-all` | Advertising | reject | 291159 | 489 | ❌ |
+| （对照）China / ChinaMax | — | direct | 3753 / 123114 | 21 / 12557 | ❌ 用 ChinaMaxNoIP |
+| （对照）Proxy / Privacy | — | — | 7502 / 39936 | 100 / 11 | ❌ |
+
+IP 规则 = ip-cidr + ip6-cidr + geoip + ip-asn。Global / Apple
+没有 NoIP 变体（`Global_NoIP.list` / `Apple_NoIP.list` 实测
+404）。替代方案也下载验过：Sukka `non_ip/global.conf` 确实
+0 条 IP 规则，但它是 Surge 格式（DOMAIN-SUFFIX），QX 是否靠
+opt-parser 正确转换没有官方保证；ACL4SSR ProxyGFWlist 含 84 条
+IP 规则。结论：不需要替代清单——Global 在 `host-keyword, .,
+proxy` 兜底下完全冗余（未知域名本来就走代理），Apple 用 8 条
+本地 host-suffix（apple.com、icloud.com、cdn-apple.com、
+aaplimg.com、mzstatic.com、apple-cloudkit.com、
+icloud-content.com、apple-dns.net）代替。生成器因此只引用
+验证为 0 条 IP 规则的清单；检查器对任何已知含 IP 规则的远程
+清单报警（有兜底也报，因为远程 IP 规则是否在本地兜底之前被
+求值没有官方文档保证）。
 
 ```ini
 [filter_remote]
-https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/QuantumultX/Apple/Apple.list, tag=Apple, force-policy=direct, enabled=true
 https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/QuantumultX/ChinaMaxNoIP/ChinaMaxNoIP.list, tag=CN, force-policy=direct, enabled=true
-https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/QuantumultX/Global/Global.list, tag=Global, force-policy=proxy, enabled=true
 FILTER_LAN, tag=LAN, force-policy=direct, enabled=true
 ```
 
-关键：国内清单用 **NoIP 版**（ChinaMaxNoIP，纯域名，实测 0 条 IP
-规则）。China / ChinaMax 含 ip-cidr 规则（实测 21 / 12557 条），
-会触发下面的泄漏机制。Global / Apple 也带少量 IP 规则尾巴，
-靠第 2 层的兜底规则处理。
+```ini
+[filter_local]
+host-suffix, apple.com, direct
+host-suffix, icloud.com, direct
+# …其余 Apple 后缀见上文，放在兜底之前
+```
+
+关键：只引用内容审计为 **0 条 IP 规则**的清单。China / ChinaMax
+含 ip-cidr 规则（实测 21 / 12557 条），Global / Apple 也有 IP
+尾巴（119 / 13 条）——本地兜底挡不挡得住远程清单的 IP 规则
+没有官方保证，所以不是「靠兜底处理」，而是根本不引用。
 
 没有域名清单对应的 geosite 类别，在 QX 里没有等价物，不要硬凑。
 

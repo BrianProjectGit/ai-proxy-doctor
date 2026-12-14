@@ -7,6 +7,7 @@ from ai_proxy_doctor.cli import parse_config_text
 from ai_proxy_doctor.generate import (GenerateError, generate_and_verify,
                                       parse_link)
 from ai_proxy_doctor.quantumultx import (GEOSITE_QX_MAP,
+                                         QX_LIST_AUDIT,
                                          audit_quantumultx,
                                          looks_like_quantumultx,
                                          parse_quantumultx, qx_list_url)
@@ -102,11 +103,18 @@ class TestGenerate(unittest.TestCase):
             platform="ios")
         self.assertFalse([f for f in findings
                           if f.severity.value in ("error", "warn")])
-        for needle in ("ChinaMaxNoIP", "Global", "Apple",
+        for needle in ("ChinaMaxNoIP", "host-suffix, apple.com, direct",
                        "host-keyword, ., proxy", "final, proxy",
                        "no-system", "doh-server",
                        "reality-base64-pubkey=", "vless-flow="):
             self.assertIn(needle, text)
+        # IP-bearing lists must never be referenced (content audit:
+        # Global 119 IP rules, Apple 13; no NoIP variants exist).
+        for banned in ("Global/Global.list", "Apple/Apple.list",
+                       "Advertising/Advertising.list",
+                       "Netflix/Netflix.list",
+                       "Telegram/Telegram.list"):
+            self.assertNotIn(banned, text)
         active = "\n".join(ln for ln in text.splitlines()
                            if not ln.startswith("#"))
         self.assertNotIn("FILTER_REGION", active)
@@ -119,7 +127,8 @@ class TestGenerate(unittest.TestCase):
                 [parse_link(VLESS)], core="quantumultx",
                 profile=profile, platform="ios")
             self.assertFalse(
-                [f for f in findings if f.severity.value == "error"],
+                [f for f in findings
+                 if f.severity.value in ("error", "warn")],
                 profile)
 
     def test_generate_rejects_hysteria2(self):
@@ -137,3 +146,39 @@ class TestGenerate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestListAudit(unittest.TestCase):
+    def test_registry_generator_lists_zero_ip(self):
+        for name in ("ChinaMaxNoIP", "Microsoft"):
+            self.assertEqual(QX_LIST_AUDIT[name][1], 0, name)
+        self.assertEqual(QX_LIST_AUDIT["Global"][1], 119)
+        self.assertEqual(QX_LIST_AUDIT["Apple"][1], 13)
+
+    def test_remote_ip_rules_flagged_even_with_catchall(self):
+        text = ("[dns]\nno-system\n"
+                "doh-server = https://dns.alidns.com/dns-query\n"
+                "[server_local]\n"
+                "trojan=a.example.com:443, password=<redacted>, tag=T\n"
+                "[filter_remote]\n" + qx_list_url("Global") +
+                ", tag=Global, force-policy=proxy, enabled=true\n"
+                "[filter_local]\nhost-keyword, ., proxy\n"
+                "final, proxy\n")
+        findings = audit_quantumultx(parse_quantumultx(text))
+        hits = [f for f in findings
+                if f.code == "qx/remote-ip-rules"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity.value, "warn")
+        self.assertIn("119 IP rules", hits[0].detail)
+
+    def test_count_rules_fixture(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "audit_qx_lists", ROOT / "scripts/audit_qx_lists.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        total, ip, _counts = mod.count_rules(
+            "# comment\nHOST-SUFFIX,example.com,Global\n"
+            "IP-CIDR,1.2.3.0/24,Global\nGEOIP,CN,Global\n\n"
+            "USER-AGENT,foo*,Global\n")
+        self.assertEqual((total, ip), (4, 2))

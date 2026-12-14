@@ -2686,36 +2686,39 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
     ]
     lines += [_qx_server_line(n, name)
               for n, name in zip(nodes, names)]
+    # Only lists content-audited to 0 IP rules are referenced
+    # (quantumultx.QX_LIST_AUDIT, scripts/audit_qx_lists.py).
+    # Global (119 IP rules) is redundant under the proxy catch-all;
+    # Apple (13) is replaced by local host-suffix rules below;
+    # Advertising/Netflix/Telegram carry IP rules and are omitted.
     lines += ["", "[filter_remote]"]
     if profile in ("split", "anti-leak", "acl4ssr"):
-        lines += [
-            f"{qx_list_url('Apple')}, tag=Apple, "
-            "force-policy=direct, enabled=true",
+        lines.append(
             f"{qx_list_url('ChinaMaxNoIP')}, tag=CN, "
-            "force-policy=direct, enabled=true",
-        ]
+            "force-policy=direct, enabled=true")
         if profile == "acl4ssr":
-            lines += [
-                f"{qx_list_url('Advertising')}, tag=Ads, "
-                "force-policy=reject, enabled=true",
+            lines.append(
                 f"{qx_list_url('Microsoft')}, tag=Microsoft, "
-                "force-policy=direct, enabled=true",
-                f"{qx_list_url('Netflix')}, tag=Netflix, "
-                "force-policy=proxy, enabled=true",
-                f"{qx_list_url('Telegram')}, tag=Telegram, "
-                "force-policy=proxy, enabled=true",
-            ]
-        lines.append(
-            f"{qx_list_url('Global')}, tag=Global, "
-            "force-policy=proxy, enabled=true")
-    if profile == "stealth":
-        lines.append(
-            f"{qx_list_url('Advertising')}, tag=Ads, "
-            "force-policy=reject, enabled=true")
+                "force-policy=direct, enabled=true")
     lines += [
         "FILTER_LAN, tag=LAN, force-policy=direct, enabled=true",
         "",
         "[filter_local]",
+    ]
+    if profile in ("split", "anti-leak", "acl4ssr"):
+        lines += [
+            "# Apple direct via local suffixes (no remote list: "
+            "the Apple list carries IP rules).",
+            "host-suffix, apple.com, direct",
+            "host-suffix, icloud.com, direct",
+            "host-suffix, cdn-apple.com, direct",
+            "host-suffix, aaplimg.com, direct",
+            "host-suffix, mzstatic.com, direct",
+            "host-suffix, apple-cloudkit.com, direct",
+            "host-suffix, icloud-content.com, direct",
+            "host-suffix, apple-dns.net, direct",
+        ]
+    lines += [
         "ip-cidr, 10.0.0.0/8, direct",
         "ip-cidr, 172.16.0.0/12, direct",
         "ip-cidr, 192.168.0.0/16, direct",

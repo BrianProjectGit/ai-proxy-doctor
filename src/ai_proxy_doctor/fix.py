@@ -1353,9 +1353,14 @@ def _qx_fix(ctx: _Ctx, body: str) -> str:
     out: list[str] = []
     in_dns = False
     catchall_done = False
-    want_catchall = (ctx.allowed("qx/geoip-dns-leak")
-                     or ctx.allowed("qx/filter-region-dns-leak")
-                     or ctx.allowed("qx/remote-ip-rules"))
+    has_catchall = any(
+        ln.strip().lower().startswith(("host-keyword, .",
+                                       "host-keyword,."))
+        for ln in lines)
+    want_catchall = not has_catchall and (
+        ctx.allowed("qx/geoip-dns-leak")
+        or ctx.allowed("qx/filter-region-dns-leak")
+        or ctx.allowed("qx/remote-ip-rules"))
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
