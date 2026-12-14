@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .checks import Finding, Severity, audit_config
+from .checks import Finding, Severity, audit_config, score_findings
 
 _ICONS = {Severity.ERROR: "✗", Severity.WARN: "⚠", Severity.INFO: "ℹ"}
 
@@ -33,6 +33,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="treat warnings as failures (exit 1)",
     )
     parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default=None,
+        help="output format (default text; --json is an alias for --format json)",
+    )
+    parser.add_argument(
+        "--only",
+        metavar="CODES",
+        help="comma-separated finding codes or prefixes to keep (e.g. dns/,fakeip/overlaps-lan)",
+    )
+    parser.add_argument(
+        "--ignore",
+        metavar="CODES",
+        help="comma-separated finding codes or prefixes to drop",
+    )
+    parser.add_argument(
+        "--min-severity",
+        choices=["error", "warn", "info"],
+        default="info",
+        help="only report findings at or above this severity",
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="only print errors (and the summary)",
@@ -41,13 +63,43 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def strip_json_comments(text: str) -> str:
+    """Remove // and /* */ comments outside strings (JSONC tolerance)."""
+    out, i, n, in_string = [], 0, len(text), False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def _load_config(source: str) -> tuple[object, str | None]:
     try:
         text = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
     except OSError as exc:
         return None, f"cannot read {source}: {exc.strerror or exc}"
     try:
-        return json.loads(text), None
+        return json.loads(strip_json_comments(text)), None
     except json.JSONDecodeError as exc:
         return None, f"invalid JSON in {source}: {exc}"
 
@@ -75,30 +127,49 @@ def _print_text(source: str, findings: list[Finding], quiet: bool) -> None:
             print(f"      → {finding.hint}")
     print(
         f"Summary: {counts['errors']} error(s), {counts['warnings']} warning(s), "
-        f"{counts['info']} info"
+        f"{counts['info']} info — score {score_findings(findings)}/100"
     )
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config, error = _load_config(args.config)
+    as_json = args.json or args.format == "json"
     if error:
-        if args.json:
+        if as_json:
             print(json.dumps({"ok": False, "error": error}, ensure_ascii=False))
         else:
             print(f"sing-box-doctor: {error}", file=sys.stderr)
         return 2
 
     findings = audit_config(config)
+    rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
+    floor = rank[Severity(args.min_severity)]
+    findings = [f for f in findings if rank[f.severity] <= floor]
+
+    def _match(code: str, patterns: str | None) -> bool:
+        if not patterns:
+            return False
+        return any(
+            code == pat.strip()
+            or (pat.strip().endswith("/") and code.startswith(pat.strip()))
+            for pat in patterns.split(",") if pat.strip()
+        )
+
+    if args.only:
+        findings = [f for f in findings if _match(f.code, args.only)]
+    if args.ignore:
+        findings = [f for f in findings if not _match(f.code, args.ignore)]
     counts = _summary(findings)
     failed = counts["errors"] > 0 or (args.strict and counts["warnings"] > 0)
 
-    if args.json:
+    if as_json:
         print(
             json.dumps(
                 {
                     "ok": not failed,
                     "source": args.config,
+                    "score": score_findings(findings),
                     "summary": counts,
                     "findings": [f.to_dict() for f in findings],
                 },

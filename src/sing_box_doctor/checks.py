@@ -19,6 +19,7 @@ understood.
 from __future__ import annotations
 
 import ipaddress
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable
@@ -190,6 +191,12 @@ def audit_config(config: Any) -> list[Finding]:
     _check_exposure(ctx, cfg, inbounds)
     _check_platform_flags(ctx, cfg, inbounds)
     _check_outbound_safety(ctx, outbounds)
+    _check_outbounds_v2(ctx, cfg, outbounds, route, dns)
+    _check_route_v2(ctx, route, route_rules, rule_sets, outbound_tags)
+    _check_dns_v2(ctx, dns, dns_servers, dns_rules, outbound_tags)
+    _check_inbounds_v2(ctx, inbounds)
+    _check_experimental_log(ctx, cfg)
+    _check_secrets(ctx, cfg)
 
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path))
@@ -622,3 +629,387 @@ def _check_outbound_safety(ctx: _Context, outbounds: list[dict[str, Any]]) -> No
                 path=f"outbounds[{index}].tls",
                 hint="Remove insecure and fix the certificate/SNI instead.",
             )
+
+
+# --------------------------------------------------------------------------- #
+# v0.2 checks
+# --------------------------------------------------------------------------- #
+
+_UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_PROXY_TYPES = {
+    "vless", "vmess", "trojan", "shadowsocks", "hysteria", "hysteria2",
+    "tuic", "socks", "http", "ssh", "shadowtls", "anytls",
+}
+_TLS_TYPES = {"vless", "vmess", "trojan", "hysteria", "hysteria2", "tuic", "anytls"}
+_DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)(ms|s|m|h|d)$")
+_DURATION_MULT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def score_findings(findings: list[Finding]) -> int:
+    """Health score 0-100: -15 per error, -5 per warning, -1 per info."""
+    penalty = sum(
+        {Severity.ERROR: 15, Severity.WARN: 5, Severity.INFO: 1}[f.severity]
+        for f in findings
+    )
+    return max(0, 100 - penalty)
+
+
+def _parse_duration(value: Any) -> float | None:
+    """Parse sing-box durations ('30s', '1m', '24h') or plain seconds."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        match = _DURATION_RE.match(value.strip().lower())
+        if match:
+            return float(match.group(1)) * _DURATION_MULT[match.group(2)]
+    return None
+
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _check_outbounds_v2(ctx, cfg, outbounds, route, dns) -> None:
+    # dns.final alone does not resolve outbound server domains at bootstrap;
+    # only an explicit domain_resolver does.
+    has_resolver = bool(route.get("default_domain_resolver"))
+    by_tag = {str(o["tag"]): o for o in outbounds if o.get("tag")}
+
+    for index, outbound in enumerate(outbounds):
+        path = f"outbounds[{index}]"
+        otype = str(outbound.get("type", "")).lower()
+        tag = outbound.get("tag", index)
+        tls = outbound.get("tls") if isinstance(outbound.get("tls"), dict) else {}
+        reality = tls.get("reality") if isinstance(tls.get("reality"), dict) else {}
+
+        if reality.get("enabled") and not tls.get("server_name"):
+            ctx.add(Severity.ERROR, "outbound/reality-no-server-name",
+                    f"Outbound '{tag}' enables Reality but tls.server_name is empty; "
+                    "the handshake has no camouflage SNI to present.",
+                    path=f"{path}.tls.server_name",
+                    hint="Set tls.server_name to the Reality dest site (e.g. www.example.com).")
+        elif otype in _TLS_TYPES and tls.get("enabled") and not tls.get("server_name"):
+            ctx.add(Severity.WARN, "outbound/tls-no-server-name",
+                    f"Outbound '{tag}' enables TLS without tls.server_name; "
+                    "sing-box falls back to the server address, which often mismatches the certificate.",
+                    path=f"{path}.tls.server_name",
+                    hint="Set tls.server_name explicitly to the certificate name.")
+
+        if otype in {"vless", "vmess"}:
+            uuid = outbound.get("uuid")
+            if not uuid:
+                ctx.add(Severity.ERROR, "outbound/uuid-missing",
+                        f"Outbound '{tag}' ({otype}) has no uuid.",
+                        path=f"{path}.uuid")
+            elif not _UUID_RE.match(str(uuid)):
+                ctx.add(Severity.ERROR, "outbound/uuid-malformed",
+                        f"Outbound '{tag}' uuid '{uuid}' is not a valid UUID; "
+                        "the server will reject the handshake.",
+                        path=f"{path}.uuid",
+                        hint="Copy the UUID from the server config exactly (8-4-4-4-12 hex).")
+
+        server = outbound.get("server")
+        if (otype in _PROXY_TYPES and isinstance(server, str) and server
+                and not _is_ip(server) and server != "localhost"
+                and not outbound.get("domain_resolver") and not has_resolver):
+            ctx.add(Severity.WARN, "outbound/bootstrap-dns",
+                    f"Outbound '{tag}' server is the domain '{server}' but no "
+                    "domain_resolver / route.default_domain_resolver is set; "
+                    "resolving it at startup can leak to the system resolver.",
+                    path=f"{path}.server",
+                    hint="Set route.default_domain_resolver to a trusted DNS server, "
+                         "or use the server IP with tls.server_name for SNI.")
+
+        if otype in {"selector", "urltest"}:
+            members = _as_list(outbound.get("outbounds"))
+            if not members:
+                ctx.add(Severity.ERROR, "outbound/group-empty",
+                        f"{otype} outbound '{tag}' has no member outbounds.",
+                        path=f"{path}.outbounds")
+            for member in members:
+                if str(member) not in by_tag:
+                    ctx.add(Severity.ERROR, "outbound/group-member-undefined",
+                            f"{otype} '{tag}' references undefined outbound '{member}'.",
+                            path=f"{path}.outbounds")
+            default = outbound.get("default")
+            if default and str(default) not in {str(m) for m in members}:
+                ctx.add(Severity.WARN, "outbound/group-default-not-member",
+                        f"Selector '{tag}' default '{default}' is not one of its members.",
+                        path=f"{path}.default")
+            if otype == "urltest":
+                interval = _parse_duration(outbound.get("interval"))
+                if outbound.get("interval") is None:
+                    ctx.add(Severity.INFO, "outbound/urltest-no-interval",
+                            f"urltest '{tag}' sets no interval; the 3m default applies.",
+                            path=f"{path}.interval",
+                            hint="Set interval explicitly so probe traffic is a decision.")
+                elif interval is not None and interval < 30:
+                    ctx.add(Severity.WARN, "outbound/urltest-interval-aggressive",
+                            f"urltest '{tag}' probes every {outbound.get('interval')}; "
+                            "sub-30s probing wastes traffic/battery and can look like scanning.",
+                            path=f"{path}.interval",
+                            hint="Use 1m-5m unless you really need fast failover.")
+
+    # detour cycles
+    for start in by_tag:
+        seen, node = [], start
+        while node in by_tag:
+            if node in seen:
+                ctx.add(Severity.ERROR, "outbound/detour-cycle",
+                        f"Outbound detour cycle detected: {' -> '.join(seen + [node])}.",
+                        path="outbounds",
+                        hint="Break the cycle; detours must form a chain ending at a real outbound.")
+                break
+            seen.append(node)
+            node = str(by_tag[node].get("detour") or "")
+        # report each cycle once
+        if seen and node in seen:
+            break
+
+
+_MATCH_FIELDS = {
+    "inbound", "ip_version", "network", "auth_user", "protocol", "domain",
+    "domain_suffix", "domain_keyword", "domain_regex", "source_ip_cidr",
+    "source_ip_is_private", "ip_cidr", "ip_is_private", "source_port",
+    "source_port_range", "port", "port_range", "process_name", "process_path",
+    "package_name", "user", "user_id", "clash_mode", "rule_set",
+    "rule_set_ip_cidr_match_source", "query_type", "geosite", "geoip",
+}
+
+
+def _is_catch_all(rule: dict) -> bool:
+    if str(rule.get("type", "")).lower() == "logical":
+        return False
+    if _MATCH_FIELDS & set(rule.keys()):
+        return False
+    # Non-terminal actions (sniff, hijack-dns, resolve...) match everything
+    # but let evaluation continue; only routing/reject decisions shadow
+    # the rules below them.
+    action = str(rule.get("action", "")).lower()
+    return action in {"", "route", "reject", "block"}
+
+
+def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
+    catch_all_at = None
+    for index, rule in enumerate(rules):
+        path = f"route.rules[{index}]"
+        if catch_all_at is not None:
+            ctx.add(Severity.WARN, "route/unreachable-rule",
+                    f"Route rule {index} can never match: rule {catch_all_at} "
+                    "above it already matches everything.",
+                    path=path,
+                    hint="Move specific rules above the catch-all, or delete this rule.")
+        elif _is_catch_all(rule):
+            catch_all_at = index
+
+        for field_name in ("ip_cidr", "source_ip_cidr"):
+            for cidr in _as_list(rule.get(field_name)):
+                try:
+                    ipaddress.ip_network(str(cidr), strict=False)
+                except ValueError:
+                    ctx.add(Severity.ERROR, "route/invalid-cidr",
+                            f"Route rule {field_name} value '{cidr}' is not a valid CIDR.",
+                            path=path)
+        for suffix in _as_list(rule.get("domain_suffix")):
+            if str(suffix).startswith("."):
+                ctx.add(Severity.WARN, "route/domain-suffix-leading-dot",
+                        f"domain_suffix '{suffix}' starts with a dot; sing-box "
+                        "suffixes are written without it and may never match as intended.",
+                        path=path,
+                        hint=f"Use '{str(suffix).lstrip('.')}' instead.")
+        if rule.get("process_name") or rule.get("process_path"):
+            ctx.add(Severity.INFO, "route/process-rule-platform",
+                    "process_name/process_path rules only work on desktop "
+                    "platforms (Windows/macOS/Linux); they are ignored on iOS/Android.",
+                    path=path)
+
+    for index, rule_set in enumerate(rule_sets):
+        path = f"route.rule_set[{index}]"
+        tag = rule_set.get("tag", index)
+        if str(rule_set.get("type", "")).lower() == "remote":
+            if not rule_set.get("url"):
+                ctx.add(Severity.ERROR, "route/rule-set-no-url",
+                        f"Remote rule-set '{tag}' has no url.", path=path)
+            detour = rule_set.get("download_detour")
+            if not detour:
+                ctx.add(Severity.WARN, "route/rule-set-no-download-detour",
+                        f"Remote rule-set '{tag}' sets no download_detour; "
+                        "the download follows route rules and may go direct or fail before the proxy is up.",
+                        path=path,
+                        hint="Set download_detour explicitly (proxy for foreign lists, direct for domestic mirrors).")
+            elif str(detour) not in outbound_tags:
+                ctx.add(Severity.ERROR, "route/rule-set-detour-undefined",
+                        f"Rule-set '{tag}' download_detour '{detour}' is not a defined outbound.",
+                        path=path)
+            interval = _parse_duration(rule_set.get("update_interval"))
+            if interval is not None and interval < 3600:
+                ctx.add(Severity.WARN, "route/rule-set-update-too-frequent",
+                        f"Rule-set '{tag}' updates every {rule_set.get('update_interval')}; "
+                        "hourly-or-faster downloads waste traffic and can trigger rate limits.",
+                        path=path,
+                        hint="Daily (24h) is plenty for geosite/geoip lists.")
+
+
+def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
+    strategy = str(dns.get("strategy", "")).lower()
+    if strategy and strategy not in {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}:
+        ctx.add(Severity.WARN, "dns/unknown-strategy",
+                f"dns.strategy '{strategy}' is not a known value.",
+                path="dns.strategy",
+                hint="Use prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only.")
+
+    fakeip = [s for s in servers if _dns_server_kind(s) == "fakeip"]
+    for server in fakeip:
+        has4, has6 = bool(server.get("inet4_range")), bool(server.get("inet6_range"))
+        if has4 and not has6 and strategy != "ipv4_only":
+            ctx.add(Severity.INFO, "fakeip/no-inet6-range",
+                    "FakeIP has inet4_range but no inet6_range; AAAA answers "
+                    "will be real addresses unless you reject AAAA.",
+                    path="dns.servers",
+                    hint='Add "inet6_range": "2001:2::/48" or reject AAAA deliberately.')
+        if has6 and not has4 and strategy != "ipv6_only":
+            ctx.add(Severity.WARN, "fakeip/no-inet4-range",
+                    "FakeIP has inet6_range but no inet4_range; A queries cannot be faked.",
+                    path="dns.servers",
+                    hint='Add "inet4_range": "198.18.0.0/15".')
+        if strategy == "ipv4_only" and has6:
+            ctx.add(Severity.INFO, "dns/strategy-fakeip-mismatch",
+                    "dns.strategy is ipv4_only but FakeIP defines inet6_range; "
+                    "the IPv6 range will never be used.",
+                    path="dns.strategy")
+
+    if len(servers) > 1 and dns.get("independent_cache") is not True:
+        ctx.add(Severity.INFO, "dns/no-independent-cache",
+                "Multiple DNS servers share one cache; a domestic answer can "
+                "be served for a query that should have gone to the foreign resolver.",
+                path="dns.independent_cache",
+                hint='Set "independent_cache": true when split DNS matters.')
+    if fakeip and dns.get("reverse_mapping") is not True:
+        ctx.add(Severity.INFO, "dns/no-reverse-mapping",
+                "FakeIP is in use but dns.reverse_mapping is off; logs and "
+                "rules that need the original domain for a fake IP cannot recover it.",
+                path="dns.reverse_mapping",
+                hint='Set "reverse_mapping": true alongside FakeIP.')
+
+    for index, server in enumerate(servers):
+        tag = server.get("tag")
+        if tag and str(tag) in outbound_tags:
+            ctx.add(Severity.INFO, "dns/tag-shadows-outbound",
+                    f"DNS server tag '{tag}' is also an outbound tag; legal, "
+                    "but detour/final references become easy to misread.",
+                    path=f"dns.servers[{index}]")
+
+    catch_all_at = None
+    for index, rule in enumerate(rules):
+        if catch_all_at is not None:
+            ctx.add(Severity.WARN, "dns/unreachable-rule",
+                    f"DNS rule {index} can never match: rule {catch_all_at} "
+                    "above it already matches everything.",
+                    path=f"dns.rules[{index}]")
+        elif _is_catch_all(rule):
+            catch_all_at = index
+        for suffix in _as_list(rule.get("domain_suffix")):
+            if str(suffix).startswith("."):
+                ctx.add(Severity.WARN, "dns/domain-suffix-leading-dot",
+                        f"DNS domain_suffix '{suffix}' starts with a dot; "
+                        "sing-box suffixes are written without it.",
+                        path=f"dns.rules[{index}]",
+                        hint=f"Use '{str(suffix).lstrip('.')}' instead.")
+
+
+def _check_inbounds_v2(ctx, inbounds) -> None:
+    for index, inbound in enumerate(inbounds):
+        path = f"inbounds[{index}]"
+        itype = str(inbound.get("type", "")).lower()
+        if itype == "tun":
+            mtu = inbound.get("mtu")
+            if isinstance(mtu, (int, float)) and (mtu < 576 or mtu > 9000):
+                ctx.add(Severity.WARN, "tun/mtu-absurd",
+                        f"TUN mtu is {mtu}; values below 576 break IPv4 and "
+                        "above 9000 exceed jumbo frames on almost any path.",
+                        path=f"{path}.mtu",
+                        hint="Leave mtu unset, or use 1400-1500 for typical tunnels.")
+            if not inbound.get("address") and not inbound.get("inet4_address") \
+                    and not inbound.get("inet6_address"):
+                ctx.add(Severity.WARN, "tun/no-address",
+                        "TUN inbound sets no address; defaults vary by platform "
+                        "and can collide with the LAN.",
+                        path=path,
+                        hint='Set "address": ["172.19.0.1/30"] (and a ULA /126 for IPv6).')
+        if itype in {"tproxy", "redirect"}:
+            ctx.add(Severity.INFO, "inbound/needs-firewall-rules",
+                    f"{itype} inbound does nothing without matching "
+                    "iptables/nftables rules redirecting traffic into it.",
+                    path=path)
+        if itype in {"mixed", "http", "socks"}:
+            listen = str(inbound.get("listen", "127.0.0.1"))
+            if listen not in {"127.0.0.1", "::1", "localhost", "0.0.0.0", "::"} \
+                    and not inbound.get("users"):
+                ctx.add(Severity.WARN, "exposure/lan-proxy-no-auth",
+                        f"{itype} inbound listens on LAN address {listen} "
+                        "without users[] authentication.",
+                        path=path,
+                        hint="Add users[] credentials or bind to 127.0.0.1.")
+
+
+def _check_experimental_log(ctx, cfg) -> None:
+    log = cfg.get("log") if isinstance(cfg.get("log"), dict) else {}
+    level = str(log.get("level", "")).lower()
+    if level in {"debug", "trace"}:
+        ctx.add(Severity.WARN, "log/verbose-level",
+                f"log.level is '{level}'; verbose logs record every domain "
+                "you visit and grow fast in production.",
+                path="log.level",
+                hint="Use info or warn for daily use; debug only while troubleshooting.")
+    if log.get("disabled") is True:
+        ctx.add(Severity.INFO, "log/disabled",
+                "Logging is disabled; when routing breaks you will have no evidence.",
+                path="log.disabled")
+
+    experimental = cfg.get("experimental") if isinstance(cfg.get("experimental"), dict) else {}
+    cache = experimental.get("cache_file") if isinstance(experimental.get("cache_file"), dict) else {}
+    cache_path = str(cache.get("path", ""))
+    if cache_path.startswith(("/tmp/", "/var/tmp/")):
+        ctx.add(Severity.WARN, "platform/cache-in-temp",
+                f"cache_file path '{cache_path}' is in a temp directory; "
+                "FakeIP mappings vanish on reboot/cleanup.",
+                path="experimental.cache_file.path")
+    clash = experimental.get("clash_api") if isinstance(experimental.get("clash_api"), dict) else {}
+    if str(clash.get("default_mode", "")).lower() == "global":
+        ctx.add(Severity.WARN, "exposure/clash-default-global",
+                "clash_api default_mode is Global; split routing is bypassed "
+                "until someone switches back to Rule.",
+                path="experimental.clash_api.default_mode",
+                hint="Default to Rule; Global should be a deliberate, temporary choice.")
+
+
+_SECRET_KEYS = {"password", "private_key", "secret", "token", "psk", "pre_shared_key"}
+
+
+def _check_secrets(ctx, cfg) -> None:
+    seen_paths: set[str] = set()
+    for path, value in _walk(cfg):
+        key = path.rsplit(".", 1)[-1].split("[")[0].lower()
+        if key in {"allow_insecure", "skip-cert-verify", "skip_cert_verify"} and value is True:
+            ctx.add(Severity.ERROR, "outbound/tls-insecure",
+                    f"{key} is enabled at {path}; certificate verification is off.",
+                    path=path)
+        if key not in _SECRET_KEYS or not isinstance(value, str) or not value:
+            continue
+        if key == "private_key":
+            ctx.add(Severity.WARN, "security/private-key-in-config",
+                    "A private_key is present in this config; client configs "
+                    "should normally hold only public keys. Never share this file.",
+                    path=path)
+        elif path not in seen_paths:
+            seen_paths.add(path)
+            ctx.add(Severity.INFO, "security/plaintext-secret",
+                    f"Plaintext {key} at {path}; treat this config file as a "
+                    "credential and do not share or commit it.",
+                    path=path)

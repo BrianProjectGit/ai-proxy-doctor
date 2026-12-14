@@ -28,7 +28,6 @@
       },
       {
         "inet4_range": "192.168.0.0/16",
-        "inet6_range": "fd00::/8",
         "tag": "dns-fakeip",
         "type": "fakeip"
       },
@@ -38,19 +37,23 @@
         "tag": "dns-broken",
         "type": "https"
       }
-    ]
+    ],
+    "strategy": "prefer_ipv4"
   },
   "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "/tmp/cache.db"
+    },
     "clash_api": {
+      "default_mode": "Global",
       "external_controller": "0.0.0.0:9090"
     }
   },
   "inbounds": [
     {
-      "address": [
-        "172.19.0.1/30"
-      ],
       "auto_route": false,
+      "mtu": 100,
       "strict_route": false,
       "tag": "tun-in",
       "type": "tun"
@@ -66,8 +69,17 @@
       "listen_port": 8080,
       "tag": "http-in",
       "type": "http"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 12345,
+      "tag": "tproxy-in",
+      "type": "tproxy"
     }
   ],
+  "log": {
+    "level": "debug"
+  },
   "outbounds": [
     {
       "server": "example.com",
@@ -76,14 +88,49 @@
       "tls": {
         "enabled": true,
         "insecure": true,
-        "server_name": "www.example.com"
+        "reality": {
+          "enabled": true,
+          "private_key": "FAKE-PRIVATE-KEY"
+        }
       },
       "type": "vless",
-      "uuid": "00000000-0000-4000-8000-000000000000"
+      "uuid": "not-a-uuid"
     },
     {
       "tag": "direct",
       "type": "direct"
+    },
+    {
+      "outbounds": [],
+      "tag": "select",
+      "type": "selector"
+    },
+    {
+      "interval": "10s",
+      "outbounds": [
+        "proxy",
+        "ghost"
+      ],
+      "tag": "auto",
+      "type": "urltest"
+    },
+    {
+      "detour": "loop-b",
+      "tag": "loop-a",
+      "type": "direct"
+    },
+    {
+      "detour": "loop-a",
+      "tag": "loop-b",
+      "type": "direct"
+    },
+    {
+      "password": "hunter2",
+      "server": "192.0.2.1",
+      "server_port": 1080,
+      "tag": "socks-out",
+      "type": "socks",
+      "username": "u"
     }
   ],
   "platform": {
@@ -92,7 +139,15 @@
   "route": {
     "auto_detect_interface": false,
     "final": "direct",
-    "rule_set": [],
+    "rule_set": [
+      {
+        "format": "binary",
+        "tag": "geosite-cn",
+        "type": "remote",
+        "update_interval": "5m",
+        "url": "https://example.com/geosite-cn.srs"
+      }
+    ],
     "rules": [
       {
         "domain_suffix": [
@@ -105,6 +160,27 @@
         "rule_set": [
           "geoip-missing"
         ]
+      },
+      {
+        "ip_cidr": [
+          "999.0.0.0/8"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "outbound": "proxy",
+        "process_name": [
+          "chrome"
+        ]
+      },
+      {
+        "outbound": "proxy"
+      },
+      {
+        "domain_suffix": [
+          "example.com"
+        ],
+        "outbound": "direct"
       }
     ]
   }

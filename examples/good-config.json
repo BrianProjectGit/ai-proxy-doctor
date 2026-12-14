@@ -1,6 +1,8 @@
 {
   "dns": {
     "final": "dns-remote",
+    "independent_cache": true,
+    "reverse_mapping": true,
     "rules": [
       {
         "action": "reject",
@@ -112,6 +114,7 @@
   ],
   "route": {
     "auto_detect_interface": true,
+    "default_domain_resolver": "dns-local",
     "final": "proxy",
     "rule_set": [
       {

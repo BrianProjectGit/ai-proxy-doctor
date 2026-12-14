@@ -48,24 +48,32 @@ sing-box-doctor: examples/bad-config.json
       → Bind to 127.0.0.1 and/or set a strong secret.
   ⚠ WARN  dns/https-svcb-not-rejected [dns.rules]
       No DNS rule rejects HTTPS/SVCB queries; browsers may resolve ECH/SVCB records outside your FakeIP/split-routing policy.
-Summary: 15 error(s), 6 warning(s), 5 info
+Summary: 20 error(s), 19 warning(s), 10 info — score 0/100
 ```
 
-A healthy config ([`examples/good-config.json`](examples/good-config.json)) reports `0 error(s), 0 warning(s)` and exits `0`.
+A healthy config ([`examples/good-config.json`](examples/good-config.json)) reports `0 error(s), 0 warning(s)` with a health score of 98/100 and exits `0`.
 
 ## Usage
 
 ```text
-usage: sing-box-doctor [-h] [--json] [--strict] [--quiet] [--version] config
+usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
+                       [--ignore CODES] [--min-severity {error,warn,info}]
+                       [--strict] [--quiet] [--version] config
 
 positional arguments:
   config       path to a sing-box JSON config (or - for stdin)
 
 options:
   --json       emit findings as JSON (for CI / tooling)
+  --format     text or json (--json is an alias for --format json)
+  --only       comma-separated codes/prefixes to keep (e.g. dns/,fakeip/overlaps-lan)
+  --ignore     comma-separated codes/prefixes to drop
+  --min-severity  only report findings at or above error/warn/info
   --strict     treat warnings as failures (exit 1)
   --quiet      only print errors (and the summary)
 ```
+
+Every run ends with a health score (0-100: -15 per error, -5 per warning, -1 per info), also present as `score` in JSON output. Configs with `//` or `/* */` comments (JSONC style) are tolerated.
 
 Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2` config unreadable / invalid JSON.
 
@@ -87,6 +95,11 @@ Gate your dotfiles repo in CI:
 | Exposure | Clash API on `0.0.0.0` with/without secret, unauthenticated `mixed`/`http`/`socks` inbounds on all interfaces |
 | Platform | `enforceRoutes: true`, missing `cache_file` (FakeIP/rule-set cache lost on restart), TUN `auto_route`/`strict_route` off |
 | Hygiene | Duplicate tags, `tls.insecure: true` (MITM by configuration) |
+| Outbounds | Reality/TLS without `server_name`, malformed/missing VLESS/VMess UUID, domain server without `domain_resolver` (bootstrap DNS leak), detour cycles, empty selector/urltest groups, undefined group members, urltest probing faster than 30s |
+| Routing (deep) | Unreachable rules shadowed by a catch-all, invalid `ip_cidr`, `domain_suffix` leading-dot mistakes, `process_name` platform limits, remote rule-sets without `download_detour` or updating hourly-or-faster |
+| DNS (deep) | Unknown `strategy`, FakeIP missing an address family, shared-cache and reverse-mapping suggestions, DNS tag shadowing an outbound tag, unreachable DNS rules |
+| Inbounds | Absurd TUN `mtu`, TUN without `address`, LAN-bound proxy inbounds without auth, tproxy/redirect firewall reminders |
+| Ops & secrets | `log.level: debug/trace` in production, cache file in a temp dir, Clash `default_mode: Global`, plaintext passwords/secrets, `private_key` in a client config |
 
 Every finding has a stable code (e.g. `dns/plaintext`), a severity (`error` / `warn` / `info`), the JSON path, and a concrete fix hint.
 
@@ -99,7 +112,7 @@ No — run both. `sing-box check` validates schema; sing-box-doctor validates *i
 No. It is a local, offline, read-only static analysis. Your UUIDs and server addresses never leave the machine. (Still, don't paste real configs into public issues.)
 
 **I intentionally use plaintext DNS / `final: direct`. How do I silence it?**
-Findings are advisory: exit code only fails on `error` (or warnings with `--strict`). If a warning describes your deliberate design, ignore it — the code in the output tells you exactly which assumption you are overriding.
+Use `--ignore dns/plaintext,route/final-direct` (exact codes, or prefixes ending in `/` like `dns/`), or `--only` to focus on one area. Findings are advisory: exit code only fails on `error` (or warnings with `--strict`).
 
 **Which sing-box versions are supported?**
 The checks target the config shapes used by sing-box 1.8+ through current releases, including the legacy DNS `address` format that many existing configs still use.

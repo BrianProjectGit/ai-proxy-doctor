@@ -42,14 +42,23 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 | 暴露面 | Clash API 绑 `0.0.0.0` 且无密钥（或有密钥仍警告）、`mixed`/`http`/`socks` 入站无认证监听所有接口 |
 | 平台 | `enforceRoutes: true`、没开 `cache_file`（重启丢 FakeIP 映射和规则集缓存）、TUN 的 `auto_route`/`strict_route` 关闭 |
 | 卫生 | tag 重复、`tls.insecure: true`（等于主动关闭证书验证） |
+| 出站 | Reality/TLS 缺 `server_name`、VLESS/VMess UUID 格式错误或缺失、域名服务器无 `domain_resolver`（启动期 DNS 泄漏）、detour 循环、selector/urltest 空组或引用不存在成员、urltest 探测间隔小于 30 秒 |
+| 路由（深入） | 被 catch-all 规则遮蔽的不可达规则、`ip_cidr` 不合法、`domain_suffix` 误加前导点、`process_name` 平台限制、远程规则集无 `download_detour` 或更新过于频繁 |
+| DNS（深入） | `strategy` 值不认识、FakeIP 缺一个地址族、独立缓存与反向映射建议、DNS tag 与 outbound tag 重名、不可达的 DNS 规则 |
+| 入站 | TUN `mtu` 荒谬、TUN 无 `address`、局域网代理入站无认证、tproxy/redirect 需要防火墙规则提醒 |
+| 运维与密钥 | 生产环境 `log.level: debug/trace`、缓存文件放临时目录、Clash `default_mode: Global`、明文密码/密钥、客户端配置里出现 `private_key` |
 
 每条发现都有稳定的代码（如 `dns/plaintext`）、严重级别（`error` / `warn` / `info`）、JSON 路径和具体的修复建议。
 
 ## 用法
 
 ```text
-usage: sing-box-doctor [-h] [--json] [--strict] [--quiet] [--version] config
+usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
+                       [--ignore CODES] [--min-severity {error,warn,info}]
+                       [--strict] [--quiet] [--version] config
 ```
+
+每次运行都会给出健康分（0-100：每个 error -15、warning -5、info -1），JSON 输出里也有 `score` 字段。带 `//` 或 `/* */` 注释的配置（JSONC 风格）也能读。`--only`/`--ignore` 按代码过滤（前缀以 `/` 结尾，如 `dns/`）。
 
 退出码：`0` 无错误（警告默认不失败，`--strict` 时失败）、`1` 有错误、`2` 配置读不了或 JSON 不合法。
 
@@ -62,7 +71,7 @@ usage: sing-box-doctor [-h] [--json] [--strict] [--quiet] [--version] config
 不会。本地离线静态分析，UUID 和服务器地址不会离开你的机器。（但也不要把真实配置贴到公开 issue 里。）
 
 **我就是故意用明文 DNS / `final: direct`，怎么让它闭嘴？**
-发现只是建议：只有 `error` 才会让退出码失败（警告需要 `--strict`）。如果某条警告正是你的刻意设计，忽略即可，输出里的代码会告诉你你覆盖的是哪条假设。
+用 `--ignore dns/plaintext,route/final-direct` 过滤掉。发现只是建议：只有 `error` 才会让退出码失败（警告需要 `--strict`）。
 
 ## 贡献
 

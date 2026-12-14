@@ -55,5 +55,30 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run("--strict", path)[0], 1)
 
 
+    def test_only_ignore_and_min_severity(self):
+        bad = str(EXAMPLES / "bad-config.json")
+        code, out, _ = run("--json", "--only", "dns/plaintext", bad)
+        payload = json.loads(out)
+        self.assertTrue(all(f["code"] == "dns/plaintext" for f in payload["findings"]))
+        self.assertIn("score", payload)
+        code, out, _ = run("--json", "--ignore", "dns/,fakeip/,route/,outbound/,"
+                           "exposure/,platform/,tags/,tun/,log/,security/,inbound/", bad)
+        self.assertEqual(code, 0)
+        code, out, _ = run("--json", "--min-severity", "error", bad)
+        payload = json.loads(out)
+        self.assertTrue(all(f["severity"] == "error" for f in payload["findings"]))
+
+    def test_format_json_and_jsonc(self):
+        import tempfile
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+            handle.write('{// comment\n "dns": {"servers": '
+                         '[{"tag": "l", "type": "local"}]}}')
+            path = handle.name
+        code, out, _ = run("--format", "json", path)
+        self.assertEqual(code, 0)
+        self.assertIn("score", json.loads(out))
+
+
 if __name__ == "__main__":
     unittest.main()

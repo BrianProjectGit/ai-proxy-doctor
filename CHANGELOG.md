@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- Outbound checks: Reality/TLS missing `server_name`, malformed/missing
+  VLESS/VMess UUID, bootstrap-DNS leak (domain server without
+  `domain_resolver`), detour cycles, empty/undefined selector & urltest
+  groups, aggressive urltest intervals.
+- Route checks: unreachable rules after a catch-all, invalid CIDRs,
+  `domain_suffix` leading-dot mistakes, `process_name` platform note,
+  remote rule-sets without `download_detour` or updating too often.
+- DNS checks: unknown strategy, FakeIP missing an address family,
+  independent-cache / reverse-mapping suggestions, tag shadowing,
+  unreachable DNS rules.
+- Inbound checks: absurd TUN MTU, TUN without address, LAN proxy inbounds
+  without auth, tproxy/redirect firewall reminders.
+- Ops/security checks: verbose log levels, cache file in temp dir, Clash
+  `default_mode: Global`, plaintext secrets, `private_key` in client config.
+- Health score (0-100) in text and JSON output; `score_findings()` API.
+- CLI: `--format text|json`, `--only`, `--ignore`, `--min-severity`.
+- JSONC tolerance: `//` and `/* */` comments are stripped before parsing.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

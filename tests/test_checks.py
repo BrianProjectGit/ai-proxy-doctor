@@ -41,8 +41,18 @@ class ExampleConfigsTest(unittest.TestCase):
             "exposure/clash-api-no-secret",
             "exposure/open-proxy-inbound",
             "platform/enforce-routes",
-            "platform/no-cache-file",
             "outbound/tls-insecure",
+            "outbound/reality-no-server-name",
+            "outbound/uuid-malformed",
+            "outbound/bootstrap-dns",
+            "outbound/detour-cycle",
+            "outbound/group-empty",
+            "route/unreachable-rule",
+            "route/invalid-cidr",
+            "route/rule-set-no-download-detour",
+            "tun/mtu-absurd",
+            "log/verbose-level",
+            "security/private-key-in-config",
         }
         self.assertTrue(expected.issubset(found), f"missing: {expected - found}")
 
