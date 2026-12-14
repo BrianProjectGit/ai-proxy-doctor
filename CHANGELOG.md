@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+### Added
+
+- **Client matrix expanded to 99 verified combos** (42 clients):
+  Stash, Egern, Clash Mi, Clash Party, ClashMetaForAndroid,
+  Surfboard, v2rayNG, Husi, Karing, Bettbox, Sparkle, V2RayXS,
+  V2rayU, ClashX Meta, OpenClash, PassWall, PassWall2, SSR-Plus,
+  Nikki, daed, Exclave, WireGuard, AmneziaWG, AmneziaVPN, Happ,
+  Potatso, Fair VPN, NapsternetV, Throne, plus Shadowrocket/Loon/
+  v2rayN macOS. Every entry verified against official docs/GitHub/
+  store listings with evidence grades; unverifiable clients skipped
+  (FoXray, AnXray, V2Box settings, HomeProxy settings, dead
+  NekoRay/Qv2ray/Matsuri). Guide generation tested for all 99.
+
 ## [0.14.0] - 2026-12-15
 
 ### Added

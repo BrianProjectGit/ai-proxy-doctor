@@ -24,7 +24,9 @@ def codes(findings):
 
 class RegistryTest(unittest.TestCase):
     def test_matrix_coverage(self):
-        self.assertGreaterEqual(len(CLIENTS), 12)
+        self.assertGreaterEqual(len(CLIENTS), 42)
+        combos = sum(len(c.platforms) for c in CLIENTS.values())
+        self.assertGreaterEqual(combos, 99)
         platforms = {p for c in CLIENTS.values() for p in c.platforms}
         self.assertEqual(platforms, {"ios", "android", "windows",
                                      "macos", "linux", "router"})
@@ -190,3 +192,17 @@ class ExplicitDefaultsTest(unittest.TestCase):
             nodes, "sing-box", "split", "ios", "sing-box-mt")
         self.assertNotIn("client/implicit-defaults", codes(findings))
         self.assertIn('"store_dns": true', text)
+
+
+class AllCombosGuideTest(unittest.TestCase):
+    def test_every_combo_guide_generates(self):
+        count = 0
+        for c in CLIENTS.values():
+            self.assertTrue(c.docs, c.name)
+            for plat in c.platforms:
+                count += 1
+                text = render_guide(None, c.cores[0], plat, c.name, "zh")
+                self.assertIn("配置配套设置指南", text)
+                g = client_guidance(plat, c.name, "en")
+                self.assertTrue(g, (c.name, plat))
+        self.assertGreaterEqual(count, 99)

@@ -61,6 +61,34 @@ IPv6、嗅探等行为全部写进生成的配置，客户端改默认值也不�
 | v2rayN | Windows/Linux | Xray/sing-box | TUN（管理员）、路由预设重写配置、Allow LAN |
 | NekoBox | Android | sing-box/Xray | 分应用、常开 VPN + 无 VPN 阻断 |
 | OpenWrt | 路由器 | sing-box/mihomo/Xray | dnsmasq/53 重定向、IPv6 RA/NAT66、TPROXY 防火墙顺序 |
+| Stash | iOS/macOS | Clash YAML | On Demand SSID 排除、Allow LAN、MitM CA |
+| Egern | iOS/macOS | 自有 YAML | 全局 MITM、模块注入绕过、allow_external_connections |
+| Clash Mi | iOS/Android/macOS/Windows/Linux | mihomo | TUN 覆写组合、面板密钥、X-HWID |
+| Clash Party | Windows/macOS/Linux | mihomo | DNS 覆写保护、SSID 自动切换订阅、覆写层 |
+| ClashMetaForAndroid | Android | mihomo | 私有网络绕过、Age 密钥 |
+| Surfboard | Android | Surge 风格 .conf | VPN HTTP Proxy 与 USER-AGENT 规则、dns-server system |
+| v2rayNG | Android | Xray | 开机自动连接、订阅自定义头凭据 |
+| Husi | Android/Windows/macOS/Linux | sing-box | HTTP 代理绕过名单、ca.pem 信任、桌面 TUN 守护进程 |
+| Karing | iOS/Android/macOS/Windows/Linux | sing-box（改版核心） | 跨订阅应用规则、网络共享、下载来源（不在 Google Play） |
+| Bettbox | Windows/macOS/Linux/Android | mihomo | 托管分流预设、Android 后台权限 |
+| Sparkle | Windows/macOS/Linux | mihomo | 系统代理保护、核心通道、覆写 |
+| V2RayXS / V2rayU | macOS | Xray（U 含 sing-box） | 全局/PAC/手动/Tun 模式；TUN IPv6 与未匹配默认出口 |
+| ClashX Meta | macOS | mihomo | General 段被忽略、代理忽略名单 |
+| OpenClash / Nikki | 路由器 | mihomo | 透明代理模式、DNS 控制、Mixin 覆盖、内核模块 |
+| PassWall / PassWall2 / SSR-Plus | 路由器 | Xray/sing-box 等 | 透明代理开关、DNS 防污染组件、iptables/nftables 构建匹配 |
+| daed | Linux | dae eBPF | 休眠前停代理、Docker 特权、面板绑定 |
+| Exclave | Android | V2Ray 改版 | 默认/legacy 构建、APK 签名核对 |
+| WireGuard 官方 | iOS/Android/Windows/macOS | WireGuard | AllowedIPs 双栈、隧道 DNS、常开激活 |
+| AmneziaWG / AmneziaVPN | iOS/Android/Windows/macOS（+Linux） | AmneziaWG/WireGuard | .conf 导入、分流名单、协议选择 |
+| Happ | iOS/Android/Windows/macOS/Linux | Xray | 下载来源防仿冒 |
+| Potatso / Fair VPN / NapsternetV | iOS（Fair 含 macOS，Npv 含 Android） | mihomo/Xray 等 | 应用身份防混淆（同名不同开发者） |
+| Throne | Windows/Linux/macOS | sing-box/Xray | 路由配置与节点配置分离、macOS 未签名+特权核心 |
+
+**合计 42 客户端、99 个已验证组合**（2026-12-15 逐项对照官方
+文档/GitHub/商店页核实）。跳过未验证：FoXray（商店下架）、
+AnXray（仓库 404）、V2Box 设置、HomeProxy 设置（无官方手册）、
+已死项目 NekoRay/Qv2ray/Matsuri/SagerNet 应用、ClashX Pro、
+Clash for Android。宁缺毋滥，不凑数。
 
 逐项设置清单（每项：期望值、为什么、危险等级、证据等级）在
 `clients.py` 注册表里，`proxy-doctor guide --platform <平台>
