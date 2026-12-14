@@ -47,6 +47,7 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 | DNS（深入） | `strategy` 值不认识、FakeIP 缺一个地址族、独立缓存与反向映射建议、DNS tag 与 outbound tag 重名、不可达的 DNS 规则 |
 | 入站 | TUN `mtu` 荒谬、TUN 无 `address`、局域网代理入站无认证、tproxy/redirect 需要防火墙规则提醒 |
 | 运维与密钥 | 生产环境 `log.level: debug/trace`、缓存文件放临时目录、Clash `default_mode: Global`、明文密码/密钥、客户端配置里出现 `private_key` |
+| Clash 模式 | 跨引擎一致性：从路由与 DNS 规则中收集所有模式（含自定义模式）成对检查——`default_mode` 无规则、模式名大小写不一致、Global/Direct 路由无对应 DNS 规则（或反之）、Direct 的 DNS 经代理、Global 的 DNS 明文/直连泄漏、Global 路由指向 direct、Direct 路由指向代理、模式规则被遮蔽或位置太靠后、FakeIP 与 Direct 冲突、缺 `external_controller` |
 
 每条发现都有稳定的代码（如 `dns/plaintext`）、严重级别（`error` / `warn` / `info`）、JSON 路径和具体的修复建议。
 
@@ -72,6 +73,10 @@ usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
 
 **我就是故意用明文 DNS / `final: direct`，怎么让它闭嘴？**
 用 `--ignore dns/plaintext,route/final-direct` 过滤掉。发现只是建议：只有 `error` 才会让退出码失败（警告需要 `--strict`）。
+
+## 路线图
+
+sing-box-doctor 每天发布一个版本：30 天主题路线图覆盖 sing-box 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移、打包等），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)。
 
 ## 贡献
 

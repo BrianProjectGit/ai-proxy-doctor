@@ -197,6 +197,7 @@ def audit_config(config: Any) -> list[Finding]:
     _check_inbounds_v2(ctx, inbounds)
     _check_experimental_log(ctx, cfg)
     _check_secrets(ctx, cfg)
+    _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dns_servers)
 
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path))
@@ -1013,3 +1014,274 @@ def _check_secrets(ctx, cfg) -> None:
                     f"Plaintext {key} at {path}; treat this config file as a "
                     "credential and do not share or commit it.",
                     path=path)
+
+
+# --------------------------------------------------------------------------- #
+# v0.3 checks: Clash Mode cross-engine consistency
+# --------------------------------------------------------------------------- #
+#
+# Clash Mode is a mode switch over two independent rule engines: route rules
+# and DNS rules. ``default_mode`` only picks the initial mode; the effect
+# comes from ``clash_mode`` match items in both engines. A mode is coherent
+# only if both engines agree in that mode, so these checks collect every
+# mode mentioned by either engine (generically, including custom modes and
+# clash_mode items nested in logical rules) and verify pair consistency.
+# "Rule" is the fallthrough mode in both engines, so a missing explicit
+# Rule rule on one side is normal and is not flagged as a pair mismatch.
+
+_KNOWN_MODES = {"rule", "global", "direct"}
+_GROUP_TYPES = {"selector", "urltest"}
+_BROAD_MATCH_FIELDS = {
+    "geosite", "geoip", "domain", "domain_suffix", "domain_keyword",
+    "domain_regex", "rule_set", "ip_cidr",
+}
+
+
+def _collect_clash_rules(rules, base_path):
+    """Yield (index, path, rule, raw_mode) for every clash_mode item.
+
+    Recurses into logical rules; the outbound/server target is read from
+    the top-level rule that contains the match item.
+    """
+    found = []
+    for index, rule in enumerate(rules):
+        path = f"{base_path}[{index}]"
+        stack = [rule]
+        while stack:
+            node = stack.pop()
+            for raw in _as_list(node.get("clash_mode")):
+                if isinstance(raw, str) and raw.strip():
+                    found.append((index, path, rule, raw))
+            stack.extend(_dicts(node.get("rules")))
+    return found
+
+
+def _outbound_class(tag, by_tag):
+    """Classify an outbound tag as 'direct', 'proxy', 'other' or 'unknown'."""
+    if not tag:
+        return "unknown"
+    outbound = by_tag.get(str(tag))
+    if outbound is None:
+        return "direct" if str(tag) == "direct" else "unknown"
+    otype = str(outbound.get("type", "")).lower()
+    if otype == "direct" or str(tag) == "direct":
+        return "direct"
+    if otype in _PROXY_TYPES or otype in _GROUP_TYPES or otype in {
+        "wireguard", "endpoint", "tor",
+    }:
+        return "proxy"
+    return "other"  # block / reject / dns outbounds: neither direction
+
+
+def _dns_server_class(server, outbound_by_tag):
+    """Classify a DNS server's egress: 'direct', 'proxy', 'fakeip', 'other'."""
+    if server is None:
+        return "unknown"
+    kind = _dns_server_kind(server)
+    if kind == "fakeip":
+        return "fakeip"
+    if kind in PLAINTEXT_DNS_TYPES or kind in {"local", "dhcp"}:
+        return "direct"
+    detour = server.get("detour")
+    if detour:
+        cls = _outbound_class(detour, outbound_by_tag)
+        return cls if cls in {"direct", "proxy"} else "other"
+    return "other"  # encrypted, no detour: follows routing, ambiguous
+
+
+def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dns_servers):
+    experimental = cfg.get("experimental") if isinstance(cfg.get("experimental"), dict) else {}
+    clash = experimental.get("clash_api") if isinstance(experimental.get("clash_api"), dict) else {}
+    default_mode = clash.get("default_mode")
+    default_raw = str(default_mode) if isinstance(default_mode, str) and default_mode.strip() else ""
+    default_norm = default_raw.strip().lower()
+
+    route_items = _collect_clash_rules(route_rules, "route.rules")
+    dns_items = _collect_clash_rules(dns_rules, "dns.rules")
+
+    outbound_by_tag = {
+        str(o["tag"]): o for o in list(outbounds) + list(endpoints) if o.get("tag")
+    }
+    dns_by_tag = {str(s["tag"]): s for s in dns_servers if s.get("tag")}
+
+    # mode (normalized) -> {"raws": set, "route": [items], "dns": [items]}
+    modes: dict[str, dict[str, Any]] = {}
+    for side, items in (("route", route_items), ("dns", dns_items)):
+        for item in items:
+            norm = item[3].strip().lower()
+            entry = modes.setdefault(norm, {"raws": set(), "route": [], "dns": []})
+            entry["raws"].add(item[3])
+            entry[side].append(item)
+
+    # 12. default-direct (default-global is exposure/clash-default-global)
+    if default_norm == "direct":
+        ctx.add(Severity.INFO, "clash/default-direct",
+                "clash_api default_mode is Direct; the proxy is bypassed "
+                "until someone switches back to Rule.",
+                path="experimental.clash_api.default_mode",
+                hint="Default to Rule; Direct should be a deliberate, temporary choice.")
+
+    # 1. default-mode-no-rules
+    if default_raw and not modes:
+        ctx.add(Severity.WARN, "clash/default-mode-no-rules",
+                f"clash_api default_mode is '{default_raw}' but no route or DNS "
+                "rule contains a clash_mode item; the mode switch does nothing.",
+                path="experimental.clash_api.default_mode",
+                hint="Add clash_mode rules to both route.rules and dns.rules, "
+                     "or remove default_mode.")
+
+    # 2. mode-name-case
+    for norm, entry in sorted(modes.items()):
+        if len(entry["raws"]) > 1:
+            ctx.add(Severity.WARN, "clash/mode-name-case",
+                    f"Mode '{norm}' is written with mixed casing "
+                    f"({', '.join(sorted(entry['raws']))}); sing-box matches the "
+                    "configured string, so some rules may never fire.",
+                    path="route.rules",
+                    hint="Use one casing everywhere, e.g. Rule / Global / Direct.")
+    if default_raw and default_norm in modes and default_raw not in modes[default_norm]["raws"]:
+        ctx.add(Severity.WARN, "clash/mode-name-case",
+                f"default_mode '{default_raw}' casing differs from the clash_mode "
+                f"rule values ({', '.join(sorted(modes[default_norm]['raws']))}); "
+                "the initial mode may not match any rule.",
+                path="experimental.clash_api.default_mode",
+                hint="Match default_mode casing to the clash_mode rule values exactly.")
+
+    # 13. api-no-controller
+    if modes and not clash.get("external_controller"):
+        ctx.add(Severity.INFO, "clash/api-no-controller",
+                "clash_mode rules exist but experimental.clash_api has no "
+                "external_controller; the mode cannot be switched from a dashboard.",
+                path="experimental.clash_api.external_controller",
+                hint="Set external_controller (127.0.0.1:9090) if you switch modes "
+                     "from a dashboard; some clients switch in-app instead.")
+
+    for norm, entry in sorted(modes.items()):
+        label = sorted(entry["raws"])[0]
+        has_route, has_dns = bool(entry["route"]), bool(entry["dns"])
+
+        # 14. unknown-mode
+        if norm not in _KNOWN_MODES:
+            missing = ""
+            if has_route and not has_dns:
+                missing = " It has route rules but no matching DNS rule."
+            elif has_dns and not has_route:
+                missing = " It has DNS rules but no matching route rule."
+            ctx.add(Severity.INFO, "clash/unknown-mode",
+                    f"Custom clash mode '{label}' is not Rule/Global/Direct; "
+                    f"it needs matching route and DNS rules to be coherent.{missing}",
+                    path=entry["route"][0][1] if has_route else entry["dns"][0][1],
+                    hint="Give every custom mode a route rule and a DNS rule "
+                         "that agree on direction (proxy vs direct).")
+
+        # 3/4. route mode without matching DNS mode (Rule = fallthrough)
+        if has_route and not has_dns and norm == "global":
+            ctx.add(Severity.WARN, "clash/global-route-no-dns",
+                    "Route rules switch Global mode to the proxy but DNS has no "
+                    "clash_mode=Global rule; in Global mode traffic goes via the "
+                    "proxy while DNS still follows Rule-mode split resolution.",
+                    path=entry["route"][0][1],
+                    hint="Add a dns.rules entry with clash_mode Global pointing at "
+                         "your proxied/remote resolver (or FakeIP).")
+        if has_route and not has_dns and norm == "direct":
+            ctx.add(Severity.WARN, "clash/direct-route-no-dns",
+                    "Route rules switch Direct mode to direct but DNS has no "
+                    "clash_mode=Direct rule; traffic goes direct while DNS still "
+                    "uses the proxy resolver (slow, geo-mismatched answers; "
+                    "with FakeIP, direct connections to fake IPs fail).",
+                    path=entry["route"][0][1],
+                    hint="Add a dns.rules entry with clash_mode Direct pointing at "
+                         "your domestic/direct resolver, bypassing FakeIP.")
+
+        # 5. DNS mode without matching route mode (Rule = fallthrough)
+        if has_dns and not has_route and norm != "rule":
+            ctx.add(Severity.WARN, "clash/dns-mode-no-route",
+                    f"DNS rules switch mode '{label}' but route rules have no "
+                    f"clash_mode={label} rule; DNS and traffic will disagree "
+                    "in that mode.",
+                    path=entry["dns"][0][1],
+                    hint=f"Add a route.rules entry with clash_mode {label} whose "
+                         "outbound direction matches the DNS server detour.")
+
+        # 8/9. route direction errors
+        for _index, path, rule, _raw in entry["route"]:
+            cls = _outbound_class(rule.get("outbound"), outbound_by_tag)
+            if norm == "global" and cls == "direct":
+                ctx.add(Severity.ERROR, "clash/global-route-direct",
+                        "Global mode route rule points at a direct outbound; "
+                        "'Global' traffic bypasses the proxy.",
+                        path=path,
+                        hint="Point clash_mode=Global at your proxy selector.")
+            if norm == "direct" and cls == "proxy":
+                ctx.add(Severity.ERROR, "clash/direct-route-proxy",
+                        f"Direct mode route rule points at '{rule.get('outbound')}', "
+                        "a proxy/group outbound; 'Direct' traffic still goes via proxy.",
+                        path=path,
+                        hint="Point clash_mode=Direct at the direct outbound.")
+
+        # 6/7. DNS direction errors
+        for _index, path, rule, _raw in entry["dns"]:
+            server = dns_by_tag.get(str(rule.get("server", "")))
+            cls = _dns_server_class(server, outbound_by_tag)
+            if norm == "direct" and cls == "proxy":
+                ctx.add(Severity.ERROR, "clash/direct-dns-via-proxy",
+                        f"Direct mode DNS rule uses server '{rule.get('server')}', "
+                        "which is detoured via a proxy outbound; that contradicts Direct.",
+                        path=path,
+                        hint="Point clash_mode=Direct DNS at a direct-detoured "
+                             "domestic resolver.")
+            if norm == "global" and cls == "direct":
+                ctx.add(Severity.ERROR, "clash/global-dns-via-direct",
+                        f"Global mode DNS rule uses server '{rule.get('server')}', "
+                        "which is plaintext or detoured direct; DNS leaks outside "
+                        "the proxy in Global mode.",
+                        path=path,
+                        hint="Point clash_mode=Global DNS at an encrypted resolver "
+                             "detoured via the proxy, or at FakeIP.")
+
+    # 10. mode-rule-shadowed / mode-rule-late (top-level route rules)
+    catch_all_at = None
+    broad_at = None
+    for index, rule in enumerate(route_rules):
+        if _as_list(rule.get("clash_mode")):
+            if catch_all_at is not None:
+                ctx.add(Severity.WARN, "clash/mode-rule-shadowed",
+                        f"clash_mode route rule {index} sits after catch-all rule "
+                        f"{catch_all_at}, which matches everything first; the mode "
+                        "switch is ineffective.",
+                        path=f"route.rules[{index}]",
+                        hint="Move clash_mode rules above the catch-all, near the "
+                             "top of route.rules.")
+            elif broad_at is not None:
+                ctx.add(Severity.INFO, "clash/mode-rule-late",
+                        f"clash_mode route rule {index} sits after broad rule "
+                        f"{broad_at} (domain/IP/rule-set match); that traffic is "
+                        "decided before the mode switch is consulted.",
+                        path=f"route.rules[{index}]",
+                        hint="Put clash_mode rules before geosite/geoip/domain "
+                             "split rules so Global/Direct actually take over.")
+        if catch_all_at is None and _is_catch_all(rule):
+            catch_all_at = index
+        if broad_at is None and not _as_list(rule.get("clash_mode")) \
+                and _BROAD_MATCH_FIELDS & set(rule.keys()):
+            broad_at = index
+
+    # 11. fakeip-direct-conflict
+    has_fakeip = any(_dns_server_kind(s) == "fakeip" for s in dns_servers)
+    direct_entry = modes.get("direct")
+    if has_fakeip and direct_entry and direct_entry["route"]:
+        bypasses = any(
+            _dns_server_class(dns_by_tag.get(str(rule.get("server", ""))), outbound_by_tag)
+            not in {"fakeip", "unknown"}
+            for _i, _p, rule, _r in direct_entry["dns"]
+        )
+        if not bypasses:
+            ctx.add(Severity.WARN, "clash/fakeip-direct-conflict",
+                    "FakeIP is enabled and Direct mode routes traffic direct, "
+                    "but no clash_mode=Direct DNS rule bypasses FakeIP; apps "
+                    "receive fake IPs and Direct sends them out the real "
+                    "interface, which cannot work.",
+                    path=direct_entry["route"][0][1],
+                    hint="Add a dns.rules entry with clash_mode Direct pointing "
+                         "at a real (non-FakeIP) direct resolver, before the "
+                         "FakeIP catch-all rule.")

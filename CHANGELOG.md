@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+### Added
+
+- Clash Mode cross-engine consistency checks (`clash/*`): Clash Mode is a
+  switch over two independent rule engines, so modes are collected
+  generically from route + DNS rules (including custom modes and
+  `clash_mode` items nested in logical rules) and verified as pairs —
+  `default_mode` with no rules, mode-name casing mismatches,
+  Global/Direct route rules without matching DNS rules (and vice versa),
+  Direct DNS detoured via proxy, Global DNS plaintext/direct (leak),
+  Global route pointing direct, Direct route pointing at a proxy/group,
+  mode rules shadowed by a catch-all or placed after broad split rules,
+  FakeIP + Direct conflicts, `default_mode: Direct`, missing
+  `external_controller`, and unknown/custom modes. Design:
+  `docs/clash-mode-design.md`.
+- `examples/clash-mode-config.json`: coherent Rule/Global/Direct config
+  with matching DNS rules (0 errors, score 98/100); bad example extended
+  with Clash conflicts.
+- `docs/EVOLUTION.md`: 30-day daily-version roadmap to v1.0.0 covering
+  all sing-box areas, with operating rules and a verification gate.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

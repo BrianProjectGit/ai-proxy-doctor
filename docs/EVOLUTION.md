@@ -1,0 +1,92 @@
+# sing-box-doctor — evolution plan
+
+One version per day for 30 days, from v0.4.0 to v1.0.0. Each day has one
+theme covering one area of sing-box, so that by v1.0.0 every part of a
+config — DNS, FakeIP, routing, inbounds, outbounds, TLS, groups, Clash
+mode, platform quirks, performance, security, migration — has dedicated
+checks, and the tool itself has grown from a checker into a small platform
+(explain, diff, auto-fix, reports, i18n, packaging, CI wrapper, rule packs).
+
+Already shipped: v0.1.0 (core DNS/FakeIP/route/exposure checks), v0.2.0
+(deep outbound/route/DNS/inbound checks, health score, filters), v0.3.0
+(Clash Mode cross-engine consistency, see
+[clash-mode-design.md](clash-mode-design.md)).
+
+## Operating rules (every day, no exceptions)
+
+1. **Zero dependencies.** Pure Python 3.10+ standard library, forever.
+   A check that needs a third-party package is redesigned or dropped.
+2. **Backward-compatible codes.** Finding codes are a public API: never
+   rename or remove one; severity changes are called out in the CHANGELOG.
+   New checks get new codes.
+3. **Verification gate before push.** Full test suite green, every example
+   config run and eyeballed, `good-config.json` still 0 errors, README
+   (both languages) and CHANGELOG updated in the same commit.
+   **Never push untested code** — a missed day is better than a broken
+   release; slip the schedule, don't slip the gate.
+4. **One batch push per version.** All files for the day go up in a single
+   commit/push, not file-by-file.
+5. **One test per check, minimum.** Every new check ships with a test that
+   trips it and, where sensible, a coherent-config test that stays quiet.
+   False positives are bugs: a check that fires on a correct config gets
+   fixed or downgraded the same day it is reported.
+6. **Heuristic honesty.** Checks state what they assume (like the Clash
+   Mode design doc). Where sing-box behaviour is platform- or
+   version-dependent, the finding says so instead of asserting.
+7. **Examples are documentation.** Each theme adds or extends an example
+   config demonstrating both the mistake and the correct shape.
+
+## Daily roadmap
+
+Gate shorthand: **G** = full test suite green + all examples run +
+good-config 0 errors + both READMEs & CHANGELOG updated, then one batch
+push. Theme-specific gate additions are listed per day.
+
+| Day | Version | Theme | Deliverables | Verification gate |
+| --- | --- | --- | --- | --- |
+| 1 | v0.4.0 | DNS deep II | `rcode`/`dhcp`/`hosts` server checks; `client_subnet` leak note; `disable_cache`/`disable_expire` trade-offs; DNS rule `rewrite_ttl` sanity; `independent_cache` per-server overrides | G + DNS fixture configs (legacy + modern) |
+| 2 | v0.5.0 | FakeIP deep | `store_fakeip` persistence; FakeIP range vs TUN `address` collision; FakeIP + Global/Direct interplay beyond v0.3; `inet4_range` size vs expected hosts; reverse-mapping + rule-set interplay | G + FakeIP-heavy example |
+| 3 | v0.6.0 | Route & rule-sets deep | Logical-rule (`and`/`or`/`invert`) analysis; headless rule-set checks; binary vs source format; `rule_set_ip_cidr_match_source` misuse; dead rule-set definitions (defined, never referenced) | G + logical-rule fixtures |
+| 4 | v0.7.0 | Inbounds: TUN | `stack` choice (system/gvisor/mixed) per platform; `endpoint_independent_nat`; `strict_route` per-OS; TUN address vs LAN/FakeIP overlap; `auto_route` + `auto_redirect` combos | G + per-OS TUN examples |
+| 5 | v0.8.0 | Inbounds: proxy & redirect | mixed/http/socks auth strength; `tproxy`/`redirect` port & firewall pairing; inbound `sniff` settings; listen-address exposure matrix; `users` duplication | G + exposure matrix tests |
+| 6 | v0.9.0 | Outbounds: VLESS/VMess | `flow` validity (Vision requirements); `packet_encoding`; VMess `alter_id` deprecation; `global_padding`; transport (`ws`/`grpc`/`httpupgrade`) header sanity | G + protocol fixtures |
+| 7 | v0.10.0 | Outbounds: Trojan/SS/ShadowTLS/AnyTLS | Shadowsocks method strength (deprecated ciphers); plugin options; password length/entropy hints; ShadowTLS version/handshake; AnyTLS padding scheme | G + weak-crypto fixtures |
+| 8 | v0.11.0 | Outbounds: Hysteria2/TUIC | Congestion-control settings; obfs password presence; UDP relay mode; `zero_rtt_handshake` replay note; bandwidth (`up_mbps`/`down_mbps`) absurd values | G + QUIC fixtures |
+| 9 | v0.12.0 | Endpoints & special outbounds | WireGuard endpoint key format, `allowed_ips` breadth, MTU; SSH outbound host-key checking; deprecated `dns`/`block` outbound migration hints; `direct` detour chains | G + WireGuard example |
+| 10 | v0.13.0 | TLS / Reality / uTLS | Reality `public_key`/`short_id` format; uTLS fingerprint values; ALPN mismatch per transport; ECH config presence; certificate pinning fields; `server_name` vs SNI-camouflage plausibility | G + Reality fixtures |
+| 11 | v0.14.0 | Selector/urltest groups deep | `interrupt_exist_connections`; urltest `tolerance`/`idle_timeout`; selector default reachability; nested-group cycles; group with a single member; urltest URL choice (plain HTTP probe leak) | G + group-graph tests |
+| 12 | v0.15.0 | Clash Mode/API II | `external_ui` exposure; secret strength; mode persistence via `cache_file`; dashboard CORS/`external_controller` TLS; clash_mode in DNS logical rules; mode-switch checklist doc | G + clash fixtures extended |
+| 13 | v0.16.0 | Platform: iOS | `enforceRoutes` family (`includeAllNetworks`, `excludeLocalNetworks`); Network Extension memory hints; APNs/Apple-direct split guidance; on-demand rules note; FakeIP + iOS DNS interplay | G + iOS example config |
+| 14 | v0.17.0 | Platform: Android | `package_name` rules; per-app proxy / always-on VPN notes; `override_android_vpn`; battery: urltest/sniff cost; Android DNS (Private DNS conflict) | G + Android example |
+| 15 | v0.18.0 | Platform: desktop | macOS/Windows/Linux differences: `process_name`/`process_path`, `strict_route` firewall effects, service vs user mode, TUN driver notes, system-proxy leftover detection | G + desktop examples |
+| 16 | v0.19.0 | Performance | MTU vs path; sniff timeout & `sniff_override_destination`; multiplex (`smux`/`h2mux`) padding & concurrency; `tcp_fast_open`/`udp_fragment`; urltest probe cost summary | G + perf fixtures |
+| 17 | v0.20.0 | Security hardening | Secret-strength scoring; full listen-exposure audit table in output; rule-set/subscription URLs must be HTTPS; config-file permission guidance; `external_controller` + secret rotation note | G + exposure fixtures |
+| 18 | v0.21.0 | Deprecation & migration | `--target-version` flag; version-aware checks (legacy DNS `address`, `geosite`/`geoip` fields, old sniff fields, `inet4_address`); migration hints with replacement snippets | G + old-version fixtures per era |
+| 19 | v0.22.0 | Subscription/airport configs | Many-node hygiene: duplicate servers, dead-weight groups, converter artefacts (insecure defaults, plaintext DNS injected); name-based selector patterns; node-count vs urltest cost | G + synthetic airport fixture (fake nodes) |
+| 20 | v0.23.0 | Multi-node & failover | Single-point-of-failure detection; urltest coverage of critical selectors; fallback ordering; detour-chain depth; Global-mode target resilience | G + failover fixtures |
+| 21 | v0.24.0 | Observability & log | Log `output` file growth; level/timestamp guidance; what to enable when debugging DNS vs routing; cache-file stats hints; `--verbose` doctor self-diagnostics | G + log fixtures |
+| 22 | v0.25.0 | Explain mode | `--explain <code>` prints rationale, example bad/good snippets, and doc link for every code; generated from a single registry so docs cannot drift from code | G + registry completeness test (every code explainable) |
+| 23 | v0.26.0 | Config diff | `--diff old.json new.json`: findings added/fixed, score delta, mode-consistency delta; CI-friendly exit code on new errors | G + diff fixtures |
+| 24 | v0.27.0 | Auto-fix (dry-run) | `--fix --dry-run` prints a unified-diff patch for safe mechanical fixes only (leading-dot suffix, missing `default_mode` casing, HTTPS/SVCB reject rule); never writes without explicit `--fix --write` + backup | G + patch golden tests; dry-run is default |
+| 25 | v0.28.0 | HTML report | `--format html`: single self-contained file, score, findings grouped by area, no external assets; safe escaping of config-derived strings | G + HTML snapshot/escape tests |
+| 26 | v0.29.0 | i18n messages | `--lang en|zh` for finding messages/hints; message catalog keyed by code; English remains canonical; untranslated codes fall back cleanly | G + catalog coverage test |
+| 27 | v0.30.0 | PyPI packaging | Build sdist/wheel, `twine check`, pipx smoke test in clean venv; version single-sourcing; release checklist doc; first real PyPI publish | G + clean-venv install & run |
+| 28 | v0.31.0 | GitHub Action wrapper | `action.yml` composite action; annotations output (`--format github`); SARIF output for code scanning; example workflow in README | G + action self-test workflow |
+| 29 | v0.32.0 | Community rule packs | `--rules pack.json`: user-defined checks (path + condition + code/severity/message) with schema validation; example pack in repo; packs cannot execute code | G + pack schema/negative tests |
+| 30 | v1.0.0 | Stabilisation | Code/severity freeze & semver promise; docs completeness pass (every check documented in both READMEs); coverage report; upgrade guide v0.x→1.0; announce | G + full examples audit; zero known false positives on example set |
+
+## After v1.0.0
+
+- Cadence drops to weekly: triage community-reported false positives
+  first, then new sing-box release features within two weeks of upstream.
+- Candidate themes: sing-box server-side config checks (inbound TLS,
+  user management), config generation helpers (split-routing templates),
+  editor integration (LSP-lite diagnostics), and a public gallery of
+  anonymised real-world configs the doctor has caught leaks in.
+
+## Definition of done (per day)
+
+A day is done when: the version is bumped, the gate passed, the batch push
+landed, and the CHANGELOG entry describes user-visible changes. If the
+gate fails, the day's work stays local and the schedule slips — the plan
+serves the quality bar, not the other way round.

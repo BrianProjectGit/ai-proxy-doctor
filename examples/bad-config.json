@@ -13,6 +13,10 @@
           "geosite-missing"
         ],
         "server": "dns-ghost"
+      },
+      {
+        "clash_mode": "Direct",
+        "server": "dns-via-proxy"
       }
     ],
     "servers": [
@@ -35,6 +39,12 @@
         "detour": "nope",
         "server": "1.1.1.1",
         "tag": "dns-broken",
+        "type": "https"
+      },
+      {
+        "detour": "proxy",
+        "server": "1.1.1.1",
+        "tag": "dns-via-proxy",
         "type": "https"
       }
     ],
@@ -149,6 +159,14 @@
       }
     ],
     "rules": [
+      {
+        "clash_mode": "Global",
+        "outbound": "direct"
+      },
+      {
+        "clash_mode": "Direct",
+        "outbound": "proxy"
+      },
       {
         "domain_suffix": [
           ".example.org"
