@@ -348,7 +348,7 @@ def _catalog() -> dict[str, dict[str, Any]]:
     global _CATALOG
     if _CATALOG is not None:
         return _CATALOG
-    from .present import EXAMPLES, EXAMPLES_ZH, FIXES, TITLES, ZH
+    from .present import EXAMPLES, EXAMPLES_ZH, FIXES, SEVERITIES, TITLES, ZH
 
     catalog: dict[str, dict[str, Any]] = {}
     for code, title in TITLES.items():
@@ -356,7 +356,7 @@ def _catalog() -> dict[str, dict[str, Any]]:
         catalog[code] = {
             "code": code,
             "core": core_for_code(code),
-            "severity": None,
+            "severity": SEVERITIES.get(code),
             "en": {"title": title,
                    "problem": title.rstrip(".") + ".",
                    "fix": FIXES.get(code, ""),
@@ -796,8 +796,21 @@ def serve(in_stream: Any = None, out_stream: Any = None) -> int:
         out_stream = sys.stdout
     while True:
         try:
-            line = in_stream.readline()
-        except (OSError, ValueError):
+            line = in_stream.readline(_MAX_LINE + 1)
+            if len(line) > _MAX_LINE and not line.endswith(b"\n") \
+                    and not (isinstance(line, str)
+                             and line.endswith("\n")):
+                # Oversized line: drain to the newline (bounded) so
+                # the next message stays in sync, then report error.
+                drained = 0
+                while drained <= 64 * 1024 * 1024:
+                    chunk = in_stream.readline(1024 * 1024)
+                    if not chunk:
+                        break
+                    drained += len(chunk)
+                    if chunk.endswith(b"\n") or chunk.endswith("\n"):
+                        break
+        except (OSError, ValueError, TypeError):
             return 0
         if not line:
             return 0

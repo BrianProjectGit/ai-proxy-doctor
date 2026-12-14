@@ -317,7 +317,7 @@ class ConvertCliTest(unittest.TestCase):
             json.dump(hy2, handle)
             path = handle.name
         code, out, err = self.run_cli(["convert", path, "--to", "xray"])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)  # invalid input, unified exit code
         self.assertEqual(out, "")             # nothing emitted
         self.assertIn("Xray does not support", err)
         code, _, _ = self.run_cli(

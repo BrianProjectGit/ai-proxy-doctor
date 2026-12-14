@@ -729,18 +729,14 @@ def build_explain_parser() -> argparse.ArgumentParser:
 
 def read_config_arg(source: str, core: str) -> tuple[Any, str | None, str]:
     """Shared explain/diff file loading. Returns (config, error, core)."""
-    from .cli import parse_config_text
+    from .cli import parse_config_text, read_config_bytes
 
     try:
-        if source == "-":
-            buffer = getattr(sys.stdin, "buffer", None)
-            raw = buffer.read() if buffer is not None \
-                else sys.stdin.read().encode()
-        else:
-            raw = Path(source).read_bytes()
+        raw = read_config_bytes(source)
         text = raw.decode("utf-8-sig")
-    except OSError as exc:
-        return None, f"cannot read {source}: {exc.strerror or exc}", core
+    except (OSError, ValueError) as exc:
+        return None, (f"cannot read {source}: "
+                      f"{getattr(exc, 'strerror', None) or exc}"), core
     except UnicodeDecodeError as exc:
         return None, (f"cannot read {source}: not valid UTF-8 "
                       f"({exc.reason} at byte {exc.start})"), core

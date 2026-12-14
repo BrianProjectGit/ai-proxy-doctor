@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-15
+
+### Fixed
+
+- **Counting honesty, exit-code false passes, read caps, MCP severity (audit fix 10)**
+  --only/--ignore unknown codes now exit 2 instead of filtering every
+  error into score 100; BrokenPipe preserves the computed audit
+  result (141 if unknown) instead of returning 0; convert invalid
+  input exits 2. Config reads capped at 10 MiB, non-regular files
+  refused, MCP readline capped with bounded drain. MCP catalog
+  severity complete for all 2,853 codes (SEVERITIES registry).
+  COVERAGE.md/CLIENT-SETTINGS.md honesty headers: schema-100%
+  tautology, semantic coverage estimates, verified_up_to 22/42.
+
+
 ## [0.17.3] - 2026-12-15
 
 ### Fixed

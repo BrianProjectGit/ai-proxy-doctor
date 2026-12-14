@@ -229,16 +229,38 @@ def strip_json_comments(text: str) -> str:
     return "".join(out)
 
 
+MAX_CONFIG_BYTES = 10 * 1024 * 1024
+
+
+def read_config_bytes(source: str) -> bytes:
+    """Read a config file/stdin with a size cap (DoS guard).
+
+    Raises OSError/ValueError with a user-facing message. Non-regular
+    files (FIFO/device) are refused so a path cannot block forever.
+    """
+    if source == "-":
+        buffer = getattr(sys.stdin, "buffer", None)
+        raw = buffer.read(MAX_CONFIG_BYTES + 1) if buffer is not None \
+            else sys.stdin.read(MAX_CONFIG_BYTES + 1).encode()
+    else:
+        path = Path(source)
+        if path.exists() and not path.is_file():
+            raise ValueError(f"{source} is not a regular file")
+        with path.open("rb") as fh:
+            raw = fh.read(MAX_CONFIG_BYTES + 1)
+    if len(raw) > MAX_CONFIG_BYTES:
+        raise ValueError(
+            f"config is larger than {MAX_CONFIG_BYTES // (1024 * 1024)} "
+            "MiB; refusing to read it")
+    return raw
+
+
 def _load_config(source: str, core: str = "auto") -> tuple[object, str | None, str]:
     """Return (config, error, resolved_core)."""
     try:
-        if source == "-":
-            buffer = getattr(sys.stdin, "buffer", None)
-            raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
-        else:
-            raw = Path(source).read_bytes()
-    except OSError as exc:
-        return None, f"cannot read {source}: {exc.strerror or exc}", core
+        raw = read_config_bytes(source)
+    except (OSError, ValueError) as exc:
+        return None, f"cannot read {source}: {getattr(exc, 'strerror', None) or exc}", core
     try:
         # utf-8-sig: editors on Windows routinely prepend a BOM.
         text = raw.decode("utf-8-sig")
@@ -524,19 +546,24 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(errors="backslashreplace")  # type: ignore[union-attr]
         except (AttributeError, ValueError, OSError):
             pass
+    result: int | None = None
     try:
         result = _main(argv)
-        sys.stdout.flush()
+        if sys.stdout is not None:
+            sys.stdout.flush()
         return result
     except BrokenPipeError:
-        # Downstream closed the pipe (e.g. `| head`); not an audit failure.
+        # Downstream closed the pipe (e.g. `| head`). Preserve the
+        # audit result if computed -- a broken pipe must not turn a
+        # failing audit into a CI pass. Unknown result -> 141.
         try:
             import os
             devnull = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(devnull, sys.stdout.fileno())
+            if sys.stdout is not None:
+                os.dup2(devnull, sys.stdout.fileno())
         except OSError:
             pass
-        return 0
+        return result if result is not None else 141
 
 
 def _normalize_argv(argv: list[str]) -> list[str]:
@@ -596,15 +623,10 @@ def _run_fix(args) -> int:
               "save the config to a file first", file=sys.stderr)
         return 2
     try:
-        if args.config == "-":
-            buffer = getattr(sys.stdin, "buffer", None)
-            raw = buffer.read() if buffer is not None \
-                else sys.stdin.read().encode()
-        else:
-            raw = Path(args.config).read_bytes()
-    except OSError as exc:
+        raw = read_config_bytes(args.config)
+    except (OSError, ValueError) as exc:
         print(f"ai-proxy-doctor: cannot read {args.config}: "
-              f"{exc.strerror or exc}", file=sys.stderr)
+              f"{getattr(exc, 'strerror', None) or exc}", file=sys.stderr)
         return 2
     try:
         text = raw.decode("utf-8-sig")
@@ -756,6 +778,30 @@ def _main(argv: list[str] | None = None) -> int:
     rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     floor = rank[Severity(args.min_severity)]
     findings = [f for f in findings if rank[f.severity] <= floor]
+
+    # Unknown --only/--ignore codes must fail loudly: a typo used to
+    # filter out every error and report score 100 (false pass).
+    from .present import TITLES as _TITLES
+    for _flag, _patterns in (("--only", args.only),
+                             ("--ignore", args.ignore)):
+        if not _patterns:
+            continue
+        for _pat in (p.strip() for p in _patterns.split(",") if p.strip()):
+            _known = (_pat in _TITLES if not _pat.endswith("/")
+                      else any(c.startswith(_pat) for c in _TITLES))
+            if not _known:
+                _msg = (f"unknown code/prefix {_pat!r} in {_flag} "
+                        "(see list_checks / --only with a real code)")
+                if as_agent:
+                    print(json.dumps(agent_payload(
+                        args.config, [], ok=False, lang=lang, error=_msg,
+                        core=resolved_core), ensure_ascii=False, indent=2))
+                elif as_json:
+                    print(json.dumps({"ok": False, "error": _msg},
+                                     ensure_ascii=False))
+                else:
+                    print(f"ai-proxy-doctor: {_msg}", file=sys.stderr)
+                return 2
 
     def _match(code: str, patterns: str | None) -> bool:
         if not patterns:

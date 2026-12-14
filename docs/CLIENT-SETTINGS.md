@@ -122,7 +122,7 @@ secret、Merge/Script 远程脚本改配置、自动更新订阅的来源审查�
 
 知识库不是写一次就完事，按下面机制持续同步：
 
-1. **版本化条目**：每个客户端条目记录 `verified_up_to`（已验证
+1. **版本化条目**：目标是每个客户端条目记录 `verified_up_to`（已验证
    版本上限）、`changelog_url`、`last_verified` 日期。用户用
    `--client-version <版本>` 声明自己的版本；比已验证版本新时
    doctor 发 `client/kb-stale` 提醒，指南顶部也标注验证版本与
@@ -153,3 +153,12 @@ ai-proxy-doctor generate --from "vless://..." --platform ios --client sing-box-m
 
 agent JSON 在声明 platform/client 时增加 `platform`、`client`、
 `client_guidance[]`（additive，schema 不变）。
+
+
+## 证据诚实说明（2026-12-15 审计）
+
+42 个客户端中只有 22 个填了 `verified_up_to`；其余 20 个没有
+可核实的官方版本证据，`client/kb-stale` 对它们不会触发——
+这表示“未知”，不表示“最新”。99 个组合是官方文档/社区来源
+的整理，未在真机逐一验证。补齐 `verified_up_to` 只能用官方
+发布记录逐个核实，不猜测填写。

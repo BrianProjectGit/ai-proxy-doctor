@@ -348,16 +348,12 @@ def build_convert_parser() -> argparse.ArgumentParser:
 def convert_main(argv: list[str] | None = None) -> int:
     args = build_convert_parser().parse_args(argv)
     try:
-        if args.config == "-":
-            buffer = getattr(sys.stdin, "buffer", None)
-            raw = buffer.read() if buffer is not None \
-                else sys.stdin.read().encode()
-        else:
-            raw = Path(args.config).read_bytes()
+        from .cli import read_config_bytes
+        raw = read_config_bytes(args.config)
         text = raw.decode("utf-8-sig")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         print(f"ai-proxy-doctor convert: cannot read {args.config}: "
-              f"{exc.strerror or exc}", file=sys.stderr)
+              f"{getattr(exc, 'strerror', None) or exc}", file=sys.stderr)
         return 2
     except UnicodeDecodeError as exc:
         print(f"ai-proxy-doctor convert: cannot read {args.config}: not "
@@ -375,7 +371,7 @@ def convert_main(argv: list[str] | None = None) -> int:
                              ensure_ascii=False))
         else:
             print(f"ai-proxy-doctor convert: {exc}", file=sys.stderr)
-        return 1
+        return 2
     if args.output:
         try:
             _write_output(args.output, result.text)
