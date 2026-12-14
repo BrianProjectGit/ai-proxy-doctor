@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-15
+
+### Priority tiers + Tier1 deepening
+
+- docs/PRIORITY.md: evidence-based popularity ranking (GitHub
+  stars fetched 2026-12-15, proxy-metric limits stated) and
+  Tier1 deepen / Tier2 maintain / Tier3 monitor-only maintenance
+  order; EVOLUTION.md points daily selection at Tier1 first.
+
+
+- Client KB: `verified_up_to` + `changelog_url` filled for 8 Tier1
+  clients after checking official releases/tags/docs/App Store
+  listings and confirming recorded setting names still exist
+  (Clash Verge Rev 2.5.10, v2rayN 7.25.6, FlClash 0.9.5,
+  Hiddify 5.9.15, NekoBox 1.4.2, Quantumult X 1.9.1,
+  Surge 6.12.0 Mac line, Loon 3.5.4). Renames applied: Hiddify
+  Connection sharing, FlClash App access control, NekoBox Apps
+  VPN mode, v2rayN Allow connections from the LAN. FlClash repo
+  moved chen08209 -> concord-net (links updated); NekoBox repo
+  archived. Shadowrocket stays unversioned (no official manual;
+  App Store 2.2.93 text does not name the recorded toggles).
+  Verified clients 22 -> 30 of 42. Details:
+  docs/CLIENT-SETTINGS.md.
+- Fixed sing-box schema-enum false positives found by re-diffing
+  the official schema (field counts unchanged since 2026-12-14:
+  2995 path-fields / 624 leaves, no new fields): `strategy:
+  "as_is"` no longer errors, and the `chrome_pq`/`chrome_psk`
+  uTLS fingerprint family is recognised. See docs/COVERAGE.md.
+- New legit-shaped samples (0 errors, wired into existing gates):
+  sing-box inline/local/remote rule-sets + WireGuard endpoint,
+  mihomo proxy/rule providers + url-test/fallback/load-balance
+  groups + logic rules, Xray leastPing balancer + observatory.
+
 ## [0.22.0] - 2026-12-15
 
 ### Security (external code-audit hypotheses H1-H4, each reproduced first)

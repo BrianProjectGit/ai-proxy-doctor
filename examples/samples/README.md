@@ -17,6 +17,9 @@ base64, not real keypairs). No third-party config was copied verbatim.
 | `tuic-client.json` | TUIC client | TUIC reference client config (EAimTY/tuic README) |
 | `wireguard-server.conf` | WireGuard server | wireguard.com quickstart + wg-quick(8) |
 | `wireguard-client-split.conf` | WireGuard client | wireguard.com quickstart + wg-quick(8) |
+| `singbox-inline-ruleset-endpoint.json` | sing-box client | Official docs shape: inline/local/remote rule-sets, WireGuard endpoint, urltest, `strategy: as_is`, `chrome_pq` fingerprint (schema enum regression) |
+| `mihomo-providers-groups.yaml` | mihomo client | Official wiki shape: proxy/rule providers, url-test/fallback/load-balance groups, logic rules, respect-rules DNS |
+| `xray-balancer-observatory.json` | Xray client | Official docs shape: leastPing balancer + observatory + balancerTag routing |
 
 Field-by-field inventory and verification notes:
 `docs/field-inventory-others.md`.

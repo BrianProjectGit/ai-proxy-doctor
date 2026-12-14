@@ -1,0 +1,142 @@
+# Proxy/rule providers + url-test/fallback/load-balance groups +
+# logic rules (fake credentials, see README.md).
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+ipv6: true
+external-controller: 127.0.0.1:9090
+secret: "fake-secret-for-sample-only"
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: strict
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: true
+  respect-rules: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-range6: 2001:2::1/64
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://8.8.8.8/dns-query
+  nameserver-policy:
+    "geosite:cn,private":
+      - https://dns.alidns.com/dns-query
+    "+.lan":
+      - system
+  proxy-server-nameserver:
+    - https://dns.alidns.com/dns-query
+  direct-nameserver:
+    - system
+
+proxies:
+  - name: "JP-Reality"
+    type: vless
+    server: jp1.example.com
+    port: 443
+    uuid: 11111111-2222-4333-8444-555555555555
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.example.co.jp
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      short-id: "0123abcd"
+      support-x25519mlkem768: true
+
+proxy-providers:
+  sub-a:
+    type: http
+    url: "https://example.com/sub-a.yaml"
+    interval: 3600
+    path: ./providers/sub-a.yaml
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+      lazy: true
+    override:
+      udp: true
+  file-b:
+    type: file
+    path: ./providers/local.yaml
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+      lazy: true
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - AUTO
+      - FALLBACK
+      - LB
+      - JP-Reality
+      - DIRECT
+  - name: AUTO
+    type: url-test
+    use:
+      - sub-a
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    lazy: true
+  - name: FALLBACK
+    type: fallback
+    use:
+      - sub-a
+      - file-b
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    lazy: true
+  - name: LB
+    type: load-balance
+    use:
+      - sub-a
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    strategy: consistent-hashing
+    lazy: true
+
+rule-providers:
+  inline-ads:
+    type: inline
+    behavior: domain
+    payload:
+      - "+.ads.example.com"
+      - "+.tracker.example.net"
+  remote-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://example.com/rules/cn-domain.mrs"
+    interval: 86400
+    path: ./rules/cn-domain.mrs
+
+rules:
+  - RULE-SET,inline-ads,REJECT
+  - "AND,((DOMAIN-SUFFIX,example.com),(NETWORK,UDP)),DIRECT"
+  - "OR,((DOMAIN-KEYWORD,cdn),(DOMAIN-SUFFIX,static.example.net)),PROXY"
+  - PROCESS-NAME,Telegram,PROXY
+  - RULE-SET,remote-cn,DIRECT
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,PROXY

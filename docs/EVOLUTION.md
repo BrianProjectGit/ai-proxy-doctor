@@ -1,7 +1,14 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-15 审计）：历史路线图。实际版本已到 v0.17.x，
+> 状态（2026-12-15 审计）：历史路线图。实际版本已到 v0.22.x，
 > 每日一版的排期不再按本文执行；以 CHANGELOG 与审计修复队列为准。
+>
+> **维护顺序（2026-12-15 Chief 指令）**：9 个核心、42 个客户端
+> 按使用量分层维护，顺序从最多人使用的开始——见
+> [PRIORITY.md](PRIORITY.md)。每日进化选題先看 Tier 1
+> （Xray/sing-box/mihomo/Hysteria2/QX 引擎 + 主流客户端）有无
+> 上游新版/新字段/误报，有则优先；Tier 2 维持，Tier 3 只监控。
+> 分层每季度重跑数据复核。
 
 One version per day for 30 days, from v0.4.0 to v1.0.0. Each day has one
 theme covering one area of sing-box, so that by v1.0.0 every part of a

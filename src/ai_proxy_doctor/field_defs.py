@@ -747,7 +747,9 @@ DEFS += [
          '"client_certificate_path": "c.pem", "client_key_path": "c-key.pem"',
          severity="error"),
     enum("tls/utls-fingerprint-unknown", "utls fingerprint",
-         "chrome, firefox, safari, ios, android, edge, 360, qq, random, "
+         "chrome, chrome_pq, chrome_pq_psk, chrome_psk, "
+         "chrome_psk_shuffle, chrome_padding_psk_shuffle, firefox, "
+         "safari, ios, android, edge, 360, qq, random, "
          "randomized (optionally with a version)",
          '"utls": { "enabled": true, "fingerprint": "chrome" }',
          severity="warn"),
@@ -969,7 +971,7 @@ DEFS += [
                '"domain_resolver": { "server": "dns-local", '
                '"strategy": "prefer_ipv4" }'),
     enum("dial/domain-strategy-unknown", "domain_strategy",
-         "prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only",
+         "prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is",
          '"domain_strategy": "prefer_ipv4"'),
     note("dial/domain-resolver-undefined", "domain_resolver does not exist",
          "domain_resolver 不存在",
@@ -979,7 +981,7 @@ DEFS += [
          "改成 dns.servers 里存在的 tag。",
          '"domain_resolver": "dns-local"', severity="error"),
     enum("dial/domain-resolver-strategy-unknown", "domain_resolver strategy",
-         "prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only",
+         "prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is",
          '"domain_resolver": { "server": "dns-local", '
          '"strategy": "prefer_ipv4" }'),
     enum("dial/network-strategy-unknown", "network_strategy",
@@ -1017,7 +1019,7 @@ DEFS += [
             "an object of string values", "值都是字符串的对象",
             '"headers": { "X-Custom": "value" }'),
     enum("dns/server-strategy-unknown", "DNS server strategy",
-         "prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only",
+         "prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is",
          '"strategy": "prefer_ipv4"'),
     note("dns/legacy-address-scheme-unknown", "Unknown legacy DNS address scheme",
          "旧式 DNS 地址协议不认识",
@@ -1178,7 +1180,7 @@ DEFS += [
          "改成 dns.servers 里存在的 tag。",
          '{ "action": "resolve", "server": "dns-remote" }', severity="error"),
     enum("route/resolve-strategy-unknown", "resolve strategy",
-         "prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only",
+         "prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is",
          '{ "action": "resolve", "strategy": "prefer_ipv4" }'),
     useless("route/hijack-dns-with-outbound", "outbound on hijack-dns rule",
             "hijack-dns hands queries to the DNS module, not an outbound",

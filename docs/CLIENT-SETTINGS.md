@@ -58,11 +58,11 @@ IPv6、嗅探等行为全部写进生成的配置，客户端改默认值也不�
 | Quantumult X | iOS/macOS | 自有 .conf | Enhanced Compatibility 全局开关、MitM、DNS no-system |
 | Surge | iOS/macOS | 自有 profile | Enhanced Mode、include-all-networks（与 SSID suspend 组合全断网）、IPv6 双开关（ipv6 × ipv6-vif）、加密 DNS 默认直连发出 |
 | Loon | iOS | 自有 .conf | 插件合并注入、ip-mode × ipv6-vif 双开关、MitM CA 随配置分享 |
-| Hiddify | 全平台 | sing-box | enable-full-config（不开只取 outbounds）、服务模式、Allow LAN |
+| Hiddify | 全平台 | sing-box | enable-full-config（不开只取 outbounds）、服务模式、Connection sharing |
 | Clash Verge Rev | Windows/macOS/Linux | mihomo | TUN 与系统代理双开关、Service Mode、Merge/Script 覆盖订阅 |
-| FlClash | Android/桌面 | mihomo | TUN/VPN 模式、Android 分应用 |
-| v2rayN | Windows/Linux | Xray/sing-box | TUN（管理员）、路由预设重写配置、Allow LAN |
-| NekoBox | Android | sing-box/Xray | 分应用、常开 VPN + 无 VPN 阻断 |
+| FlClash | Android/桌面 | mihomo | TUN/VPN 模式、Android App access control |
+| v2rayN | Windows/Linux | Xray/sing-box | Enable Tun（管理员）、路由预设重写配置、Allow connections from the LAN |
+| NekoBox | Android | sing-box/Xray | Apps VPN mode 分应用、常开 VPN + 无 VPN 阻断（仓库已 archived，1.4.2 最后一版） |
 | OpenWrt | 路由器 | sing-box/mihomo/Xray | dnsmasq/53 重定向、IPv6 RA/NAT66、TPROXY 防火墙顺序 |
 | Stash | iOS/macOS | Clash YAML | On Demand SSID 排除、Allow LAN、MitM CA |
 | Egern | iOS/macOS | 自有 YAML | 全局 MITM、模块注入绕过、allow_external_connections |
@@ -158,10 +158,28 @@ agent JSON 在声明 platform/client 时增加 `platform`、`client`、
 `client_guidance[]`（additive，schema 不变）。
 
 
+## Tier1 客户端版本核实（2026-12-15）
+
+逐个对照官方 release/tag 或官方文档/App Store 商店页核实版本，
+且记录的每个设置名都确认仍以同名存在（开源客户端查 tag 处的
+locale/资源文件；闭源查官方手册/App Store 文案）：
+
+| 客户端 | verified_up_to | 核实方式 |
+|---|---|---|
+| Clash Verge Rev | 2.5.10 | tag v2.5.10 的 en locale：Tun Mode / System Proxy / Install Service / Switch to service mode |
+| v2rayN | 7.25.6 | tag 7.25.6 的 ResUI.resx：Enable Tun / Allow connections from the LAN / Routing |
+| FlClash | 0.9.5 | tag v0.9.5 的 intl_en.arb：TUN / App access control。仓库已从 chen08209 转移到 concord-net（同 repo id），链接已更新 |
+| Hiddify | 5.9.15 | 官方文档站 5.9.15 版页面：Service mode、Connection sharing（原记录 Allow LAN 已改名）、enable-full-config 键 |
+| NekoBox | 1.4.2 | tag 1.4.2 的 strings.xml：Apps VPN mode（原记录 Per-app proxy 已改名）。仓库已 archived（GitHub API 核实），1.4.2 是最后一版 |
+| Quantumult X | 1.9.1 | App Store 版本 + 官方 crossutility/Quantumult-X sample.conf：Enhanced Compatibility（misc settings）、[dns]、[mitm] |
+| Surge | 6.12.0 | 官方手册 Enhanced Mode/DNS 页 + Mac release notes。双版本线：iOS 6.0.1 / Mac 6.12.0 稳定（6.13.0 beta）；verified_up_to 按 Mac 线记，因为记录的 Enhanced Mode 开关是 macOS 的 |
+| Loon | 3.5.4 | App Store 版本 + 官方文档 nsloon.app DNS 页：dns-server / doh-server（文档含 3.5.2+ 字段） |
+| Shadowrocket | （留空） | App Store 当前 2.2.93，但无官方手册（搜到的「official manual」站是 SEO 冒充站），商店文案也不提记录的 Global Routing/IPv6 开关名——填了就是猜。changelog_url 指向 App Store 页 |
+
 ## 证据诚实说明（2026-12-15 审计）
 
-42 个客户端中只有 22 个填了 `verified_up_to`；其余 20 个没有
-可核实的官方版本证据，`client/kb-stale` 对它们不会触发——
-这表示“未知”，不表示“最新”。99 个组合是官方文档/社区来源
-的整理，未在真机逐一验证。补齐 `verified_up_to` 只能用官方
-发布记录逐个核实，不猜测填写。
+42 个客户端中 30 个填了 `verified_up_to`（Tier1 核实前 22 个）；
+其余 12 个没有可核实的官方版本证据，`client/kb-stale` 对它们
+不会触发——这表示“未知”，不表示“最新”。99 个组合是官方
+文档/社区来源的整理，未在真机逐一验证。补齐 `verified_up_to`
+只能用官方发布记录逐个核实，不猜测填写。

@@ -1226,11 +1226,11 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
 
 def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
     strategy = str(dns.get("strategy", "")).lower()
-    if strategy and strategy not in {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}:
+    if strategy and strategy not in {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only", "as_is"}:
         ctx.add(Severity.WARN, "dns/unknown-strategy",
                 f"dns.strategy '{strategy}' is not a known value.",
                 path="dns.strategy",
-                hint="Use prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only.")
+                hint="Use prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is.")
 
     fakeip = [s for s in servers if _dns_server_kind(s) == "fakeip"]
     for server in fakeip:
@@ -1703,7 +1703,7 @@ _RCODE_VALUES = {
     "not_implemented", "refused",
     "noerror", "formerr", "servfail", "nxdomain", "notimp",
 }
-_STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}
+_STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only", "as_is"}
 
 
 def _rcode_value(server: dict[str, Any]) -> str:
@@ -1920,7 +1920,7 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
             ctx.add(Severity.WARN, "dns/rule-strategy-unknown",
                     f"DNS rule strategy '{strategy}' is not a known value.",
                     path=f"{path}.strategy",
-                    hint="Use prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only.")
+                    hint="Use prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is.")
 
         ttl = rule.get("rewrite_ttl")
         if ttl is not None:
@@ -2773,8 +2773,13 @@ _CIPHERS = {
     "TLS_CHACHA20_POLY1305_SHA256",
 }
 _CURVES = {"P256", "P384", "P521", "X25519"}
+# Includes the chrome_* post-quantum/PSK variants from the
+# official sing-box schema fingerprint enum (verified 2026-12-15
+# against https://sing-box.sagernet.org/schema.json).
 _UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios",
-         "android", "random", "randomized"}
+         "android", "random", "randomized", "chrome_pq",
+         "chrome_pq_psk", "chrome_psk", "chrome_psk_shuffle",
+         "chrome_padding_psk_shuffle"}
 _TLS_VERSIONS = {"1.0": 10, "1.1": 11, "1.2": 12, "1.3": 13}
 
 
@@ -3048,7 +3053,7 @@ def _deep_tls_transport_mux(ctx, cfg, inbounds, outbounds, services,
                         path=f"{p}.tls.insecure")
 
 
-_STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}
+_STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only", "as_is"}
 
 
 def _deep_dial_one(ctx, item, p, S, own_tag=None,

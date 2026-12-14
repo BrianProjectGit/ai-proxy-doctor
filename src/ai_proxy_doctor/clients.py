@@ -221,6 +221,21 @@ _reg(Client(
            "应用 DNS 与订阅规则叠加；DoU 泄漏每次查询。", "leaks", "community"),
     ),
     "https://streisand.app/"))
+# Tier1 verified_up_to pass 2026-12-15: each version below was
+# checked against the official release/tag or official docs/App
+# Store listing, and every recorded setting name was confirmed to
+# still exist under that name (locale/resource files at the tag
+# for open-source clients; official manual/App Store text for
+# closed-source ones). Renames found: Hiddify "Allow LAN" ->
+# "Connection sharing", FlClash per-app -> "App access control",
+# NekoBox per-app -> "Apps VPN mode", v2rayN -> "Allow
+# connections from the LAN". Shadowrocket stays unversioned: no
+# official manual exists (sites claiming to be one are SEO
+# impostors) and the App Store text (2.2.93) does not name the
+# recorded toggles, so verified_up_to would be a guess.
+# Surge has dual version lines (iOS 6.0.1 / Mac 6.12.0 stable,
+# 6.13.0 beta); verified_up_to tracks the Mac line because the
+# recorded Enhanced Mode toggle is the macOS one.
 _reg(Client(
     "shadowrocket", "Shadowrocket", ("ios", "macos"), ("mihomo", "xray"),
     (
@@ -240,6 +255,7 @@ _reg(Client(
            "只有 v4 的配置开 IPv6，v6 流量会泄漏或黑洞。",
            "leaks", "community"),
     ),
+    "https://apps.apple.com/app/shadowrocket/id932747118", "",
     "https://apps.apple.com/app/shadowrocket/id932747118"))
 _reg(Client(
     "quantumult-x", "Quantumult X", ("ios",), ("mihomo",),
@@ -265,6 +281,7 @@ _reg(Client(
            "MitM 会解密 TLS 做重写；开着又跑没审过的脚本是隐私窟窿。",
            "exposes", "community"),
     ),
+    "https://apps.apple.com/app/quantumult-x/id1443988620", "1.9.1",
     "https://apps.apple.com/app/quantumult-x/id1443988620"))
 _reg(Client(
     "surge", "Surge", ("ios", "macos"), ("mihomo",),
@@ -286,11 +303,13 @@ _reg(Client(
            "Surge 设置里放明文本地解析器，就算流量走代理，查询也泄漏。",
            "leaks"),
     ),
-    "https://nssurge.com/"))
+    "https://nssurge.com/", "6.12.0",
+    "https://nssurge.com/support/mac/release-notes"))
 _reg(Client(
     "loon", "Loon", ("ios", "macos"), ("mihomo",),
     (
-        _s("loon-dns", "DNS mode", "DNS 模式",
+        _s("loon-dns", "DNS servers (dns-server / doh-server)",
+           "DNS 服务器（dns-server / doh-server）",
            "Keep profile DNS; avoid plain local resolvers",
            "保留配置 DNS；避免明文本地解析器",
            "Same leak class as other iOS clients: resolver choice "
@@ -298,6 +317,7 @@ _reg(Client(
            "和其他 iOS 客户端同类泄漏：规则外的解析器选择决定 DNS 隐私。",
            "leaks", "community"),
     ),
+    "https://apps.apple.com/app/loon/id1373567447", "3.5.4",
     "https://apps.apple.com/app/loon/id1373567447"))
 _reg(Client(
     "hiddify", "Hiddify",
@@ -316,8 +336,8 @@ _reg(Client(
            "导入完整 sing-box 配置就开；不开只取 outbounds，DNS/路由由应用设置重建",
            "The imported file is not what runs unless full-config is on.",
            "不开完整配置，跑的就不是你导入的文件。", "breaks"),
-        _s("hiddify-allow-lan", "Allow LAN / share proxy",
-           "允许局域网/共享代理",
+        _s("hiddify-allow-lan", "Connection sharing (allow LAN)",
+           "连接共享（允许局域网）",
            "OFF unless other devices deliberately use it",
            "关，除非有意给其他设备用",
            "Opens your proxy to the whole LAN; on untrusted Wi-Fi "
@@ -325,7 +345,7 @@ _reg(Client(
            "把代理开放给整个局域网；在不可信 Wi-Fi 上陌生人能借你的节点上网。",
            "exposes", "community"),
     ),
-    "https://hiddify.com/", "", "https://github.com/hiddify/hiddify-app/releases"))
+    "https://hiddify.com/", "5.9.15", "https://github.com/hiddify/hiddify-app/releases"))
 _reg(Client(
     "clash-verge", "Clash Verge Rev",
     ("windows", "macos", "linux"), ("mihomo",),
@@ -353,7 +373,7 @@ _reg(Client(
            "双重接管会回环或绕过，看顺序；接管方式只选一种。",
            "breaks", "community"),
     ),
-    "https://github.com/clash-verge-rev/clash-verge-rev", "", "https://github.com/clash-verge-rev/clash-verge-rev/releases"))
+    "https://github.com/clash-verge-rev/clash-verge-rev", "2.5.10", "https://github.com/clash-verge-rev/clash-verge-rev/releases"))
 _reg(Client(
     "flclash", "FlClash",
     ("android", "windows", "macos", "linux"), ("mihomo",),
@@ -363,18 +383,18 @@ _reg(Client(
            "Same capture gap as other GUI clients in system-proxy "
            "mode.", "系统代理模式下和其他 GUI 客户端一样的接管缺口。",
            "leaks", "community"),
-        _s("flclash-per-app", "Android per-app selection",
-           "Android 分应用选择",
+        _s("flclash-per-app", "App access control (Android per-app)",
+           "应用访问控制（Android 分应用）",
            "All apps unless deliberately excluded",
            "全部应用，除非有意排除",
            "Excluded apps bypass every rule.", "被排除的应用绕过全部规则。",
            "leaks", "community"),
     ),
-    "https://github.com/chen08209/FlClash", "", "https://github.com/chen08209/FlClash/releases"))
+    "https://github.com/concord-net/FlClash", "0.9.5", "https://github.com/concord-net/FlClash/releases"))
 _reg(Client(
     "v2rayn", "v2rayN", ("windows", "linux", "macos"), ("xray", "sing-box"),
     (
-        _s("v2rayn-tun", "TUN mode", "TUN 模式",
+        _s("v2rayn-tun", "Enable Tun (TUN mode)", "Enable Tun（TUN 模式）",
            "ON for full capture (admin rights required)",
            "要全接管就开（需要管理员权限）",
            "Default system-proxy mode misses UDP and apps ignoring "
@@ -388,17 +408,17 @@ _reg(Client(
            "silently changes split behaviour.",
            "GUI 路由预设会重写核心配置；不一致就悄悄改掉分流行为。",
            "leaks", "community"),
-        _s("v2rayn-allow-lan", "Allow LAN connections",
+        _s("v2rayn-allow-lan", "Allow connections from the LAN",
            "允许局域网连接", "OFF unless deliberate", "关，除非有意",
            "Exposes the local proxy port to the LAN.",
            "把本地代理端口暴露给局域网。", "exposes"),
     ),
-    "https://github.com/2dust/v2rayN", "", "https://github.com/2dust/v2rayN/releases"))
+    "https://github.com/2dust/v2rayN", "7.25.6", "https://github.com/2dust/v2rayN/releases"))
 _reg(Client(
     "nekobox", "NekoBox", ("android",), ("sing-box", "xray"),
     (
-        _s("neko-per-app", "Per-app proxy (bypass/only modes)",
-           "分应用代理（绕过/仅代理模式）",
+        _s("neko-per-app", "Apps VPN mode (per-app proxy, bypass/only)",
+           "应用 VPN 模式（分应用代理，绕过/仅代理）",
            "All apps unless deliberately excluded",
            "全部应用，除非有意排除",
            "Bypass-mode apps leak outside all rules.",
@@ -411,7 +431,7 @@ _reg(Client(
            "back to direct.", "不开阻断，隧道一掉就悄悄直连。",
            "leaks"),
     ),
-    "https://github.com/MatsuriDayo/NekoBoxForAndroid", "", "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"))
+    "https://github.com/MatsuriDayo/NekoBoxForAndroid", "1.4.2", "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"))
 _reg(Client(
     "openwrt", "OpenWrt router (transparent proxy)",
     ("router",), ("sing-box", "mihomo", "xray"),
@@ -1280,7 +1300,7 @@ RELEASE_FEEDS = {
     "xray": "https://github.com/XTLS/Xray-core/releases",
     "hysteria2": "https://github.com/apernet/hysteria/releases",
     "clash-verge": "https://github.com/clash-verge-rev/clash-verge-rev/releases",
-    "flclash": "https://github.com/chen08209/FlClash/releases",
+    "flclash": "https://github.com/concord-net/FlClash/releases",
     "v2rayn": "https://github.com/2dust/v2rayN/releases",
     "nekobox": "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases",
     "hiddify": "https://github.com/hiddify/hiddify-app/releases",

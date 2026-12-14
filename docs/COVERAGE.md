@@ -136,6 +136,35 @@ mihomo 862/1089 = 79.2%。
 
 ---
 
+## 2026-12-15 复查：sing-box 官方 schema diff
+
+重跑 `scripts/derive_from_schema.py --core sing-box
+https://sing-box.sagernet.org/schema.json`：path-field 2995、
+leaf 624、required 74、enum 393，与 2026-12-14 抓取**完全一致**，
+gap 为空——schema 自上次抓取无新字段，清单无需增补。
+
+但 leaf diff 看不见 enum 值漂移。本轮额外把 schema 全部 enum/
+const 值与源码字符串字面量对比，发现两组合法值被误报，已修
+（`tests/test_tier1_deepening.py` 锁定）：
+
+- `strategy: "as_is"`（dns.strategy / DNS 规则 / resolve 动作 /
+  domain_resolver / domain_strategy）：此前报
+  `dial/domain-resolver-strategy-unknown` 与
+  `route/resolve-strategy-unknown` **error** 及 dns warn——
+  真误报。已加入全部 strategy 集合与中英文提示。
+- uTLS `fingerprint` 的 `chrome_pq` / `chrome_pq_psk` /
+  `chrome_psk` / `chrome_psk_shuffle` /
+  `chrome_padding_psk_shuffle`：此前报
+  `tls/utls-fingerprint-unknown` warn。已加入 `_UTLS` 集合。
+
+其余不在源码字面量里的 schema enum 值（query_type/rcode 长表、
+ACME provider `alidns`/`acmedns`/`dynamic`、key_type、endpoint
+network `tcp4` 等、transport `udp_encapsulation` 等）经实测配置
+验证不触发任何 error/warn（这些字段没有闭集 enum 检查或已由
+schema_fields 注册表按名放行），不新增检查。
+
+---
+
 ## sing-box（sing-box.sagernet.org）
 
 - 文档页：配置索引、DNS rule/rule-action、endpoint 索引及
