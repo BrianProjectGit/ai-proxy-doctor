@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.7] - 2026-12-14
+
+### Fixed
+
+- **MCP amplification caps, keyed fingerprints, community files**
+  explain_check code capped, unknown-method echo truncated, MCP
+  profiles include stealth/anti-leak and full platform list.
+  explain/diff credential fingerprints are per-process keyed HMAC
+  instead of unsalted SHA-256. pytest pythonpath=src for
+  clone-and-run. SECURITY.md + issue template added.
+
 ## [0.17.6] - 2026-12-15
 
 ### Fixed

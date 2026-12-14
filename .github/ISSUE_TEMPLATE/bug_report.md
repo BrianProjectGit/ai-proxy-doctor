@@ -1,28 +1,9 @@
 ---
 name: Bug report
-about: A check misfires, crashes, or misses a leak
-labels: bug
+about: False positive/negative or crash (redact secrets first!)
 ---
 
-**What happened**
-
-**Minimal config fragment that reproduces it**
-
-> ⚠️ Redact first: replace UUIDs, server addresses, and keys with placeholders.
-
-```json
-{
-}
-```
-
-**Expected finding / behaviour**
-
-**Actual output**
-
-```text
-```
-
-**Environment**
-- proxy-doctor version:
-- Python version:
-- sing-box version the config targets:
+**Core and client** (e.g. sing-box 1.14 / mihomo):
+**ai-proxy-doctor version**:
+**Redacted config sample** (replace UUIDs/passwords/keys):
+**Expected vs actual finding** (code, severity):

@@ -56,8 +56,10 @@ _MAX_LINE = 16 * 1024 * 1024        # one JSON-RPC message
 _MAX_TEXT = 10 * 1024 * 1024        # config / subscription text argument
 
 _GENERATE_CORES = ("sing-box", "mihomo", "xray")
-_PROFILES = ("split", "global", "minimal", "acl4ssr")
-_PLATFORMS = ("ios", "android", "desktop")
+_PROFILES = ("split", "global", "minimal", "acl4ssr",
+             "stealth", "anti-leak")
+_PLATFORMS = ("ios", "android", "desktop", "windows", "macos",
+              "linux", "router")
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -579,6 +581,8 @@ def _tool_list_checks(args: dict) -> tuple[dict, bool]:
 
 def _tool_explain_check(args: dict) -> tuple[dict, bool]:
     code = _arg_text(args, ("code",)).strip()
+    if len(code) > 200:
+        raise _InvalidParams("argument 'code' must be a short string")
     catalog = _catalog()
     entry = catalog.get(code)
     if entry is None:
@@ -769,7 +773,8 @@ def handle_message(message: Any) -> dict | None:
             return _result(request_id, {"tools": TOOLS})
         if method == "tools/call":
             return _tools_call(request_id, params)
-        return _error(request_id, -32601, f"method not found: {method}")
+        return _error(request_id, -32601,
+                      f"method not found: {method[:100]}")
     except _InvalidParams as exc:
         return _error(request_id, -32602, str(exc))
     except Exception as exc:  # noqa: BLE001 - never crash the server

@@ -30,9 +30,9 @@ class RenameCompatTest(unittest.TestCase):
         self.assertIsNone(importlib.util.find_spec("sing_box_doctor"))
         self.assertIsNone(importlib.util.find_spec("proxy_doctor"))
 
-    def test_version_is_0120(self):
+    def test_version_matches_package(self):
         import ai_proxy_doctor
-        self.assertEqual(ai_proxy_doctor.__version__, "0.17.6")
+        self.assertEqual(ai_proxy_doctor.__version__, "0.17.7")
 
 
 class DetectTest(unittest.TestCase):

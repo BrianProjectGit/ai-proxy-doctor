@@ -68,12 +68,19 @@ def _port(value: Any) -> int | None:
     return port if 0 < port <= 65535 else None
 
 
+_FINGERPRINT_KEY = __import__("secrets").token_bytes(32)
+
+
 def _fingerprint(*secrets: Any) -> str:
+    """Per-process keyed fingerprint: equal within a run (diff can
+    compare), useless for offline dictionary attacks afterwards."""
     material = "\x00".join(_s(secret) for secret in secrets if _s(secret))
     if not material:
         return ""
-    return hashlib.sha256(material.encode("utf-8", "replace")) \
-        .hexdigest()[:12]
+    import hmac
+    return hmac.new(_FINGERPRINT_KEY,
+                    material.encode("utf-8", "replace"),
+                    hashlib.sha256).hexdigest()[:12]
 
 
 def _node(name: str, protocol: str, server: str, port: Any,
