@@ -1,5 +1,7 @@
 # sing-box-doctor 🩺
 
+[English](README.md) | **简体中文**
+
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
@@ -13,8 +15,6 @@
 - 🧪 **适合 CI**：`--json` 输出 + 明确的退出码
 - 📱 **懂移动端**：能查出 iOS 的 `enforceRoutes` 等平台坑
 - 🧩 **新旧格式都认**：现代 `"type": "https"` 和旧版 `"address": "https://..."` DNS 写法都支持
-
-[English README](README.md)
 
 ## 快速开始
 
@@ -57,13 +57,23 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 ```text
 usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
-                       [--strict] [--quiet] [--lang {en,zh}]
+                       [--strict] [--quiet] [--lang {en,zh,auto}]
                        [--color {auto,always,never}] [--no-color] [--version] config
 ```
 
-终端里输出带颜色：错误红色、警告黄色、提示青色、怎么改/示例绿色、评分按分数段着色；管道输出自动关色，`NO_COLOR`/`--no-color` 强制关，`--color always` 强制开。新手用 `--lang zh`：中文标签（位置/问题/怎么改/示例/总结）加可直接抄的修改示例。
+终端里输出带颜色：错误红色、警告黄色、提示青色、怎么改/示例绿色、评分按分数段着色；管道输出自动关色，`NO_COLOR`/`--no-color` 强制关，`--color always` 强制开。说明有英文和简体中文两个版本，都是新手向，带可直接抄的修改示例。
 
 每次运行都会给出健康分（0-100：每个 error -15、warning -5、info -1），JSON 输出里也有 `score` 字段。带 `//` 或 `/* */` 注释的配置（JSONC 风格）也能读。`--only`/`--ignore` 按代码过滤（前缀以 `/` 结尾，如 `dns/`）。
+
+### 语言选择
+
+```bash
+sing-box-doctor config.json              # auto：中文环境自动用简体中文，否则英文
+sing-box-doctor --lang zh config.json    # 简体中文
+sing-box-doctor --lang en config.json    # English
+```
+
+`--lang auto`（默认）读取 `LC_ALL`/`LANG`：`zh*` 环境（如 `zh_CN.UTF-8`）自动用简体中文，其他环境用英文。显式写 `--lang en|zh` 永远优先。所有检查在两种语言下都有完整文案，不会出现中英文混排。
 
 退出码：`0` 无错误（警告默认不失败，`--strict` 时失败）、`1` 有错误、`2` 配置读不了或 JSON 不合法。
 

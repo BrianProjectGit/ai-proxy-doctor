@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from sing_box_doctor import audit_config
-from sing_box_doctor.cli import main
+from sing_box_doctor.cli import main, resolve_lang
 from sing_box_doctor.present import EXAMPLES, TITLES, ZH
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
@@ -16,8 +16,10 @@ ESC = "\033["
 
 def run(*argv, env=None):
     out = io.StringIO()
-    with mock.patch.dict(os.environ, env or {}, clear=False):
-        if env is None:
+    base = {"LANG": "C", "LC_ALL": ""}
+    base.update(env or {})
+    with mock.patch.dict(os.environ, base, clear=False):
+        if env is None or "NO_COLOR" not in env:
             os.environ.pop("NO_COLOR", None)
         with redirect_stdout(out):
             code = main(list(argv))
@@ -77,6 +79,57 @@ class PresentTest(unittest.TestCase):
         for key in ("severity", "code", "message", "path", "hint",
                     "title", "example"):
             self.assertIn(key, finding)
+
+
+class LanguageTest(unittest.TestCase):
+    def test_every_code_has_full_zh(self):
+        # TITLES is the registry of all check codes.
+        self.assertEqual(set(TITLES), set(ZH))
+        for code, (title, problem, fix) in ZH.items():
+            self.assertTrue(title.strip(), code)
+            self.assertTrue(problem.strip(), code)
+            self.assertTrue(fix.strip(), code)
+            # Chinese text must actually contain Chinese characters.
+            self.assertRegex(title + problem, r"[\u4e00-\u9fff]", code)
+
+    def test_auto_detect_from_env(self):
+        bad = str(EXAMPLES_DIR / "bad-config.json")
+        _, out = run("--quiet", bad, env={"LANG": "zh_CN.UTF-8"})
+        self.assertIn("总结:", out)
+        _, out = run("--quiet", bad, env={"LC_ALL": "zh_TW.UTF-8", "LANG": "en_US.UTF-8"})
+        self.assertIn("总结:", out)  # LC_ALL wins over LANG
+        _, out = run("--quiet", bad, env={"LANG": "en_US.UTF-8"})
+        self.assertIn("Summary:", out)
+        _, out = run("--quiet", bad, env={"LANG": "", "LC_ALL": ""})
+        self.assertIn("Summary:", out)
+
+    def test_explicit_lang_overrides_env(self):
+        bad = str(EXAMPLES_DIR / "bad-config.json")
+        _, out = run("--lang", "en", "--quiet", bad, env={"LANG": "zh_CN.UTF-8"})
+        self.assertIn("Summary:", out)
+        _, out = run("--lang", "zh", "--quiet", bad, env={"LANG": "en_US.UTF-8"})
+        self.assertIn("总结:", out)
+        _, out = run("--lang", "auto", "--quiet", bad, env={"LANG": "zh_CN.UTF-8"})
+        self.assertIn("总结:", out)
+
+    def test_invalid_lang_is_error_exit_2(self):
+        with self.assertRaises(SystemExit) as ctx:
+            run("--lang", "fr", str(EXAMPLES_DIR / "good-config.json"))
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_resolve_lang_unit(self):
+        with mock.patch.dict(os.environ, {"LANG": "zh_CN.UTF-8"}, clear=False):
+            os.environ.pop("LC_ALL", None)
+            self.assertEqual(resolve_lang("auto"), "zh")
+            self.assertEqual(resolve_lang("en"), "en")
+        with mock.patch.dict(os.environ, {"LANG": "ja_JP.UTF-8", "LC_ALL": ""}, clear=False):
+            self.assertEqual(resolve_lang("auto"), "en")
+            self.assertEqual(resolve_lang("zh"), "zh")
+
+    def test_zh_output_no_english_fallback_labels(self):
+        _, out = run("--lang", "zh", str(EXAMPLES_DIR / "bad-config.json"))
+        for label in ("Where:", "Problem:", "Fix:", "Summary:"):
+            self.assertNotIn(label, out)
 
 
 if __name__ == "__main__":

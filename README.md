@@ -1,5 +1,7 @@
 # sing-box-doctor 🩺
 
+**English** | [简体中文](README.zh-CN.md)
+
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
@@ -13,8 +15,6 @@
 - 🧪 **CI-friendly** — `--json` output and meaningful exit codes
 - 📱 **Mobile-aware** — flags iOS `enforceRoutes` and other platform footguns
 - 🧩 **Both config eras** — understands modern (`"type": "https"`) and legacy (`"address": "https://..."`) DNS server formats
-
-[简体中文说明](README.zh-CN.md)
 
 ## Quick start
 
@@ -66,7 +66,7 @@ A healthy config ([`examples/good-config.json`](examples/good-config.json)) repo
 ```text
 usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
-                       [--strict] [--quiet] [--lang {en,zh}]
+                       [--strict] [--quiet] [--lang {en,zh,auto}]
                        [--color {auto,always,never}] [--no-color] [--version] config
 
 positional arguments:
@@ -80,14 +80,25 @@ options:
   --min-severity  only report findings at or above error/warn/info
   --strict     treat warnings as failures (exit 1)
   --quiet      only print errors (and the summary)
-  --lang       explanation language: en (default) or zh (Chinese)
+  --lang       explanation language: en, zh (Simplified Chinese), or
+               auto (default: from LANG/LC_ALL; zh* = Chinese, else English)
   --color      auto (TTY only, default), always, or never; NO_COLOR disables
   --no-color   disable colors (same as --color never)
 ```
 
-In a terminal, output is colored: errors red, warnings yellow, info cyan, the Fix/Example in green, and the score colored by band. Colors turn off automatically when piped; `NO_COLOR`/`--no-color` force them off, `--color always` forces them on. New to sing-box? Try `--lang zh` for Chinese explanations with copy-paste fix examples.
+In a terminal, output is colored: errors red, warnings yellow, info cyan, the Fix/Example in green, and the score colored by band. Colors turn off automatically when piped; `NO_COLOR`/`--no-color` force them off, `--color always` forces them on. New to sing-box? Explanations are available in English and Simplified Chinese, both beginner-friendly with copy-paste fix examples.
 
 Every run ends with a health score (0-100: -15 per error, -5 per warning, -1 per info), also present as `score` in JSON output. Configs with `//` or `/* */` comments (JSONC style) are tolerated.
+
+### Language / 语言
+
+```bash
+sing-box-doctor config.json              # auto: Chinese on zh* locales, English otherwise
+sing-box-doctor --lang en config.json    # English
+sing-box-doctor --lang zh config.json    # 简体中文
+```
+
+`--lang auto` (the default) reads `LC_ALL`/`LANG`: a `zh*` locale (e.g. `zh_CN.UTF-8`) selects Simplified Chinese, anything else English. An explicit `--lang en|zh` always wins. Every check is fully translated in both languages — no mixed-language fallback.
 
 Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2` config unreadable / invalid JSON.
 

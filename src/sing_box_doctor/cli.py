@@ -62,9 +62,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--lang",
-        choices=["en", "zh"],
-        default="en",
-        help="explanation language: en (default) or zh (Chinese, beginner-friendly)",
+        choices=["en", "zh", "auto"],
+        default="auto",
+        help="explanation language: en (English), zh (Simplified Chinese, "
+             "beginner-friendly), or auto (default: detect from LANG/LC_ALL; "
+             "zh* locales use Chinese, everything else English)",
     )
     parser.add_argument(
         "--color",
@@ -164,6 +166,17 @@ _LABELS = {
 }
 
 
+def resolve_lang(choice: str) -> str:
+    """Resolve --lang: explicit en/zh wins; auto reads LANG/LC_ALL."""
+    if choice in ("en", "zh"):
+        return choice
+    for var in ("LC_ALL", "LANG"):
+        value = os.environ.get(var, "").strip().lower()
+        if value:
+            return "zh" if value.startswith("zh") else "en"
+    return "en"
+
+
 def _use_color(choice: str, no_color: bool) -> bool:
     if no_color or choice == "never" or "NO_COLOR" in os.environ:
         return False
@@ -181,7 +194,7 @@ def _paint(text: str, color: str, enabled: bool, bold: bool = False) -> str:
 
 def _print_text(source: str, findings: list[Finding], quiet: bool,
                 lang: str = "en", color: bool = False) -> None:
-    from .present import ZH
+    from .present import EXAMPLES_ZH, ZH
 
     labels = _LABELS[lang]
     counts = _summary(findings)
@@ -204,9 +217,12 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
         print(f"    {labels['problem']}: {problem}")
         if fix:
             print("    " + _paint(f"{labels['fix']}: {fix}", "green", color))
-        if finding.example:
+        example = finding.example
+        if lang == "zh" and finding.code in EXAMPLES_ZH:
+            example = EXAMPLES_ZH[finding.code]
+        if example:
             print(f"    {labels['example']}:")
-            for line in finding.example.splitlines():
+            for line in example.splitlines():
                 print("      " + _paint(line, "green", color))
     score = score_findings(findings)
     score_color = "green" if score >= 80 else "yellow" if score >= 50 else "red"
@@ -287,7 +303,7 @@ def _main(argv: list[str] | None = None) -> int:
             )
         )
     else:
-        _print_text(args.config, findings, args.quiet, lang=args.lang,
+        _print_text(args.config, findings, args.quiet, lang=resolve_lang(args.lang),
                     color=_use_color(args.color, args.no_color))
 
     return 1 if failed else 0

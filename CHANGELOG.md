@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-14
+
+### Added
+
+- Complete Simplified Chinese (Mandarin) text for **all** checks: every
+  code now has a Chinese title, problem and fix. No English fallback
+  remains in `--lang zh` output (technical terms like DNS/FakeIP/detour
+  stay, explained in plain words).
+- `--lang auto` is now the default: language is detected from
+  `LC_ALL`/`LANG` (`zh*` locales get Simplified Chinese, everything else
+  English). Explicit `--lang en|zh` always wins; an invalid value is a
+  clear error (exit 2).
+- Language switcher at the top of both READMEs, with `--lang` examples.
+
 ## [0.4.3] - 2026-12-14
 
 ### Changed
