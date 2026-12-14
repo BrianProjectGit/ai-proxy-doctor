@@ -34,6 +34,14 @@ If installed (`pip install proxy-doctor` / `pipx install proxy-doctor`):
 proxy-doctor --format agent config.json
 ```
 
+Generate a config from a share link or subscription (self-verified,
+0 errors or nothing is emitted):
+
+```bash
+proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
+proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
+```
+
 Useful variants:
 
 ```bash

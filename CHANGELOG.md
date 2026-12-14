@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
+### Added
+
+- **Config generator (`proxy-doctor generate`):** share-link parsers
+  (vless/vmess/trojan/ss/hysteria2/tuic), subscription input (base64 list,
+  Clash YAML, sing-box JSON; URL fetch with SSRF/size guards), generation
+  for sing-box/mihomo/xray × split/global/minimal × ios/android/desktop,
+  self-verify loop (generated config must pass doctor with 0 errors or
+  nothing is emitted).
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

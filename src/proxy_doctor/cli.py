@@ -24,7 +24,12 @@ def build_parser() -> argparse.ArgumentParser:
             "configs, readable by humans too. Audits DNS-leak risks, "
             "FakeIP misconfiguration, split-routing mistakes, mode "
             "inconsistency, and dangerous defaults. "
-            "Agents: use --format agent (see AGENTS.md)."
+            "Agents: use --format agent (see AGENTS.md). "
+            "Subcommand: `proxy-doctor generate --from <link|file|url|-> "
+            "--core sing-box|mihomo|xray --profile split|global|minimal "
+            "--platform ios|android|desktop` generates a config from a "
+            "share link or subscription and self-verifies it (0 audit "
+            "errors or nothing is emitted)."
         ),
     )
     parser.add_argument("config", help="path to a proxy config (sing-box/Xray/TUIC JSON, "
@@ -386,6 +391,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str] | None = None) -> int:
+    effective = list(sys.argv[1:]) if argv is None else list(argv)
+    if effective and effective[0] == "generate":
+        from .generate import generate_main
+        return generate_main(effective[1:])
     args = build_parser().parse_args(argv)
     config, error, resolved_core = _load_config(args.config, args.core)
     as_json = args.json or args.format == "json"
