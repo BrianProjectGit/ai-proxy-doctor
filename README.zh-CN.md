@@ -87,7 +87,9 @@ ai-proxy-doctor mcp                              # stdio MCP 服务器
 cat config.json | ai-proxy-doctor --format agent -
 ```
 
-**生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray 配置；档案 `split|global|minimal|acl4ssr|stealth|anti-leak`。只有通过 ai-proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
+**生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray/Quantumult X 配置；档案 `split|global|minimal|acl4ssr|stealth|anti-leak`。只有通过 ai-proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
+
+**Quantumult X geosite 等价**：QX 没有 geosite；`--core quantumultx` 审计原生 .conf（geoip/FILTER_REGION 解析判断 DNS 泄漏、含 IP 规则的远程清单、DoH 语法、dns_exclusion_list），`generate --core quantumultx` 用 filter_remote 域名清单（ChinaMaxNoIP/Global/Apple）加官方 `host-keyword, ., proxy` 兜底生成防泄漏配置。映射表与取舍：[docs/QUANTUMULTX-GEOSITE.md](docs/QUANTUMULTX-GEOSITE.md)。
 
 **Live**（`live`，仅显式开启）：核心二进制验证、节点连通、出口 IP、DNS 与 FakeIP 探测。任何探测前先打印确切披露内容并请求确认（`--yes` 跳过询问但不跳过披露）。默认出口端点是 Cloudflare `https://1.1.1.1/cdn-cgi/trace`（备用 `https://cloudflare.com/cdn-cgi/trace`）；FakeIP 抽查域名默认 `www.gov.cn` / `en.wikipedia.org`；参考 DoH 为 Cloudflare/Quad9；永不使用第三方泄漏测试站。详情：[docs/live-verification.md](docs/live-verification.md) · [docs/LIVE-PRIVACY.md](docs/LIVE-PRIVACY.md)。
 
@@ -104,9 +106,9 @@ cat config.json | ai-proxy-doctor --format agent -
 
 ## 到底有多少检查？（诚实计数）
 
-注册表里有 **2,894 个发现代码**（mihomo 1,365，含 clash/*；Xray 559；sing-box 456；跨核心 leak/censor/client/live 142；Hysteria2 126；Shadowsocks 92；TUIC 69；WireGuard 68；V2Ray 17）。41 个 `live/*` 代码仅 live 模式发出，但同样已注册。
+注册表里有 **2,915 个发现代码**（mihomo 1,365，含 clash/*；Xray 559；sing-box 456；跨核心 leak/censor/client/live 142；Hysteria2 126；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 21；V2Ray 17）。41 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
-这个数字需要分母：**2,894 个代码里有 824 个是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是 824 条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/抗审查、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
+这个数字需要分母：**2,915 个代码里有 824 个是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是 824 条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/抗审查、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 客户端矩阵诚实说明
 

@@ -50,7 +50,7 @@ from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 from .atomic_write import atomic_write_text, write_guide_text
 from .checks import Finding, Severity, audit_config, score_findings
 
-CORES = ("sing-box", "mihomo", "xray")
+CORES = ("sing-box", "mihomo", "xray", "quantumultx")
 PROFILES = ("split", "global", "minimal", "acl4ssr",
             "stealth", "anti-leak")
 # Hardened presets: stealth = global proxy + QUIC/STUN reject +
@@ -706,13 +706,18 @@ def _apply_node_line_common(node: Node, params: dict[str, str]) -> None:
         and not _bool(params["tls-verification"]))
     node.pin_sha256 = _p(params, "pin-sha256", "pinsha256",
                          "server-cert-fingerprint-sha256")
-    node.flow = _p(params, "flow")
+    node.flow = _p(params, "flow", "vless-flow")
     node.reality_public_key = _p(params, "public-key", "pbk",
-                                 "reality-public-key")
+                                 "reality-public-key",
+                                 "reality-base64-pubkey")
     node.reality_short_id = _p(params, "short-id", "sid",
-                               "reality-short-id")
+                               "reality-short-id",
+                               "reality-hex-shortid")
     if node.reality_public_key:
         node.security = "reality"
+        if not node.sni:
+            # QX Reality lines carry the dest name as obfs-host.
+            node.sni = _p(params, "obfs-host")
     transport = _p(params, "transport", "network", "net").lower()
     if transport:
         node.transport = _transport(node.protocol, transport)
@@ -739,8 +744,10 @@ _KNOWN_NODE_KEYS = {
     "client-fingerprint", "fingerprint", "fp", "alpn",
     "skip-cert-verify", "insecure", "allowinsecure", "tls-verification",
     "pin-sha256", "pinsha256", "server-cert-fingerprint-sha256", "flow",
-    "public-key", "pbk", "reality-public-key", "short-id", "sid",
-    "reality-short-id", "transport", "network", "net", "ws", "host",
+    "vless-flow", "public-key", "pbk", "reality-public-key",
+    "reality-base64-pubkey", "short-id", "sid", "reality-short-id",
+    "reality-hex-shortid", "udp-relay", "fast-open", "tag", "remark",
+    "aead", "tls13", "transport", "network", "net", "ws", "host",
     "ws-host", "obfs-host", "path", "ws-path", "obfs-uri", "uri",
     "ws-headers", "headers", "grpc-service-name", "service-name",
     "servicename", "password", "username", "uuid", "id", "method",
@@ -816,7 +823,7 @@ def _node_from_line_fields(kind: str, name: str, server: str, port: int,
         _apply_node_line_common(node, params)
         if node.security != "reality":
             tls_on = _p_bool(params, "tls", "over-tls") or \
-                _p(params, "obfs").lower() == "wss" or \
+                _p(params, "obfs").lower() in ("wss", "over-tls") or \
                 _p(params, "security").lower() == "tls"
             node.security = "tls" if tls_on else "none"
         node.packet_encoding = _p(params, "packet-encoding")
@@ -1822,6 +1829,20 @@ def _validate_nodes(nodes: list[Node], core: str) -> None:
                 f"{node.protocol} node asks to skip TLS certificate "
                 "verification (insecure); refusing to generate a config "
                 "that disables verification")
+        if core == "quantumultx" and node.protocol not in _QX_PROTOCOLS:
+            raise GenerateError(
+                f"Quantumult X does not support {node.protocol} "
+                "nodes (no hysteria2/tuic in the official sample); "
+                "use --core sing-box or --core mihomo for this node")
+        if core == "quantumultx" and node.transport not in ("tcp", "ws"):
+            raise GenerateError(
+                f"Quantumult X generation does not support the "
+                f"{node.transport} transport; use --core sing-box, "
+                "mihomo, or xray for this node")
+        if core == "quantumultx" and node.plugin:
+            raise GenerateError(
+                "Quantumult X generation does not support shadowsocks "
+                "plugins; use --core sing-box or --core mihomo")
         if core == "xray" and node.protocol not in _XRAY_PROTOCOLS:
             raise GenerateError(
                 f"Xray does not support {node.protocol} nodes; use "
@@ -2567,6 +2588,147 @@ def _build_mihomo(nodes, names, profile, platform):
     return _mihomo_config(nodes, names, profile, platform)
 
 
+
+
+# --------------------------------------------------------------------------- #
+# Quantumult X generation: geosite-equivalent domain lists + catch-all.
+# QX has no geosite; [filter_remote] domain lists bound with
+# force-policy are the equivalent (docs/QUANTUMULTX-GEOSITE.md).
+# The host-keyword catch-all before final is what prevents the
+# geoip/FILTER_REGION resolve-to-test DNS leak (official sample).
+# --------------------------------------------------------------------------- #
+
+_QX_PROTOCOLS = {"vless", "vmess", "trojan", "ss"}
+
+
+def _qx_server_line(node: Node, name: str) -> str:
+    host = f"[{node.server}]" if ":" in node.server else node.server
+    parts: list[str] = []
+    if node.protocol == "ss":
+        parts.append(f"shadowsocks={host}:{node.port}")
+        parts.append(f"method={node.method}")
+        parts.append(f"password={node.password}")
+    elif node.protocol in ("vless", "vmess"):
+        parts.append(f"{node.protocol}={host}:{node.port}")
+        method = "none" if node.protocol == "vless" else \
+            (node.cipher or "none")
+        if method == "auto":
+            method = "aes-128-gcm"
+        parts.append(f"method={method}")
+        parts.append(f"password={node.uuid}")
+        if node.protocol == "vmess" and node.alter_id:
+            parts.append("aead=false")
+    elif node.protocol == "trojan":
+        parts.append(f"trojan={host}:{node.port}")
+        parts.append(f"password={node.password}")
+    else:  # guarded by _validate_nodes
+        raise GenerateError(f"Quantumult X does not support "
+                            f"{node.protocol} nodes")
+    if node.transport == "ws":
+        parts.append("obfs=wss" if node.security in ("tls", "reality")
+                     else "obfs=ws")
+        if node.host or node.sni:
+            parts.append(f"obfs-host={node.host or node.sni}")
+        parts.append(f"obfs-uri={node.path or '/'}")
+    elif node.security in ("tls", "reality") \
+            and node.protocol != "ss":
+        if node.protocol == "trojan":
+            parts.append("over-tls=true")
+            if node.sni:
+                parts.append(f"tls-host={node.sni}")
+        else:
+            parts.append("obfs=over-tls")
+            if node.sni:
+                parts.append(f"obfs-host={node.sni}")
+        parts.append("tls-verification=true")
+    if node.security == "reality":
+        parts.append(
+            f"reality-base64-pubkey={node.reality_public_key}")
+        if node.reality_short_id:
+            parts.append(
+                f"reality-hex-shortid={node.reality_short_id}")
+        if node.flow:
+            parts.append(f"vless-flow={node.flow}")
+    parts.append("udp-relay=true")
+    safe_name = name.replace(",", " ").strip() or "node"
+    parts.append(f"tag={safe_name}")
+    return ", ".join(parts)
+
+
+def build_quantumultx_config(nodes: list[Node], names: list[str],
+                             profile: str = "split") -> str:
+    """Render a leak-free Quantumult X .conf (geosite equivalence)."""
+    from .quantumultx import qx_list_url
+    lines = [
+        "# Generated by ai-proxy-doctor -- contains node secrets.",
+        "# Quantumult X has no geosite: [filter_remote] domain lists",
+        "# are the equivalent; host-keyword catch-all before final",
+        "# prevents geoip/FILTER_REGION resolve-to-test DNS leaks.",
+        "# See docs/QUANTUMULTX-GEOSITE.md.",
+        "",
+        "[general]",
+        "dns_exclusion_list = *.cmpassport.com, *.jegotrip.com.cn, "
+        "*.icitymobile.mobi, id6.me",
+        "server_check_url = http://cp.cloudflare.com/generate_204",
+        "",
+        "[dns]",
+        "no-system",
+        "doh-server = https://dns.alidns.com/dns-query, "
+        "https://doh.pub/dns-query",
+        "server = /*.apple.com/system",
+        "server = /*.icloud.com/system",
+        "",
+        "[policy]",
+        "static = proxy, " + ", ".join(
+            n.replace(",", " ") for n in names),
+        "",
+        "[server_local]",
+    ]
+    lines += [_qx_server_line(n, name)
+              for n, name in zip(nodes, names)]
+    lines += ["", "[filter_remote]"]
+    if profile in ("split", "anti-leak", "acl4ssr"):
+        lines += [
+            f"{qx_list_url('Apple')}, tag=Apple, "
+            "force-policy=direct, enabled=true",
+            f"{qx_list_url('ChinaMaxNoIP')}, tag=CN, "
+            "force-policy=direct, enabled=true",
+        ]
+        if profile == "acl4ssr":
+            lines += [
+                f"{qx_list_url('Advertising')}, tag=Ads, "
+                "force-policy=reject, enabled=true",
+                f"{qx_list_url('Microsoft')}, tag=Microsoft, "
+                "force-policy=direct, enabled=true",
+                f"{qx_list_url('Netflix')}, tag=Netflix, "
+                "force-policy=proxy, enabled=true",
+                f"{qx_list_url('Telegram')}, tag=Telegram, "
+                "force-policy=proxy, enabled=true",
+            ]
+        lines.append(
+            f"{qx_list_url('Global')}, tag=Global, "
+            "force-policy=proxy, enabled=true")
+    if profile == "stealth":
+        lines.append(
+            f"{qx_list_url('Advertising')}, tag=Ads, "
+            "force-policy=reject, enabled=true")
+    lines += [
+        "FILTER_LAN, tag=LAN, force-policy=direct, enabled=true",
+        "",
+        "[filter_local]",
+        "ip-cidr, 10.0.0.0/8, direct",
+        "ip-cidr, 172.16.0.0/12, direct",
+        "ip-cidr, 192.168.0.0/16, direct",
+        "ip-cidr, 127.0.0.0/8, direct",
+        "# Skip DNS query for all non-matched hosts (official sample):",
+        "# unknown domains go via proxy and resolve on the remote side.",
+        "host-keyword, ., proxy",
+        "final, proxy",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 _BUILDERS = {"sing-box": _build_singbox, "mihomo": _build_mihomo,
              "xray": _xray_config}
 
@@ -2590,11 +2752,20 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
             "structure; Xray has no proxy groups -- use --profile "
             "split for Xray")
     _validate_nodes(nodes, core)
+    if core == "quantumultx":
+        from .quantumultx import parse_quantumultx
+        text = build_quantumultx_config(
+            nodes, _unique_names(nodes), profile)
+        config = parse_quantumultx(text)
+        config["_text"] = text
+        return config
     return _BUILDERS[core](nodes, _unique_names(nodes), profile,
                            _PLATFORM_CLASS.get(platform, platform))
 
 
 def render_config(config: dict[str, Any], core: str) -> str:
+    if core == "quantumultx":
+        return str(config.get("_text", ""))
     if core in ("mihomo", "hysteria2"):
         return dump_yaml(config)
     return json.dumps(config, ensure_ascii=False, indent=2,

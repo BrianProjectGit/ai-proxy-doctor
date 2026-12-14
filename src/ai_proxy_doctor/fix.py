@@ -155,6 +155,10 @@ def _parse(text: str, core: str) -> tuple[Any, str, str, list[str]]:
     if core == "wireguard" or (core == "auto"
                                and looks_like_wireguard_ini(text)):
         return parse_wireguard_ini(text), "wireguard", "ini", notes
+    from .quantumultx import looks_like_quantumultx, parse_quantumultx
+    if core == "quantumultx" or (core == "auto"
+                                 and looks_like_quantumultx(text)):
+        return parse_quantumultx(text), "quantumultx", "quantumultx", notes
     if core in ("mihomo", "hysteria2") \
             and not text.lstrip().startswith("{"):
         return _yaml(core)
@@ -1342,6 +1346,48 @@ def _ini_wireguard(ctx: _Ctx, cfg: dict, text: str) -> str:
 # Entry point + verification
 # --------------------------------------------------------------------------- #
 
+def _qx_fix(ctx: _Ctx, body: str) -> str:
+    """Safe Quantumult X line fixes: DoH syntax, no-system, catch-all."""
+    import re as _re
+    lines = body.splitlines()
+    out: list[str] = []
+    in_dns = False
+    catchall_done = False
+    want_catchall = (ctx.allowed("qx/geoip-dns-leak")
+                     or ctx.allowed("qx/filter-region-dns-leak")
+                     or ctx.allowed("qx/remote-ip-rules"))
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_dns = stripped.lower() == "[dns]"
+            out.append(line)
+            if in_dns and ctx.allowed("qx/no-system-missing"):
+                out.append("no-system")
+                ctx.applied("qx/no-system-missing", "[dns]",
+                            "added no-system")
+            continue
+        if ctx.allowed("qx/doh-syntax-error"):
+            fixed = _re.sub(r"^(\s*)server(\s*=\s*https?://)",
+                            r"\1doh-server\2", line)
+            if fixed != line:
+                ctx.applied("qx/doh-syntax-error", "[dns]",
+                            "server=https:// -> doh-server=https://")
+                line = fixed
+        if want_catchall and not catchall_done and \
+                stripped.lower().startswith("final"):
+            out.append("host-keyword, ., proxy")
+            ctx.applied("qx/geoip-dns-leak", "[filter_local]",
+                        "added host-keyword catch-all before final")
+            catchall_done = True
+        out.append(line)
+    if want_catchall and not catchall_done:
+        out += ["", "[filter_local]", "host-keyword, ., proxy",
+                "final, proxy"]
+        ctx.applied("qx/geoip-dns-leak", "[filter_local]",
+                    "added filter_local catch-all + final")
+    return "\n".join(out) + ("\n" if body.endswith("\n") else "")
+
+
 def fix_text(text: str, core: str = "auto", only: str | None = None,
              ignore: str | None = None, min_severity: str = "info",
              _verify: bool = True) -> FixResult:
@@ -1392,6 +1438,8 @@ def fix_text(text: str, core: str = "auto", only: str | None = None,
             fixed_body = y.text()
         else:
             ctx.notes.append(f"no YAML fixers for core {resolved!r}")
+    elif fmt == "quantumultx":
+        fixed_body = _qx_fix(ctx, body)
     else:  # ini
         if isinstance(config, dict):
             fixed_body = _ini_wireguard(ctx, config, body)
@@ -1437,9 +1485,14 @@ def _verify_fix(result: FixResult, before: list[Finding],
                 after: list[Finding], only: str | None,
                 ignore: str | None, min_severity: str) -> list[str]:
     problems: list[str] = []
-    new_errors = Counter((f.code, f.path) for f in after
+    def _key(f):
+        # Line-number paths shift when a fix inserts lines; the same
+        # error at a shifted line is not a new error.
+        import re as _re
+        return (f.code, _re.sub(r"line \d+", "line N", f.path))
+    new_errors = Counter(_key(f) for f in after
                          if f.severity is Severity.ERROR) - Counter(
-                             (f.code, f.path) for f in before
+                             _key(f) for f in before
                              if f.severity is Severity.ERROR)
     if new_errors:
         problems.append(

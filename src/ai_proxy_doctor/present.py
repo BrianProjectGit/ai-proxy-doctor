@@ -5411,3 +5411,18 @@ for _code, (_sev, _en, _zh) in _LIVE_DEFS.items():
     ZH.setdefault(_code, (_zh, _zh + "。", "查看实测披露与详细输出后处理。"))
     FIXES.setdefault(_code, "See the live disclosure and detailed output.")
     SEVERITIES.setdefault(_code, _sev)
+
+
+# --- Quantumult X checks (quantumultx.py) --------------------------------- #
+from .quantumultx import QX_CHECK_DEFS as _QX_DEFS  # noqa: E402
+
+for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
+            _example) in _QX_DEFS.items():
+    TITLES[_code] = _title
+    ZH[_code] = (_ztitle, _zprob, _zfix)
+    FIXES.setdefault(_code, _fix)
+    SEVERITIES.setdefault(_code, _sev)
+    if _example:
+        EXAMPLES[_code] = _example
+        EXAMPLES_ZH.setdefault(_code, _example)
+del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example

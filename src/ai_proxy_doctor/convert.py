@@ -44,8 +44,8 @@ from .generate import (
     generate_and_verify,
 )
 
-TARGET_CORES = CORES                     # sing-box | mihomo | xray
-SOURCE_CORES = CORES                     # same three, as sources
+TARGET_CORES = CORES                     # sing-box | mihomo | xray | quantumultx
+SOURCE_CORES = CORES                     # same, as sources
 
 # Outbound/proxy types that are structure, not nodes: dropping them is
 # the template's job, not a loss worth reporting per-item.
@@ -195,6 +195,20 @@ def extract_nodes(config: Any, core: str) -> tuple[list[Node], list[str],
                     "proxy-providers are remote subscriptions and are "
                     "not converted; convert the provider content "
                     "itself, or use generate --from <url>")
+        elif core == "quantumultx":
+            from .generate import parse_node_line
+            for entry in config.get("sections", {}).get(
+                    "server_local", []):
+                node = parse_node_line(entry.get("raw", ""))
+                if node is not None:
+                    if node.security == "reality" and not node.sni:
+                        node.sni = node.host
+                    nodes.append(node)
+            if config.get("sections", {}).get("server_remote"):
+                skipped.append(
+                    "server_remote subscriptions are not converted; "
+                    "convert the subscription content itself, or use "
+                    "generate --from <url>")
         else:  # xray
             for item in _dicts(config.get("outbounds")):
                 protocol = str(item.get("protocol", "")).lower()

@@ -1,12 +1,12 @@
 """ai-proxy-doctor: deterministic verifier for AI-generated proxy configs.
 
 Multi-core: sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC,
-WireGuard, Shadowsocks, V2Ray. Renamed to ai-proxy-doctor /
+WireGuard, Shadowsocks, V2Ray, Quantumult X. Renamed to ai-proxy-doctor /
 ai_proxy_doctor on 2026-12-15 (the bare proxy-doctor name on PyPI
 belongs to an unrelated project); no old-name shim is kept.
 """
 
-__version__ = "0.17.10"
+__version__ = "0.18.0"
 
 from .checks import Finding, Severity, audit_config, score_findings
 from .hardening import sub_scores

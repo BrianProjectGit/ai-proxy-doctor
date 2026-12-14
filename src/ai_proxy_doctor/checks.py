@@ -299,7 +299,8 @@ def _audit_config_impl(config: Any, core: str = "auto") -> list[Finding]:
     ValueError. sing-box remains the default for ambiguous configs.
     """
     if core not in ("auto", "sing-box", "mihomo", "xray", "hysteria2",
-                    "tuic", "wireguard", "shadowsocks", "v2ray"):
+                    "tuic", "wireguard", "shadowsocks", "v2ray",
+                    "quantumultx"):
         raise ValueError(f"unknown core: {core!r}")
     if core == "auto":
         from .cores import detect_core
@@ -325,6 +326,9 @@ def _audit_config_impl(config: Any, core: str = "auto") -> list[Finding]:
     if core == "v2ray":
         from .shadowsocks import audit_v2ray
         return audit_v2ray(config)
+    if core == "quantumultx":
+        from .quantumultx import audit_quantumultx
+        return audit_quantumultx(config)
     ctx = _Context(config if isinstance(config, dict) else {})
     if not isinstance(config, dict):
         ctx.add(

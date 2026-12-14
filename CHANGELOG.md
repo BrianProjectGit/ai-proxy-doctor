@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-15
+
+### Added
+
+- **Quantumult X engine (`--core quantumultx`, auto-detected)**:
+  native .conf parser/checker for the geosite-equivalence problem.
+  21 `qx/*` codes (registry 2,894 -> 2,915): geosite misuse,
+  geoip/FILTER_REGION resolve-to-test DNS leak without a domain
+  catch-all, IP-bearing filter_remote lists (China/ChinaMax ->
+  ChinaMaxNoIP), catch-all shadowing/direct, final missing/direct,
+  no-system missing, DoH `server=https://` syntax error, plaintext
+  DNS, dns_exclusion_list overbroad, undefined policy, TLS
+  verification off. Bilingual beginner text; good/bad examples.
+- **Quantumult X generator** (`generate --core quantumultx`):
+  share links/subscriptions -> leak-free .conf with filter_remote
+  domain lists (ChinaMaxNoIP/Global/Apple force-policy, the
+  geosite equivalent), official `host-keyword, ., proxy` catch-all
+  before final, no-system + domestic DoH + Apple system binding.
+  Self-verified 0 errors/0 warnings before output. vless/vmess/
+  trojan/shadowsocks incl. Reality; hysteria2/tuic rejected
+  (absent from the official QX sample). Geosite mapping table in
+  docs/QUANTUMULTX-GEOSITE.md.
+
 ## [0.17.10] - 2026-12-14
 
 ### Fixed

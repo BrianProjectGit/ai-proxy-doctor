@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for AI agents
 
-ai-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard` if detection is wrong.
+ai-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard|shadowsocks|v2ray|quantumultx` if detection is wrong.
 You (the agent) write and edit configs; this tool checks them. It is
 offline, read-only by default, zero-dependency, and always returns the
 same result for the same config. Treat its `error` findings as failing
@@ -142,3 +142,5 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
 Client/platform dimension: config correctness also depends on app+OS settings. When the target is known, audit with `--platform ios|android|windows|macos|linux|router --client <name> [--client-version X]` and hand the user the companion checklist: `ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json` (generator: `--guide-output guide.md`). Knowledge base is versioned; `client/kb-stale` means the client is newer than verified guidance — check its changelog. Docs: docs/CLIENT-SETTINGS.md.
 
 Anti-leak/anti-censorship: `leak/`+`censor/` checks and `sub_scores` (leak/censorship, higher safer) are part of every audit; generator profiles `stealth`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/ANTI-CENSORSHIP.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-STEALTH.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.
+
+Quantumult X: no geosite exists there. Audit native .conf with `--core quantumultx` (auto-detected); generate leak-free QX with `generate --core quantumultx` (filter_remote domain lists = geosite equivalent + `host-keyword, ., proxy` catch-all before final; never use geoip/FILTER_REGION without the catch-all — resolve-to-test leaks DNS). Docs: docs/QUANTUMULTX-GEOSITE.md.

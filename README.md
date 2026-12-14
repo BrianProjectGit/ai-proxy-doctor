@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**The deterministic verifier for AI-generated proxy configs — sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, and V2Ray (8 cores).**
+**The deterministic verifier for AI-generated proxy configs — sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, and Quantumult X (9 engines).**
 
 AI agents write configs now. They don't make typos — they invent fields that don't exist, use last version's syntax, and pair DNS rules with route rules that contradict each other, confidently. The core's own check (`sing-box check`, `xray run -test`, `mihomo -t`) only tells you the config *parses*. ai-proxy-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
 
@@ -89,7 +89,9 @@ ai-proxy-doctor mcp                              # MCP server on stdio
 cat config.json | ai-proxy-doctor --format agent -
 ```
 
-**Generator** (`generate`/`generate-server`/`convert`): builds sing-box/mihomo/Xray configs from share links, subscriptions, Surge/Quantumult X/Loon node lines, or Clash YAML; profiles `split|global|minimal|acl4ssr|stealth|anti-leak`. Output is emitted only if it passes ai-proxy-doctor's own audit with 0 errors — that is a self-check against this tool's rules, not validation by the core binary (run `live` or the core's own check for that). Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept); guide output refuses to overwrite a config. Server generation creates fresh private keys — never quote them.
+**Generator** (`generate`/`generate-server`/`convert`): builds sing-box/mihomo/Xray/Quantumult X configs from share links, subscriptions, Surge/Quantumult X/Loon node lines, or Clash YAML; profiles `split|global|minimal|acl4ssr|stealth|anti-leak`. Output is emitted only if it passes ai-proxy-doctor's own audit with 0 errors — that is a self-check against this tool's rules, not validation by the core binary (run `live` or the core's own check for that). Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept); guide output refuses to overwrite a config. Server generation creates fresh private keys — never quote them.
+
+**Quantumult X geosite equivalence**: QX has no geosite; `--core quantumultx` audits native .conf files (geoip/FILTER_REGION resolve-to-test DNS leak, IP-bearing remote lists, DoH syntax, dns_exclusion_list) and `generate --core quantumultx` emits a leak-free config using filter_remote domain lists (ChinaMaxNoIP/Global/Apple) plus the official `host-keyword, ., proxy` catch-all. Mapping table and trade-offs: [docs/QUANTUMULTX-GEOSITE.md](docs/QUANTUMULTX-GEOSITE.md).
 
 **Live** (`live`, opt-in only): core-binary validation, node reachability, egress IP, DNS and FakeIP probes. Before any probe it prints exactly what will leave the machine and asks for confirmation (`--yes` skips the prompt but not the disclosure). Default egress endpoint is Cloudflare `https://1.1.1.1/cdn-cgi/trace` (fallback `https://cloudflare.com/cdn-cgi/trace`); FakeIP spot-check domains default to `www.gov.cn` / `en.wikipedia.org`; reference DoH is Cloudflare/Quad9; third-party leak-test sites are never used. Details: [docs/live-verification.md](docs/live-verification.md) · [docs/LIVE-PRIVACY.md](docs/LIVE-PRIVACY.md) （简体中文）.
 
@@ -106,9 +108,9 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**2,894 finding codes** in the registry (mihomo 1,365 incl. clash/*; Xray 559; sing-box 456; cross-core leak/censor/client/live 142; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; V2Ray 17). The 41 `live/*` codes are emitted only by live mode but are registered like the rest.
+**2,915 finding codes** in the registry (mihomo 1,365 incl. clash/*; Xray 559; sing-box 456; cross-core leak/censor/client/live 142; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 21; V2Ray 17). The 41 `live/*` codes are emitted only by live mode but are registered like the rest.
 
-That headline needs its denominator: **824 of the 2,894 codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not 824 distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
+That headline needs its denominator: **824 of the 2,915 codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not 824 distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Client matrix honesty note
 

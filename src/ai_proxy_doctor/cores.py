@@ -32,7 +32,7 @@ from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
                             SS_STREAM_CIPHERS, SSR_CIPHERS, TOP_LEVEL_KEYS)
 
 CORES = ("sing-box", "mihomo", "xray", "hysteria2", "tuic", "wireguard",
-         "shadowsocks", "v2ray")
+         "shadowsocks", "v2ray", "quantumultx")
 
 
 # --------------------------------------------------------------------------- #
@@ -47,6 +47,8 @@ def detect_core(config: Any) -> str:
     then sing-box as the default for anything else (back-compat: every
     config this tool audited before v0.6.0 was sing-box).
     """
+    if isinstance(config, dict) and config.get("_quantumultx"):
+        return "quantumultx"
     if not isinstance(config, dict):
         return "sing-box"
     if "_wireguard" in config or ("Interface" in config and "Peer" in config):
