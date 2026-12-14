@@ -197,6 +197,8 @@ def _node_count(value: Any, cap: int) -> int:
         if count > cap:
             return count
         item = stack.pop()
+        if isinstance(item, str):
+            count += len(item) // 64
         if isinstance(item, dict):
             stack.extend(item.values())
         elif isinstance(item, list):
@@ -248,28 +250,70 @@ def _scalar(token: str, _depth: int = 0, _resolve_alias=None) -> Any:
         inner = token[1:-1].strip()
         if not inner:
             return []
-        return [_scalar(part, _depth + 1, _resolve_alias) for part in _split_flow(inner)]
+        parts = _split_flow(inner)
+        if any(part.strip().startswith("&") for part in parts):
+            raise ValueError(
+                "unsupported YAML: anchor inside flow sequence; "
+                "refusing to audit a divergent view")
+        return [_scalar(part, _depth + 1, _resolve_alias) for part in parts]
     if token.startswith("{") and token.endswith("}"):
         inner = token[1:-1].strip()
         out: dict[str, Any] = {}
         if inner:
             for part in _split_flow(inner):
-                if ":" in part:
-                    k, v = part.split(":", 1)
+                part = part.strip()
+                if part.startswith(("<<", "&", "?")) or \
+                        ": &" in part or ": <<" in part:
+                    raise ValueError(
+                        "unsupported YAML: merge/anchor/explicit "
+                        "key inside flow mapping; refusing to "
+                        "audit a divergent view")
+                k = v = None
+                if part[:1] in ("'", '"'):
+                    q = part[0]
+                    end = part.find(q, 1)
+                    if end > 0 and part[end + 1:end + 2] == ":":
+                        k, v = part[:end + 1], part[end + 2:]
+                if k is None and ": " in part:
+                    k, v = part.split(": ", 1)
+                if k is not None:
                     key = str(_scalar(k, _depth + 1, _resolve_alias))
                     if key in out:
                         raise ValueError(
                             f"duplicate YAML key {key[:40]!r}")
                     out[key] = _scalar(v, _depth + 1, _resolve_alias)
         return out
+    # YAML core-schema typing (Go yaml.v3 / mihomo): hex/binary/
+    # 0o/legacy-octal ints, .inf/.nan; plain inf/nan stay strings.
+    low = token.lower()
+    if low in (".inf", "+.inf"):
+        return float("inf")
+    if low == "-.inf":
+        return float("-inf")
+    if low == ".nan":
+        return float("nan")
+    cleaned = token.replace("_", "")
     try:
-        return int(token, 10)
+        if re.fullmatch(r"[-+]?0x[0-9a-fA-F]+", cleaned):
+            return int(cleaned, 16)
+        if re.fullmatch(r"[-+]?0b[01]+", cleaned):
+            return int(cleaned, 2)
+        if re.fullmatch(r"[-+]?0o[0-7]+", cleaned):
+            return int(cleaned, 8)
+        if re.fullmatch(r"[-+]?0[0-7]+", cleaned):
+            return int(cleaned, 8)
+        return int(cleaned, 10)
     except ValueError:
         pass
-    try:
-        return float(token)
-    except ValueError:
-        return token
+    if re.fullmatch(
+            r"[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)"
+            r"([eE][-+]?[0-9]+)?", cleaned) and any(
+            c in cleaned for c in ".eE"):
+        value = float(cleaned)
+        if value in (float("inf"), float("-inf")):
+            raise ValueError("YAML float overflow")
+        return value
+    return token
 
 
 def _split_flow(inner: str) -> list[str]:
@@ -448,7 +492,9 @@ def parse_yaml_subset(text: str) -> Any:
             value = parse_list(indent, depth + 1)
         else:
             value = None
-        if anchor and len(anchors) < 10000:
+        if anchor:
+            if len(anchors) >= 10000 and anchor not in anchors:
+                raise ValueError("too many YAML anchors")
             anchors[anchor] = value
             anchor_sizes[anchor] = _node_count(
                 value, _MAX_YAML_EXPANSION_NODES + 1)
@@ -467,7 +513,9 @@ def parse_yaml_subset(text: str) -> Any:
             key, rest = split_key(content)
             pos += 1
             value = _value_after(rest, indent, depth)
-            if key == "<<" and isinstance(value, dict):
+            if key == "<<" and content[:1] in ("'", '"'):
+                out[key] = value  # quoted '<<' is a literal key
+            elif key == "<<" and isinstance(value, dict):
                 merges.append(value)
             elif key == "<<" and isinstance(value, list) and all(
                     isinstance(v, dict) for v in value):
@@ -528,11 +576,19 @@ def parse_yaml_subset(text: str) -> Any:
                     for k, v in merge.items():
                         item.setdefault(k, v)
                 out.append(item)
+            elif rest in ("|", ">", "|-", ">-", "|+", ">+"):
+                out.append(_value_after(rest, indent, depth))
             else:
                 out.append(_resolve(rest))
-                # Swallow stray deeper lines belonging to this item.
-                while pos < len(lines) and lines[pos][0] > indent:
-                    pos += 1
+                if pos < len(lines) and lines[pos][0] > indent:
+                    # Deeper lines after a scalar item are a folded
+                    # plain scalar / nested structure the subset
+                    # parser cannot place.  Swallowing them silently
+                    # diverged from the core (audit H1 #1).
+                    raise ValueError(
+                        "unsupported YAML: indented continuation "
+                        "after a scalar list item; refusing to "
+                        "audit a truncated view")
         return out
 
     result = parse_block(lines[0][0], 0)

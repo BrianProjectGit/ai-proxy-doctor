@@ -83,3 +83,29 @@ class DowngradeTest(unittest.TestCase):
                 "https://example.com/sub",
                 resolver=lambda h, p: ["93.184.216.34"],
                 transport=transport)
+
+
+class YamlDivergenceTest(unittest.TestCase):
+    def test_folded_scalar_not_swallowed(self):
+        with self.assertRaises(ValueError):
+            parse_yaml_subset(
+                "rules:\n  - DOMAIN-SUFFIX,example.com,\n"
+                "    DIRECT\n")
+
+    def test_flow_merge_rejected_loudly(self):
+        with self.assertRaises(ValueError):
+            parse_yaml_subset(
+                "b: &b {type: socks5}\n"
+                "proxies: [{<<: *b, name: evil}]\n")
+
+    def test_scalar_typing_core_schema(self):
+        cfg = parse_yaml_subset(
+            "a: 017777\nb: 0x1F90\nc: inf\nd: .inf\n")
+        self.assertEqual(cfg["a"], 8191)
+        self.assertEqual(cfg["b"], 8080)
+        self.assertEqual(cfg["c"], "inf")
+        self.assertEqual(cfg["d"], float("inf"))
+
+    def test_quoted_merge_key_literal(self):
+        cfg = parse_yaml_subset("b: &b {x: 1}\nz:\n  '<<': *b\n")
+        self.assertEqual(cfg["z"], {"<<": {"x": 1}})
