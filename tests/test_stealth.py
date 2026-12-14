@@ -8,11 +8,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config, sub_scores
-from proxy_doctor.cli import main
-from proxy_doctor.generate import generate_and_verify, parse_link
-from proxy_doctor.hardening import DEFS, classify
-from proxy_doctor.present import TITLES, ZH
+from ai_proxy_doctor import Severity, audit_config, sub_scores
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.generate import generate_and_verify, parse_link
+from ai_proxy_doctor.hardening import DEFS, classify
+from ai_proxy_doctor.present import TITLES, ZH
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / "examples" / "samples"

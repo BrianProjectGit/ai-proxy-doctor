@@ -9,10 +9,10 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor.checks import Severity, audit_config
-from proxy_doctor.cli import main
-from proxy_doctor.cores import parse_yaml_subset
-from proxy_doctor.generate import (
+from ai_proxy_doctor.checks import Severity, audit_config
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.cores import parse_yaml_subset
+from ai_proxy_doctor.generate import (
     GenerateError,
     dump_yaml,
     fetch_subscription,

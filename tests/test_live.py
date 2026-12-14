@@ -19,9 +19,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from proxy_doctor import live
-from proxy_doctor.cli import main as cli_main
-from proxy_doctor.live import (
+from ai_proxy_doctor import live
+from ai_proxy_doctor.cli import main as cli_main
+from ai_proxy_doctor.live import (
     DEFAULT_EGRESS_URL, LiveDeps, LiveOptions, LiveProbeError, Node,
     build_dns_query, build_plan, extract_doh_endpoints,
     extract_dns_inbound, extract_fake_ranges, extract_local_proxy,

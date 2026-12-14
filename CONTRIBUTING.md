@@ -11,7 +11,7 @@ Thanks for helping people leak less DNS. 🎉
 
 ## Adding a check
 
-1. Add the logic to the matching `_check_*` function in `src/proxy_doctor/checks.py` (or a new one, wired into `audit_config`).
+1. Add the logic to the matching `_check_*` function in `src/ai_proxy_doctor/checks.py` (or a new one, wired into `audit_config`).
 2. Give it a stable, namespaced code: `area/short-name` (e.g. `dns/plaintext`). Codes are part of the public interface — don't rename existing ones.
 3. Write the message for a tired human at 2 a.m.: what is wrong, why it matters, and a `hint` with the concrete fix.
 4. Add a test in `tests/` that trips the check and, if applicable, one that proves the fixed config stays clean. If the check should fire on the broken example, add it to `examples/bad-config.json` and the expected set in `test_bad_config_trips_the_major_checks`.
@@ -22,8 +22,8 @@ Thanks for helping people leak less DNS. 🎉
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests   # no install needed
 pip install -e ".[test]" && python3 -m pytest          # or with pytest
-PYTHONPATH=src python3 -m proxy_doctor examples/good-config.json
-PYTHONPATH=src python3 -m proxy_doctor examples/bad-config.json  # exits 1
+PYTHONPATH=src python3 -m ai_proxy_doctor examples/good-config.json
+PYTHONPATH=src python3 -m ai_proxy_doctor examples/bad-config.json  # exits 1
 ```
 
 ## Reporting a leak pattern

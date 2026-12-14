@@ -2,12 +2,12 @@
 import json
 import unittest
 
-from proxy_doctor.checks import Finding, Severity, audit_config, sanitize_text
-from proxy_doctor.cli import agent_payload
-from proxy_doctor.cores import parse_wireguard_ini
-from proxy_doctor.explain import explain_config
-from proxy_doctor.fix import fix_text
-from proxy_doctor.live import redact_output
+from ai_proxy_doctor.checks import Finding, Severity, audit_config, sanitize_text
+from ai_proxy_doctor.cli import agent_payload
+from ai_proxy_doctor.cores import parse_wireguard_ini
+from ai_proxy_doctor.explain import explain_config
+from ai_proxy_doctor.fix import fix_text
+from ai_proxy_doctor.live import redact_output
 
 ESC = "\x1b[31mEVIL\x1b[0m"
 SECRET = "supersecretpassword123"

@@ -55,7 +55,7 @@ groups. Use `split` there.
 ## 2. Render → check → atomic apply
 
 Every file the generator or `--fix=apply` writes now goes through
-one path (`proxy_doctor/atomic_write.py`):
+one path (`ai_proxy_doctor/atomic_write.py`):
 
 1. Render and doctor-verify in memory (0 errors or nothing is
    written at all).

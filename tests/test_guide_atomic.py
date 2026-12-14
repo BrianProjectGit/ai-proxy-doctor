@@ -14,8 +14,8 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-from proxy_doctor.clients import guide_main
-from proxy_doctor.generate import generate_main, generate_server_main
+from ai_proxy_doctor.clients import guide_main
+from ai_proxy_doctor.generate import generate_main, generate_server_main
 
 UUID = "11111111-2222-3333-4444-555555555555"
 LINK = (f"vless://{UUID}@1.2.3.4:443?security=reality&pbk={'A' * 43}"

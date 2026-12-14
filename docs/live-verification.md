@@ -83,7 +83,7 @@ Consent abort and unreadable config also emit parseable JSON with an
 ## Library use
 
 ```python
-from proxy_doctor.live import LiveOptions, build_plan, run_live
+from ai_proxy_doctor.live import LiveOptions, build_plan, run_live
 plan = build_plan(config_dict, "sing-box", "config.json", "config.json",
                   LiveOptions(egress=True))
 print("\n".join(plan.disclosure))   # show the user first

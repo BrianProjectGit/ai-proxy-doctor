@@ -20,11 +20,11 @@
 
 ## 安装
 
-PyPI 分发名和命令行都是 **`ai-proxy-doctor`**（导入包名仍是 `proxy_doctor`；`python -m proxy_doctor` 也可用）。**目前尚未发布到 PyPI**；发布前请从 GitHub 安装：
+PyPI 分发名和命令行都是 **`ai-proxy-doctor`**（导入包名仍是 `ai_proxy_doctor`；`python -m ai_proxy_doctor` 也可用）。**目前尚未发布到 PyPI**；发布前请从 GitHub 安装：
 
 ```bash
-pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
-# 或：pipx install git+https://github.com/BrianProjectGit/proxy-doctor.git
+pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
+# 或：pipx install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
 ai-proxy-doctor config.json
 ```
 
@@ -37,9 +37,9 @@ ai-proxy-doctor config.json
 不想安装也可以克隆源码直接运行：
 
 ```bash
-git clone https://github.com/BrianProjectGit/proxy-doctor
-cd proxy-doctor
-PYTHONPATH=src python3 -m proxy_doctor config.json
+git clone https://github.com/BrianProjectGit/ai-proxy-doctor
+cd ai-proxy-doctor
+PYTHONPATH=src python3 -m ai_proxy_doctor config.json
 ```
 
 ## 给 AI agent
@@ -49,7 +49,7 @@ PYTHONPATH=src python3 -m proxy_doctor config.json
 ```bash
 ai-proxy-doctor --format agent config.json
 # 不安装，从克隆的仓库直接跑：
-PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
+PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json
 ```
 
 按 `summary.next_actions` 的优先级逐条修，修完重跑，直到 `summary.errors == 0`（最多 5 轮，还不行就问用户）。不许用屏蔽错误的方式让它"通过"。完整说明：[AGENTS.md](AGENTS.md) · 输出格式：[docs/agent-output-schema.md](docs/agent-output-schema.md) · 完整示例：[examples/agent-workflow.md](examples/agent-workflow.md)。
@@ -98,7 +98,7 @@ cat config.json | ai-proxy-doctor --format agent -
 在 CI 里把关：
 
 ```yaml
-- run: pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
+- run: pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
 - run: ai-proxy-doctor --strict config.json
 ```
 
@@ -126,7 +126,7 @@ cat config.json | ai-proxy-doctor --format agent -
 **能当库用吗？**
 
 ```python
-from proxy_doctor import audit_config, Severity
+from ai_proxy_doctor import audit_config, Severity
 findings = audit_config(config_dict)          # 核心自动识别
 errors = [f for f in findings if f.severity is Severity.ERROR]
 ```

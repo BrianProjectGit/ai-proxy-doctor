@@ -7,10 +7,10 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config, detect_core
-from proxy_doctor.cli import main
-from proxy_doctor.present import TITLES, ZH
-from proxy_doctor.shadowsocks import SS_CODES, V2RAY_CODES
+from ai_proxy_doctor import Severity, audit_config, detect_core
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.present import TITLES, ZH
+from ai_proxy_doctor.shadowsocks import SS_CODES, V2RAY_CODES
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 SAMPLES = EXAMPLES / "samples"

@@ -5,9 +5,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config, detect_core
-from proxy_doctor.cli import main
-from proxy_doctor.cores import parse_yaml_subset
+from ai_proxy_doctor import Severity, audit_config, detect_core
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.cores import parse_yaml_subset
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -24,18 +24,15 @@ def run(*argv):
 
 
 class RenameCompatTest(unittest.TestCase):
-    def test_old_package_shim(self):
-        import sing_box_doctor
-        import sing_box_doctor.cli
-        import proxy_doctor
-        self.assertEqual(sing_box_doctor.__version__, proxy_doctor.__version__)
-        self.assertIs(sing_box_doctor.audit_config, proxy_doctor.audit_config)
-        self.assertIs(sing_box_doctor.cli.main, proxy_doctor.cli.main
-                      if hasattr(proxy_doctor, "cli") else sing_box_doctor.cli.main)
+    def test_old_packages_gone(self):
+        # No import shims: old names must not resolve (rename 2026-12-15).
+        import importlib.util
+        self.assertIsNone(importlib.util.find_spec("sing_box_doctor"))
+        self.assertIsNone(importlib.util.find_spec("proxy_doctor"))
 
     def test_version_is_0120(self):
-        import proxy_doctor
-        self.assertEqual(proxy_doctor.__version__, "0.16.0")
+        import ai_proxy_doctor
+        self.assertEqual(ai_proxy_doctor.__version__, "0.17.0")
 
 
 class DetectTest(unittest.TestCase):

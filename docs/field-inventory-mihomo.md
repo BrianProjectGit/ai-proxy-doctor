@@ -1,7 +1,7 @@
 # mihomo field inventory
 
 Field inventory and check catalogue for the mihomo / Clash.Meta engine.
-Generated from `src/proxy_doctor/mihomo_fields.py` (the data-driven
+Generated from `src/ai_proxy_doctor/mihomo_fields.py` (the data-driven
 registry the engine runs), so counts here always match the code.
 
 ## Sources
@@ -1305,7 +1305,7 @@ not bundled).  Denominator: 1089 path-fields / 618 distinct leaves;
 182 gap leaves closed: 118 into SPECS above (+135 section.field
 entries counting tun/listener shared family twice; schema-only
 specs are *unverified*, checks capped at info) and 64 deep-nested
-leaves into `src/proxy_doctor/schema_fields.py`
+leaves into `src/ai_proxy_doctor/schema_fields.py`
 (`MIHOMO_SCHEMA_FIELDS`) with WARN-capped checks
 `mihomo/schema-field-type-invalid` /
 `mihomo/schema-field-enum-unknown` (en + 简体中文).  Leaf coverage

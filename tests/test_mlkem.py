@@ -10,8 +10,8 @@ never error.
 """
 import unittest
 
-from proxy_doctor.checks import audit_config
-from proxy_doctor.generate import generate_config, parse_link, render_config
+from ai_proxy_doctor.checks import audit_config
+from ai_proxy_doctor.generate import generate_config, parse_link, render_config
 
 PUB = "A" * 43
 UUID = "11111111-2222-3333-4444-555555555555"

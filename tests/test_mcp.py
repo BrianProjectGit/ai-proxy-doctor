@@ -6,8 +6,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from proxy_doctor.cli import main
-from proxy_doctor.mcp_server import (TOOL_NAMES, call_tool, handle_line,
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.mcp_server import (TOOL_NAMES, call_tool, handle_line,
                                     handle_message, mcp_main, serve)
 
 GOOD_SS = json.dumps({

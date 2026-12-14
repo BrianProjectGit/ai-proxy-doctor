@@ -1,6 +1,6 @@
 # Field inventory: Hysteria2 / TUIC / WireGuard
 
-Generated from `src/proxy_doctor/others_fields.py` (`INVENTORIES` + `DEFS`);
+Generated from `src/ai_proxy_doctor/others_fields.py` (`INVENTORIES` + `DEFS`);
 regenerate rather than hand-editing counts.
 
 Sources verified 2026-12-14: Hysteria2 official Full Server/Client Config

@@ -15,7 +15,7 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ## How the inventory becomes checks
 
-- `src/proxy_doctor/xray_checks.py` holds `ALLOWLISTS` (this inventory), `FIELD_SPECS` (one row per checked field: context, field, code, severity, validator kind, enum/range params, en + 简体中文 titles) and `CROSS_CATALOG` (cross-field, security and deprecated checks with full bilingual text).
+- `src/ai_proxy_doctor/xray_checks.py` holds `ALLOWLISTS` (this inventory), `FIELD_SPECS` (one row per checked field: context, field, code, severity, validator kind, enum/range params, en + 简体中文 titles) and `CROSS_CATALOG` (cross-field, security and deprecated checks with full bilingual text).
 - Validators cover enums, booleans, integer ranges, ports and port ranges, UUIDs, 32-byte base64 keys, REALITY shortIds, IPs/CIDRs, host:port, URLs, paths, durations, x.y.z versions, weak/placeholder credentials, cron expressions, plain filenames, bandwidth strings and required fields (required only fires when the parent object is present, so stub configs stay clean).
 - Unknown fields are INFO only (typo hint, never an error), so fields from a newer Xray than the docs snapshot do not break CI.
 - Semantics that could not be verified from the docs (e.g. XHTTP downloadSettings matching, tcpcongestion names, sc* range strings) are INFO severity.

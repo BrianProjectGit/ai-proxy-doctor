@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config
+from ai_proxy_doctor import Severity, audit_config
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 

@@ -3,8 +3,8 @@ import json
 import unittest
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config, score_findings
-from proxy_doctor.cli import strip_json_comments
+from ai_proxy_doctor import Severity, audit_config, score_findings
+from ai_proxy_doctor.cli import strip_json_comments
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 

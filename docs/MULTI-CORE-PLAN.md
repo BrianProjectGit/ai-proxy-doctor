@@ -65,7 +65,7 @@ AI 负责生成和修改配置，ai-proxy-doctor 负责确定性验证：同一�
 
 ## 兼容承诺
 
-- 旧名 `sing-box-doctor` 命令和 `sing_box_doctor` Python 包保留为
+- 旧名命令和 Python 包曾保留为（2026-12-15 改名 ai-proxy-doctor 后已全部移除，无 shim）
   兼容别名（v0.6.0 起），旧脚本和 import 不用改。
 - sing-box 检查代号、严重程度、退出码、agent JSON schema 不变；
   新增字段（如 agent 输出的 `core`）只做加性扩展。

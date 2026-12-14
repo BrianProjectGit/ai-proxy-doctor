@@ -8,9 +8,9 @@ import json
 import unittest
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config
-from proxy_doctor.field_defs import BY_CODE, DEFS
-from proxy_doctor.present import EXAMPLES, TITLES, ZH
+from ai_proxy_doctor import Severity, audit_config
+from ai_proxy_doctor.field_defs import BY_CODE, DEFS
+from ai_proxy_doctor.present import EXAMPLES, TITLES, ZH
 
 SAMPLES = Path(__file__).resolve().parent.parent / "examples" / "samples"
 UUID = "b831381d-6324-4d53-ad4f-8cda48b30811"

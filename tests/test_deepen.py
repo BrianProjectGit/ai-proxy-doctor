@@ -11,12 +11,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
 
-from proxy_doctor import (ConvertError, Severity, audit_config,
+from ai_proxy_doctor import (ConvertError, Severity, audit_config,
                           convert_config, convert_text, diff_configs,
                           explain_config, extract_nodes,
                           summarize_config)
-from proxy_doctor.cli import main, parse_config_text
-from proxy_doctor.generate import generate_and_verify, parse_link
+from ai_proxy_doctor.cli import main, parse_config_text
+from ai_proxy_doctor.generate import generate_and_verify, parse_link
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 UUID = "00000000-0000-4000-8000-000000000000"
@@ -507,7 +507,7 @@ class DiffTest(unittest.TestCase):
 
 class McpDeepenToolsTest(unittest.TestCase):
     def test_convert_explain_diff_tools(self):
-        from proxy_doctor.mcp_server import call_tool
+        from ai_proxy_doctor.mcp_server import call_tool
 
         text = (EXAMPLES / "good-config.json").read_text(encoding="utf-8")
         payload, is_error = call_tool(

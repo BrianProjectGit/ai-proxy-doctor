@@ -4,7 +4,7 @@
 > Android 分应用、Windows TUN 服务模式、macOS 系统代理与 TUN 的区别、
 > 路由器透明代理的防火墙顺序。同一份配置在一个客户端防泄漏，
 > 在另一个客户端可能直接断网或裸奔。
-> 本文档是知识库的人类版；机器版在 `src/proxy_doctor/clients.py`，
+> 本文档是知识库的人类版；机器版在 `src/ai_proxy_doctor/clients.py`，
 > 两者同步维护。证据等级：official=官方文档，community=社区实测，
 > inferred=平台机制推断。拿不准的只做 info 提醒，不做 error。
 

@@ -6,9 +6,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import __version__
-from proxy_doctor.cli import AGENT_SCHEMA_VERSION, agent_payload, main
-from proxy_doctor.checks import Finding, Severity
+from ai_proxy_doctor import __version__
+from ai_proxy_doctor.cli import AGENT_SCHEMA_VERSION, agent_payload, main
+from ai_proxy_doctor.checks import Finding, Severity
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"

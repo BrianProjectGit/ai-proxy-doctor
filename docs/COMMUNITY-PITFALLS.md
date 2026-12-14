@@ -573,7 +573,7 @@ ai-proxy-doctor 的静态检测。收集日期：2026-12-14。本文不收录任
 
 新实现 32 条（sing-box 9、mihomo 8、Xray 6、Hysteria2 3、TUIC 3、
 WireGuard 3），全部带英文+简体中文新手文案与示例，代码在
-`src/proxy_doctor/community_checks.py`，测试在
+`src/ai_proxy_doctor/community_checks.py`，测试在
 `tests/test_community_checks.py`。实现前逐条与现有代码核对过，
 上文标 ☑ 的均为核对时确认已有覆盖、未重复实现。
 

@@ -84,7 +84,7 @@ mihomo 862/1089 = 79.2%。
 - **sing-box 272 个缺口 leaf**（多为文档爬取拿不到的深层字段：
   OpenVPN/OpenConnect/IKEv2/MASQUE endpoint、USB/IP 与 OOM-killer
   service、ACME DNS-01、certificate 顶层对象等）→
-  `src/proxy_doctor/schema_fields.py` 的 `SINGBOX_SCHEMA_FIELDS`
+  `src/ai_proxy_doctor/schema_fields.py` 的 `SINGBOX_SCHEMA_FIELDS`
   数据驱动注册表（272 字段，其中 28 个带闭集 enum），
   `checks._check_schema_fields` 在已知顶层段内按字段名做类型/enum
   检查，**上限 WARN**（同名字段出现在 schema 未描述的上下文时
@@ -377,7 +377,7 @@ mihomo 862/1089 = 79.2%。
 
 ## 本轮改动文件
 
-- 代码：`src/proxy_doctor/mihomo_fields.py`、`cores.py`（mihomo
+- 代码：`src/ai_proxy_doctor/mihomo_fields.py`、`cores.py`（mihomo
   嵌套/listener/override/tuic-server 接线 + 8 条跨字段检查 +
   overlay 类型免 server/port）、`xray_checks.py`、`present.py`
   （Xray 新代码文案运行时注册）、`field_defs.py`、`checks.py`

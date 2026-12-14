@@ -5,7 +5,7 @@ Built from the official sing-box configuration reference
 plus the sample configs in `examples/samples/`. Every field below was
 considered for a check: type, range, enum, required, cross-field and
 deprecated rules are implemented as data-driven definitions in
-`src/proxy_doctor/field_defs.py` (346 checks after the 2026-12-14
+`src/ai_proxy_doctor/field_defs.py` (346 checks after the 2026-12-14
 coverage pass) on top of the 113 pre-existing sing-box checks —
 459 sing-box checks total.
 
@@ -572,7 +572,7 @@ Derived with `scripts/derive_from_schema.py` from
 https://sing-box.sagernet.org/schema.json (schema file not bundled;
 GPL core, facts only).  Denominator: 2995 path-fields / 624 distinct
 leaves; 272 gap leaves added to
-`src/proxy_doctor/schema_fields.py` (`SINGBOX_SCHEMA_FIELDS`, type +
+`src/ai_proxy_doctor/schema_fields.py` (`SINGBOX_SCHEMA_FIELDS`, type +
 closed-enum where every schema occurrence agrees) with WARN-capped
 checks `schema/field-type-invalid` / `schema/field-enum-unknown`
 (en + 简体中文 in field_defs.py).  Leaf coverage 56.4% -> 100%

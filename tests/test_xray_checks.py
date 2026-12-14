@@ -4,9 +4,9 @@ import random
 import unittest
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config
-from proxy_doctor.present import EXAMPLES, TITLES, ZH
-from proxy_doctor.xray_checks import (
+from ai_proxy_doctor import Severity, audit_config
+from ai_proxy_doctor.present import EXAMPLES, TITLES, ZH
+from ai_proxy_doctor.xray_checks import (
     ALLOWLISTS, BAD_VALUES, CONTEXT_TEMPLATES, CROSS_CATALOG,
     FIELD_SPECS, all_xray_codes)
 

@@ -21,7 +21,7 @@ not found, -32602 invalid params) and never crash the server.
 ```
 
 From a clone without installing:
-`{"command": "python3", "args": ["-m", "proxy_doctor", "mcp"],
+`{"command": "python3", "args": ["-m", "ai_proxy_doctor", "mcp"],
 "env": {"PYTHONPATH": "src"}}` (run from the repo root).
 
 ## Tools

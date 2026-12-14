@@ -21,15 +21,15 @@ import tracemalloc
 import unittest
 from pathlib import Path
 
-from proxy_doctor import (ConvertError, Severity, audit_config,
+from ai_proxy_doctor import (ConvertError, Severity, audit_config,
                           convert_text, diff_configs, explain_config,
                           score_findings, summarize_config)
-from proxy_doctor.cli import parse_config_text
-from proxy_doctor.cores import parse_yaml_subset
-from proxy_doctor.fix import fix_text
-from proxy_doctor.generate import (GenerateError, Node, dump_yaml,
+from ai_proxy_doctor.cli import parse_config_text
+from ai_proxy_doctor.cores import parse_yaml_subset
+from ai_proxy_doctor.fix import fix_text
+from ai_proxy_doctor.generate import (GenerateError, Node, dump_yaml,
                                    generate_and_verify, parse_link)
-from proxy_doctor.mcp_server import TOOL_NAMES, call_tool, handle_line
+from ai_proxy_doctor.mcp_server import TOOL_NAMES, call_tool, handle_line
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 SEED = 20261214

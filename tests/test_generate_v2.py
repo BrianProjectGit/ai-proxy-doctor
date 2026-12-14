@@ -9,13 +9,13 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from proxy_doctor import atomic_write
-from proxy_doctor.atomic_write import atomic_write_text
-from proxy_doctor.checks import Severity, audit_config
-from proxy_doctor.cli import main
-from proxy_doctor.cores import parse_yaml_subset
-from proxy_doctor.fix import apply_fix, fix_text
-from proxy_doctor.generate import (
+from ai_proxy_doctor import atomic_write
+from ai_proxy_doctor.atomic_write import atomic_write_text
+from ai_proxy_doctor.checks import Severity, audit_config
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.cores import parse_yaml_subset
+from ai_proxy_doctor.fix import apply_fix, fix_text
+from ai_proxy_doctor.generate import (
     ACL4SSR_GROUPS,
     GenerateError,
     _x25519,
@@ -512,7 +512,7 @@ class ServerGenerateTest(unittest.TestCase):
                     self.assertEqual(errors(findings), [])
 
     def test_secrets_module_is_the_randomness_source(self):
-        import proxy_doctor.generate as gen
+        import ai_proxy_doctor.generate as gen
         with mock.patch.object(gen.secrets, "token_bytes",
                                wraps=gen.secrets.token_bytes) as tb, \
                 mock.patch.object(gen.secrets, "token_hex",

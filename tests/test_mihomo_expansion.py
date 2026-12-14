@@ -11,10 +11,10 @@ import os
 import random
 import unittest
 
-from proxy_doctor.checks import Severity
-from proxy_doctor.cores import audit_mihomo, parse_yaml_subset
-from proxy_doctor.mihomo_fields import CHECK_DEFS, EXPLICIT_CHECKS, SPECS
-from proxy_doctor.present import TITLES, ZH
+from ai_proxy_doctor.checks import Severity
+from ai_proxy_doctor.cores import audit_mihomo, parse_yaml_subset
+from ai_proxy_doctor.mihomo_fields import CHECK_DEFS, EXPLICIT_CHECKS, SPECS
+from ai_proxy_doctor.present import TITLES, ZH
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 MISSING = object()

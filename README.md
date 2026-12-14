@@ -20,11 +20,11 @@ AI agents write configs now. They don't make typos — they invent fields that d
 
 ## Install — For humans
 
-The PyPI distribution and CLI command are **`ai-proxy-doctor`** (the import package stays `proxy_doctor`; `python -m proxy_doctor` also works). It is **not published yet**; until it is, install from GitHub:
+The PyPI distribution and CLI command are **`ai-proxy-doctor`** (the import package stays `ai_proxy_doctor`; `python -m ai_proxy_doctor` also works). It is **not published yet**; until it is, install from GitHub:
 
 ```bash
-pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
-# or: pipx install git+https://github.com/BrianProjectGit/proxy-doctor.git
+pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
+# or: pipx install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
 ai-proxy-doctor config.json
 ```
 
@@ -38,9 +38,9 @@ Once published this becomes `pip install ai-proxy-doctor`.
 No install? Clone and run from source:
 
 ```bash
-git clone https://github.com/BrianProjectGit/proxy-doctor
-cd proxy-doctor
-PYTHONPATH=src python3 -m proxy_doctor config.json
+git clone https://github.com/BrianProjectGit/ai-proxy-doctor
+cd ai-proxy-doctor
+PYTHONPATH=src python3 -m ai_proxy_doctor config.json
 ```
 
 ## For AI agents
@@ -50,7 +50,7 @@ After creating or editing any proxy config (core auto-detected, or force with `-
 ```bash
 ai-proxy-doctor --format agent config.json
 # no install, from a clone:
-PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
+PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json
 ```
 
 Read `summary.next_actions` in priority order, apply the fixes, re-run until `summary.errors == 0` (max 5 iterations, then ask the user). Never silence errors to make it pass. Full instructions: [AGENTS.md](AGENTS.md) · schema: [docs/agent-output-schema.md](docs/agent-output-schema.md) · worked example: [examples/agent-workflow.md](examples/agent-workflow.md).
@@ -100,7 +100,7 @@ Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2
 Gate your dotfiles repo in CI:
 
 ```yaml
-- run: pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
+- run: pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
 - run: ai-proxy-doctor --strict config.json
 ```
 
@@ -128,7 +128,7 @@ The static audit never touches the network. `generate --from https://…` fetche
 **Can I use it as a library?**
 
 ```python
-from proxy_doctor import audit_config, Severity
+from ai_proxy_doctor import audit_config, Severity
 findings = audit_config(config_dict)          # core auto-detected
 errors = [f for f in findings if f.severity is Severity.ERROR]
 ```

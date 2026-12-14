@@ -36,9 +36,9 @@ is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
    ```bash
    ai-proxy-doctor --format agent config.json
    # from a clone without installing:
-   PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
+   PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json
    # install from GitHub (NOT PyPI: that name is an unrelated project):
-   # pip install git+https://github.com/BrianProjectGit/proxy-doctor.git  # PyPI name ai-proxy-doctor, not yet published; bare proxy-doctor on PyPI is an unrelated project, never install it
+   # pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git  # PyPI name ai-proxy-doctor, not yet published; bare proxy-doctor on PyPI is an unrelated project, never install it
    ```
 
 2. If `ok` is true, report the `score` and stop.

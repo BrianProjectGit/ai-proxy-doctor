@@ -12,11 +12,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config
-from proxy_doctor.cli import main
-from proxy_doctor.cores import parse_wireguard_ini
-from proxy_doctor.others_fields import DEFS, INVENTORIES
-from proxy_doctor.present import EXAMPLES, TITLES, ZH
+from ai_proxy_doctor import Severity, audit_config
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.cores import parse_wireguard_ini
+from ai_proxy_doctor.others_fields import DEFS, INVENTORIES
+from ai_proxy_doctor.present import EXAMPLES, TITLES, ZH
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / "examples" / "samples"

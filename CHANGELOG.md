@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-15
+
+### Fixed
+
+- **BREAKING: full rename to ai-proxy-doctor / ai_proxy_doctor**
+  Package directory src/proxy_doctor -> src/ai_proxy_doctor, all
+  imports updated, sing_box_doctor shim removed, no old-name import
+  shim kept. CLI, distribution, MCP server name, agent JSON
+  tool.name, guide/live strings and all docs/examples use
+  ai-proxy-doctor; GitHub URLs point at
+  github.com/BrianProjectGit/ai-proxy-doctor (repo rename pending,
+  old URL redirects). Historical CHANGELOG entries keep the old name
+  as history. The only remaining bare proxy-doctor mentions are
+  warnings that the PyPI name belongs to a stranger's package.
+
+
 ## [0.16.0] - 2026-12-15
 
 ### Fixed

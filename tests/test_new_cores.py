@@ -6,9 +6,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config, detect_core
-from proxy_doctor.cli import main
-from proxy_doctor.cores import (looks_like_hysteria2_yaml,
+from ai_proxy_doctor import Severity, audit_config, detect_core
+from ai_proxy_doctor.cli import main
+from ai_proxy_doctor.cores import (looks_like_hysteria2_yaml,
                                looks_like_wireguard_ini,
                                parse_wireguard_ini, parse_yaml_subset)
 

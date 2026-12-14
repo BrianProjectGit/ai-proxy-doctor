@@ -6,9 +6,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from proxy_doctor import audit_config
-from proxy_doctor.cli import main, resolve_lang
-from proxy_doctor.present import EXAMPLES, TITLES, ZH
+from ai_proxy_doctor import audit_config
+from ai_proxy_doctor.cli import main, resolve_lang
+from ai_proxy_doctor.present import EXAMPLES, TITLES, ZH
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 ESC = "\033["

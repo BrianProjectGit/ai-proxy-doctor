@@ -157,7 +157,7 @@ def our_known_fields(core: str, repo: Path,
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
     if core == "mihomo":
-        from proxy_doctor.mihomo_fields import SECTIONS, SPECS, TOP_LEVEL_KEYS
+        from ai_proxy_doctor.mihomo_fields import SECTIONS, SPECS, TOP_LEVEL_KEYS
         known = {s.field for s in SPECS} | set(TOP_LEVEL_KEYS)
         # container keys whose fields live in a named section
         known |= {"dns", "tun", "sniffer", "profile", "experimental",
@@ -170,7 +170,7 @@ def our_known_fields(core: str, repo: Path,
                   for v in SECTIONS.values() if v[0]}
         if not exclude_registry:
             try:
-                from proxy_doctor.schema_fields import MIHOMO_SCHEMA_FIELDS
+                from ai_proxy_doctor.schema_fields import MIHOMO_SCHEMA_FIELDS
                 known |= set(MIHOMO_SCHEMA_FIELDS)
             except Exception:  # noqa: BLE001
                 pass
@@ -184,13 +184,13 @@ def our_known_fields(core: str, repo: Path,
                 if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$.-]*", part or ""):
                     known.add(part)
     for name in ("checks.py", "field_defs.py", "community_checks.py"):
-        path = src / "proxy_doctor" / name
+        path = src / "ai_proxy_doctor" / name
         if path.exists():
             known |= set(re.findall(r'"([a-z][a-z0-9_]{2,})"',
                                     path.read_text(encoding="utf-8")))
     if not exclude_registry:
         try:
-            from proxy_doctor.schema_fields import SINGBOX_SCHEMA_FIELDS
+            from ai_proxy_doctor.schema_fields import SINGBOX_SCHEMA_FIELDS
             known |= set(SINGBOX_SCHEMA_FIELDS)
         except Exception:  # noqa: BLE001 - registry may not exist yet
             pass

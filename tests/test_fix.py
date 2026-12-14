@@ -16,8 +16,8 @@ from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor import Severity, apply_fix, fix_text
-from proxy_doctor.cli import main
+from ai_proxy_doctor import Severity, apply_fix, fix_text
+from ai_proxy_doctor.cli import main
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 

@@ -4,12 +4,12 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from proxy_doctor.cli import agent_payload, main
-from proxy_doctor.clients import (
+from ai_proxy_doctor.cli import agent_payload, main
+from ai_proxy_doctor.clients import (
     CLIENTS, audit_client, client_guidance, normalize_platform,
     render_guide,
 )
-from proxy_doctor.generate import generate_and_verify, parse_link
+from ai_proxy_doctor.generate import generate_and_verify, parse_link
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 LINK = ("vless://11111111-2222-3333-4444-555555555555@example.com:443"
@@ -174,7 +174,7 @@ class VersionedKbTest(unittest.TestCase):
         self.assertNotIn("client/deprecated-setting", got)
 
     def test_release_feeds_and_version_compare(self):
-        from proxy_doctor.clients import RELEASE_FEEDS, version_newer
+        from ai_proxy_doctor.clients import RELEASE_FEEDS, version_newer
         self.assertIn("sing-box", RELEASE_FEEDS)
         self.assertTrue(version_newer("1.14.1", "1.14"))
         self.assertFalse(version_newer("v1.14", "1.14.0"))

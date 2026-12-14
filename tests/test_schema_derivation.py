@@ -10,8 +10,8 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-from proxy_doctor import Severity, audit_config
-from proxy_doctor.schema_fields import (MIHOMO_SCHEMA_FIELDS,
+from ai_proxy_doctor import Severity, audit_config
+from ai_proxy_doctor.schema_fields import (MIHOMO_SCHEMA_FIELDS,
                                         SINGBOX_SCHEMA_FIELDS)
 
 ROOT = Path(__file__).resolve().parent.parent

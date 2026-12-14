@@ -9,7 +9,7 @@ string; egress display leaked token-in-path.
 import pathlib
 import unittest
 
-from proxy_doctor import live
+from ai_proxy_doctor import live
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ["README.md", "README.zh-CN.md", "docs/live-verification.md",
