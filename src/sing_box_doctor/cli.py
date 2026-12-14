@@ -157,10 +157,10 @@ _LABELS = {
            "example": "Example", "summary": "Summary", "score": "score",
            "errors": "error(s)", "warnings": "warning(s)", "info": "info",
            "none": "no issues found", "no_errors": "no errors"},
-    "zh": {"where": "位置", "problem": "問題", "fix": "點改",
-           "example": "示範", "summary": "總結", "score": "評分",
-           "errors": "個錯誤", "warnings": "個警告", "info": "個提示",
-           "none": "冇發現問題", "no_errors": "冇錯誤"},
+    "zh": {"where": "位置", "problem": "问题", "fix": "怎么改",
+           "example": "示例", "summary": "总结", "score": "评分",
+           "errors": "个错误", "warnings": "个警告", "info": "个提示",
+           "none": "没有发现问题", "no_errors": "没有错误"},
 }
 
 

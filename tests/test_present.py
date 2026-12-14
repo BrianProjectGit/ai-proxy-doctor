@@ -65,7 +65,7 @@ class PresentTest(unittest.TestCase):
     def test_zh_labels_and_text(self):
         _, out = run("--lang", "zh", "--quiet",
                      str(EXAMPLES_DIR / "bad-config.json"))
-        for label in ("位置:", "問題:", "點改:", "示範:", "總結:"):
+        for label in ("位置:", "问题:", "怎么改:", "示例:", "总结:"):
             self.assertIn(label, out)
 
     def test_json_never_colored_and_additive_fields(self):

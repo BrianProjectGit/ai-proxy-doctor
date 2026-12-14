@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-14
+
+### Changed
+
+- `--lang zh` output is now standard Mandarin in Simplified Chinese
+  throughout （位置/问题/怎么改/示例/总结）; earlier Cantonese wording
+  replaced. English output unchanged.
+
 ## [0.4.2] - 2026-12-14
 
 ### Added
@@ -18,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   band); auto-off when piped, `NO_COLOR` and `--no-color` honored,
   `--color always|never|auto` to force. JSON output is never colored
   and gains additive `title`/`example` fields.
-- `--lang zh`: Chinese labels （位置/問題/點改/示範/總結） with full
+- `--lang zh`: Chinese labels （位置/问题/怎么改/示例/总结） with full
   Chinese problem/fix text for the most important checks (others fall
   back to English text with Chinese labels). Default stays `en`.
 
