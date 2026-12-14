@@ -38,14 +38,18 @@ class Finding:
     message: str
     path: str = ""
     hint: str = ""
+    title: str = ""
+    example: str = ""
 
     def to_dict(self) -> dict[str, str]:
         return {
             "severity": self.severity.value,
             "code": self.code,
+            "title": self.title or self.code,
             "message": self.message,
             "path": self.path,
             "hint": self.hint,
+            "example": self.example,
         }
 
 
@@ -215,6 +219,20 @@ class _Context:
             severity, code, _clean(message), _clean(path), _clean(hint)))
 
 
+def _enrich(findings: list[Finding]) -> list[Finding]:
+    """Attach plain-language title + fix example from present.py."""
+    from dataclasses import replace
+
+    from .present import EXAMPLES, FIXES, TITLES
+
+    return [
+        replace(f, title=f.title or TITLES.get(f.code, f.code),
+                hint=f.hint or FIXES.get(f.code, ""),
+                example=f.example or EXAMPLES.get(f.code, ""))
+        for f in findings
+    ]
+
+
 def audit_config(config: Any) -> list[Finding]:
     """Audit a parsed sing-box config and return a list of findings."""
     ctx = _Context(config if isinstance(config, dict) else {})
@@ -225,7 +243,7 @@ def audit_config(config: Any) -> list[Finding]:
             "Top-level config is not a JSON object.",
             hint="sing-box expects a single JSON object at the top level.",
         )
-        return ctx.findings
+        return _enrich(ctx.findings)
 
     cfg = ctx.config
     inbounds = _dicts(cfg.get("inbounds"))
@@ -282,7 +300,7 @@ def audit_config(config: Any) -> list[Finding]:
             )
 
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
-    return sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path))
+    return _enrich(sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path)))
 
 
 # --------------------------------------------------------------------------- #

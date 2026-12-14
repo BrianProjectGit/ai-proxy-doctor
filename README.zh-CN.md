@@ -50,15 +50,18 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 | DNS（深入 II） | `rcode`/`dhcp`/`hosts` 服务器误用、`dns.final` 指向特殊用途服务器、`client_subnet`（EDNS）泄漏（不合法、`/32` 过细、私有网段）、`disable_cache`/`disable_expire` 取舍、`independent_cache` 放错位置、`cache_capacity` 合理性、规则 `rewrite_ttl` 合理性、FakeIP 规则缺短 TTL、加密 DNS 用域名导致的启动期泄漏 |
 | Clash 模式 | 跨引擎一致性：从路由与 DNS 规则中收集所有模式（含自定义模式）成对检查——`default_mode` 无规则、模式名大小写不一致、Global/Direct 路由无对应 DNS 规则（或反之）、Direct 的 DNS 经代理、Global 的 DNS 明文/直连泄漏、Global 路由指向 direct、Direct 路由指向代理、模式规则被遮蔽或位置太靠后、FakeIP 与 Direct 冲突、缺 `external_controller` |
 
-每条发现都有稳定的代码（如 `dns/plaintext`）、严重级别（`error` / `warn` / `info`）、JSON 路径和具体的修复建议。
+每条发现都有白话标题、稳定的代码（如 `dns/plaintext`）、严重级别（`error` / `warn` / `info`）、位置、问题说明、具体的点改方法，常见问题还附可直接抄的示範。
 
 ## 用法
 
 ```text
 usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
-                       [--strict] [--quiet] [--version] config
+                       [--strict] [--quiet] [--lang {en,zh}]
+                       [--color {auto,always,never}] [--no-color] [--version] config
 ```
+
+终端里输出带颜色：错误红色、警告黄色、提示青色、点改/示範绿色、评分按分数段着色；管道输出自动关色，`NO_COLOR`/`--no-color` 强制关，`--color always` 强制开。新手用 `--lang zh`：中文標籤（位置/問題/點改/示範/總結）加可直接抄的修改示範。
 
 每次运行都会给出健康分（0-100：每个 error -15、warning -5、info -1），JSON 输出里也有 `score` 字段。带 `//` 或 `/* */` 注释的配置（JSONC 风格）也能读。`--only`/`--ignore` 按代码过滤（前缀以 `/` 结尾，如 `dns/`）。
 

@@ -37,18 +37,26 @@ Against the deliberately broken [`examples/bad-config.json`](examples/bad-config
 
 ```text
 sing-box-doctor: examples/bad-config.json
-  ✗ ERROR dns/plaintext [dns.servers[0]]
-      DNS server 'dns-plain' uses plaintext UDP DNS; queries are visible to the network and easy to hijack.
-      → Use DoH (type https), DoT (type tls) or DoQ (type quic) instead.
-  ✗ ERROR fakeip/overlaps-lan [dns.servers]
-      FakeIP inet4_range 192.168.0.0/16 overlaps private range 192.168.0.0/16; real LAN hosts can be shadowed by fake addresses.
-      → Use 198.18.0.0/15 for IPv4 FakeIP; it is reserved for benchmarking and rarely used on LANs.
-  ✗ ERROR exposure/clash-api-no-secret [experimental.clash_api.external_controller]
-      clash_api external_controller is bound to all interfaces with no secret: anyone on the network can control sing-box.
-      → Bind to 127.0.0.1 and/or set a strong secret.
-  ⚠ WARN  dns/https-svcb-not-rejected [dns.rules]
-      No DNS rule rejects HTTPS/SVCB queries; browsers may resolve ECH/SVCB records outside your FakeIP/split-routing policy.
-Summary: 26 error(s), 25 warning(s), 12 info — score 0/100
+  ✗ ERROR Unencrypted DNS goes out directly (leak)  (dns/plaintext-via-direct)
+    Where: dns.servers[0]
+    Problem: Plaintext DNS server 'dns-plain' goes out via 'direct': classic DNS leak.
+    Fix: Use encrypted DNS (type https) and send it via the proxy (see Example).
+    Example:
+      {
+        "tag": "dns-remote", "type": "https",
+        "server": "1.1.1.1", "detour": "proxy"
+      }
+  ✗ ERROR FakeIP range collides with your home network  (fakeip/overlaps-lan)
+    Where: dns.servers
+    Problem: FakeIP inet4_range 192.168.0.0/16 overlaps private range 192.168.0.0/16; real LAN hosts can be shadowed by fake addresses.
+    Fix: Use 198.18.0.0/15 for IPv4 FakeIP; it is reserved for benchmarking and rarely used on LANs.
+    Example:
+      {
+        "tag": "fakeip", "type": "fakeip",
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "2001:2::/48"
+      }
+Summary: 23 error(s), 19 warning(s), 17 info — score 0/100
 ```
 
 A healthy config ([`examples/good-config.json`](examples/good-config.json)) reports `0 error(s), 0 warning(s)` with a health score of 98/100 and exits `0`. A coherent Clash Mode setup (Rule/Global/Direct with matching DNS rules) is in [`examples/clash-mode-config.json`](examples/clash-mode-config.json), and rcode/hosts/EDNS/cache settings done right are in [`examples/dns-deep-config.json`](examples/dns-deep-config.json) (0 errors, 0 warnings).
@@ -58,7 +66,8 @@ A healthy config ([`examples/good-config.json`](examples/good-config.json)) repo
 ```text
 usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
-                       [--strict] [--quiet] [--version] config
+                       [--strict] [--quiet] [--lang {en,zh}]
+                       [--color {auto,always,never}] [--no-color] [--version] config
 
 positional arguments:
   config       path to a sing-box JSON config (or - for stdin)
@@ -71,7 +80,12 @@ options:
   --min-severity  only report findings at or above error/warn/info
   --strict     treat warnings as failures (exit 1)
   --quiet      only print errors (and the summary)
+  --lang       explanation language: en (default) or zh (Chinese)
+  --color      auto (TTY only, default), always, or never; NO_COLOR disables
+  --no-color   disable colors (same as --color never)
 ```
+
+In a terminal, output is colored: errors red, warnings yellow, info cyan, the Fix/Example in green, and the score colored by band. Colors turn off automatically when piped; `NO_COLOR`/`--no-color` force them off, `--color always` forces them on. New to sing-box? Try `--lang zh` for Chinese explanations with copy-paste fix examples.
 
 Every run ends with a health score (0-100: -15 per error, -5 per warning, -1 per info), also present as `score` in JSON output. Configs with `//` or `/* */` comments (JSONC style) are tolerated.
 
@@ -103,7 +117,7 @@ Gate your dotfiles repo in CI:
 | DNS (deep II) | `rcode`/`dhcp`/`hosts` server misuse, `dns.final` pointing at a special-purpose server, `client_subnet` (EDNS) leaks — invalid, `/32`, private — `disable_cache`/`disable_expire` trade-offs, `independent_cache` placement, `cache_capacity` sanity, rule `rewrite_ttl` sanity, FakeIP rules without a short TTL, encrypted-DNS bootstrap-by-domain |
 | Clash Mode | Cross-engine consistency: modes collected from route + DNS rules (custom modes included) and checked as pairs — `default_mode` with no rules, casing mismatches, Global/Direct route without matching DNS rule (or vice versa), Direct DNS via proxy, Global DNS plaintext/direct (leak), Global route → direct, Direct route → proxy, mode rules shadowed/late, FakeIP + Direct conflicts, missing `external_controller` |
 
-Every finding has a stable code (e.g. `dns/plaintext`), a severity (`error` / `warn` / `info`), the JSON path, and a concrete fix hint.
+Every finding has a plain-language title, a stable code (e.g. `dns/plaintext`), a severity (`error` / `warn` / `info`), the JSON path (Where), the problem in plain words, a concrete Fix, and for common checks a copy-paste Example.
 
 ## FAQ
 

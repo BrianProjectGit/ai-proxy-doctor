@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-14
+
+### Added
+
+- Beginner-friendly output: every finding now shows a plain-language
+  title, Where / Problem / Fix sections, and — for 50+ common checks —
+  a short corrected JSON Example you can copy. Colors in terminals
+  (error red, warning yellow, info cyan, fix/example green, score by
+  band); auto-off when piped, `NO_COLOR` and `--no-color` honored,
+  `--color always|never|auto` to force. JSON output is never colored
+  and gains additive `title`/`example` fields.
+- `--lang zh`: Chinese labels （位置/問題/點改/示範/總結） with full
+  Chinese problem/fix text for the most important checks (others fall
+  back to English text with Chinese labels). Default stays `en`.
+
 ## [0.4.1] - 2026-12-14
 
 ### Fixed

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -58,6 +59,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--quiet",
         action="store_true",
         help="only print errors (and the summary)",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=["en", "zh"],
+        default="en",
+        help="explanation language: en (default) or zh (Chinese, beginner-friendly)",
+    )
+    parser.add_argument(
+        "--color",
+        choices=["auto", "always", "never"],
+        default="auto",
+        help="colored output: auto (TTY only, default), always, or never; "
+             "NO_COLOR env also disables",
+    )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="disable colors (same as --color never)",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
@@ -125,23 +144,77 @@ def _summary(findings: list[Finding]) -> dict[str, int]:
     }
 
 
-def _print_text(source: str, findings: list[Finding], quiet: bool) -> None:
+# ANSI colors. ERROR red, WARN yellow, INFO cyan, fix green, headings bold.
+_C = {
+    "reset": "\033[0m", "bold": "\033[1m", "dim": "\033[2m",
+    "red": "\033[31m", "yellow": "\033[33m", "cyan": "\033[36m",
+    "green": "\033[32m",
+}
+_SEV_COLOR = {Severity.ERROR: "red", Severity.WARN: "yellow", Severity.INFO: "cyan"}
+
+_LABELS = {
+    "en": {"where": "Where", "problem": "Problem", "fix": "Fix",
+           "example": "Example", "summary": "Summary", "score": "score",
+           "errors": "error(s)", "warnings": "warning(s)", "info": "info",
+           "none": "no issues found", "no_errors": "no errors"},
+    "zh": {"where": "位置", "problem": "問題", "fix": "點改",
+           "example": "示範", "summary": "總結", "score": "評分",
+           "errors": "個錯誤", "warnings": "個警告", "info": "個提示",
+           "none": "冇發現問題", "no_errors": "冇錯誤"},
+}
+
+
+def _use_color(choice: str, no_color: bool) -> bool:
+    if no_color or choice == "never" or "NO_COLOR" in os.environ:
+        return False
+    if choice == "always":
+        return True
+    return bool(getattr(sys.stdout, "isatty", lambda: False)())
+
+
+def _paint(text: str, color: str, enabled: bool, bold: bool = False) -> str:
+    if not enabled:
+        return text
+    prefix = _C["bold"] if bold else ""
+    return f"{prefix}{_C[color]}{text}{_C['reset']}"
+
+
+def _print_text(source: str, findings: list[Finding], quiet: bool,
+                lang: str = "en", color: bool = False) -> None:
+    from .present import ZH
+
+    labels = _LABELS[lang]
     counts = _summary(findings)
-    print(f"sing-box-doctor: {source}")
+    print(_paint(f"sing-box-doctor: {source}", "cyan", color, bold=True))
     shown = [f for f in findings if not quiet or f.severity is Severity.ERROR]
     if not shown:
-        print("  ✓ no errors" if quiet and findings else "  ✓ no issues found")
+        text = labels["no_errors"] if quiet and findings else labels["none"]
+        print("  " + _paint(f"✓ {text}", "green", color, bold=True))
     for finding in shown:
-        location = f" [{finding.path}]" if finding.path else ""
-        print(f"  {_ICONS[finding.severity]} {finding.severity.value.upper():5} "
-              f"{finding.code}{location}")
-        print(f"      {finding.message}")
-        if finding.hint:
-            print(f"      → {finding.hint}")
-    print(
-        f"Summary: {counts['errors']} error(s), {counts['warnings']} warning(s), "
-        f"{counts['info']} info — score {score_findings(findings)}/100"
-    )
+        sev_color = _SEV_COLOR[finding.severity]
+        title, problem, fix = finding.title or finding.code, finding.message, finding.hint
+        if lang == "zh" and finding.code in ZH:
+            title, problem, fix = ZH[finding.code]
+        head = (f"  {_ICONS[finding.severity]} "
+                f"{finding.severity.value.upper():5} {title}")
+        print(_paint(head, sev_color, color, bold=True)
+              + _paint(f"  ({finding.code})", "dim", color))
+        if finding.path:
+            print(f"    {labels['where']}: {finding.path}")
+        print(f"    {labels['problem']}: {problem}")
+        if fix:
+            print("    " + _paint(f"{labels['fix']}: {fix}", "green", color))
+        if finding.example:
+            print(f"    {labels['example']}:")
+            for line in finding.example.splitlines():
+                print("      " + _paint(line, "green", color))
+    score = score_findings(findings)
+    score_color = "green" if score >= 80 else "yellow" if score >= 50 else "red"
+    summary = (f"{labels['summary']}: {counts['errors']} {labels['errors']}, "
+               f"{counts['warnings']} {labels['warnings']}, "
+               f"{counts['info']} {labels['info']} — "
+               f"{labels['score']} {score}/100")
+    print(_paint(summary, score_color, color, bold=True))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -214,7 +287,8 @@ def _main(argv: list[str] | None = None) -> int:
             )
         )
     else:
-        _print_text(args.config, findings, args.quiet)
+        _print_text(args.config, findings, args.quiet, lang=args.lang,
+                    color=_use_color(args.color, args.no_color))
 
     return 1 if failed else 0
 
