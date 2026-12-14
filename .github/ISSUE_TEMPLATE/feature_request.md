@@ -1,6 +1,6 @@
 ---
 name: Feature request / new check
-about: Suggest a leak pattern or misconfiguration proxy-doctor should catch
+about: Suggest a leak pattern or misconfiguration ai-proxy-doctor should catch
 labels: enhancement
 ---
 
