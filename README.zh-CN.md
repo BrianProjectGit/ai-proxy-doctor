@@ -1,6 +1,5 @@
 # sing-box-doctor 🩺
 
-[![CI](https://github.com/BrianProjectGit/sing-box-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/BrianProjectGit/sing-box-doctor/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
