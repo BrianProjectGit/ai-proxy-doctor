@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
+### Changed
+
+- **Renamed: sing-box-doctor -> proxy-doctor.** The verifier now covers
+  multiple proxy cores, so the name no longer fits one core. Package
+  `sing_box_doctor` -> `proxy_doctor`; the old package and the
+  `sing-box-doctor` command remain as compatibility aliases. Repository
+  URLs point at github.com/BrianProjectGit/proxy-doctor (GitHub
+  redirects the old name). Plan: `docs/MULTI-CORE-PLAN.md`.
+
+### Added
+
+- **Multi-core engines.** `--core auto|sing-box|mihomo|xray` (auto =
+  detect from structure; ambiguous configs still default to sing-box).
+  Agent/JSON output gains an additive `core` field; schema version,
+  codes, severities, and exit codes unchanged.
+- **Xray engine (16 checks):** open-proxy socks/http inbounds, default
+  listen warning, API inbound exposure, REALITY dest/serverNames/
+  shortIds/serverName, TLS allowInsecure, routing outboundTag/
+  balancerTag dangling references, plaintext DNS, sniffing
+  destOverride, debug loglevel, freedom-first-outbound direct
+  fallback, duplicate tags, invalid ports.
+- **mihomo engine (15 checks)** with a zero-dependency YAML subset
+  parser (fuzz-tested, never crashes): allow-lan without auth,
+  external-controller exposure, FakeIP range overlap/invalid/missing,
+  enhanced-mode vs TUN, plaintext DNS (bootstrap default-nameserver
+  exempt), duplicate names, empty groups, dangling group members and
+  rule targets, missing MATCH fallback, TUN auto/strict-route.
+- Examples: `examples/xray-config.json`, `examples/mihomo-config.yaml`
+  (both score 100). All new checks have EN + 简体中文 beginner text.
+
 ## [0.5.0] - 2026-12-14
 
 ### Changed

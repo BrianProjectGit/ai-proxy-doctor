@@ -1,4 +1,4 @@
-# sing-box-doctor 🩺
+# proxy-doctor 🩺
 
 [English](README.md) | **简体中文**
 
@@ -6,9 +6,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**给 AI 生成的 [sing-box](https://sing-box.sagernet.org/) 配置做确定性验证。**
+**给 AI 生成的代理配置做确定性验证——[sing-box](https://sing-box.sagernet.org/)、mihomo（Clash.Meta）、Xray。**
 
-现在写配置的是 AI。它不会打错字，但会编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则配得自相矛盾，还自信满满。`sing-box check` 只能告诉你配置能不能解析。sing-box-doctor 是循环里那个"不是 AI"的检查：同一份配置，永远同一个结论——DNS 泄漏、FakeIP 冲突、分流错误、Clash 模式不一致、危险的默认设置，都查得出来。
+> v0.6.0 由 sing-box-doctor 更名为 proxy-doctor，因为它已经不只查一个核心了。旧命令 `sing-box-doctor` 和旧包名 `sing_box_doctor` 仍可使用。多核心计划见 [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md)。
+
+现在写配置的是 AI。它不会打错字，但会编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则配得自相矛盾，还自信满满。`sing-box check` 只能告诉你配置能不能解析。proxy-doctor 是循环里那个"不是 AI"的检查：同一份配置，永远同一个结论——DNS 泄漏、FakeIP 冲突、分流错误、Clash 模式不一致、危险的默认设置，都查得出来。
 
 - 🤖 **为 AI agent 而建**：稳定的版本化 JSON（`--format agent`）、按优先级排好的 `next_actions`、[AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md)，任何 agent 拿到就知道怎么跑修复循环
 - 🔒 **零依赖**：纯 Python 3.10+ 标准库
@@ -20,12 +22,12 @@
 
 ## 给 AI agent
 
-创建或修改任何 sing-box 配置之后、应用之前：
+创建或修改任何代理配置（sing-box、mihomo、Xray，核心自动识别，也可用 `--core` 指定）之后、应用之前：
 
 ```bash
-sing-box-doctor --format agent config.json
+proxy-doctor --format agent config.json
 # 不安装，从克隆的仓库直接跑：
-PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
 
 按 `summary.next_actions` 的优先级逐条修，修完重跑，直到 `summary.errors == 0`（最多 5 轮，还不行就问用户）。不许用屏蔽错误的方式让它"通过"。完整说明：[AGENTS.md](AGENTS.md) · 输出格式：[docs/agent-output-schema.md](docs/agent-output-schema.md) · 完整示例：[examples/agent-workflow.md](examples/agent-workflow.md) · 机器摘要：[llms.txt](llms.txt)。
@@ -33,16 +35,16 @@ PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
 ## 给人看的快速开始
 
 ```bash
-pip install sing-box-doctor        # 或 pipx install sing-box-doctor
-sing-box-doctor config.json
+pip install proxy-doctor        # 或 pipx install proxy-doctor
+proxy-doctor config.json
 ```
 
 不想安装也可以直接从源码运行：
 
 ```bash
-git clone https://github.com/BrianProjectGit/sing-box-doctor
-cd sing-box-doctor
-PYTHONPATH=src python3 -m sing_box_doctor config.json
+git clone https://github.com/BrianProjectGit/proxy-doctor
+cd proxy-doctor
+PYTHONPATH=src python3 -m proxy_doctor config.json
 ```
 
 ## 检查内容
@@ -69,7 +71,7 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 ## 用法
 
 ```text
-usage: sing-box-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
+usage: proxy-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
                        [--strict] [--quiet] [--lang {en,zh,auto}]
                        [--color {auto,always,never}] [--no-color] [--version] config
@@ -82,9 +84,9 @@ usage: sing-box-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
 ### 语言选择
 
 ```bash
-sing-box-doctor config.json              # auto：中文环境自动用简体中文，否则英文
-sing-box-doctor --lang zh config.json    # 简体中文
-sing-box-doctor --lang en config.json    # English
+proxy-doctor config.json              # auto：中文环境自动用简体中文，否则英文
+proxy-doctor --lang zh config.json    # 简体中文
+proxy-doctor --lang en config.json    # English
 ```
 
 `--lang auto`（默认）读取 `LC_ALL`/`LANG`：`zh*` 环境（如 `zh_CN.UTF-8`）自动用简体中文，其他环境用英文。显式写 `--lang en|zh` 永远优先。所有检查在两种语言下都有完整文案，不会出现中英文混排。
@@ -94,7 +96,7 @@ sing-box-doctor --lang en config.json    # English
 ## 常见问题
 
 **能替代 `sing-box check` 吗？**
-不能，两个一起跑。`sing-box check` 查格式，sing-box-doctor 查意图。配置完全合法也照样可以泄漏 DNS。
+不能，两个一起跑。`sing-box check` 查格式，proxy-doctor 查意图。配置完全合法也照样可以泄漏 DNS。
 
 **会把我的配置上传吗？**
 不会。本地离线静态分析，UUID 和服务器地址不会离开你的机器。（但也不要把真实配置贴到公开 issue 里。）

@@ -23,6 +23,6 @@ labels: bug
 ```
 
 **Environment**
-- sing-box-doctor version:
+- proxy-doctor version:
 - Python version:
 - sing-box version the config targets:

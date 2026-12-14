@@ -1,6 +1,6 @@
 # Agent workflow: the fix loop, end to end
 
-A worked example of an AI agent using sing-box-doctor the way
+A worked example of an AI agent using proxy-doctor the way
 [AGENTS.md](../AGENTS.md) prescribes. All output below is real
 (v0.5.0, `--format agent --lang en`), trimmed only where marked.
 Server addresses and UUIDs are documentation placeholders.
@@ -37,14 +37,14 @@ in six ways that leak or break.
 ## 2. The agent verifies before applying
 
 ```bash
-sing-box-doctor --format agent config.json
+proxy-doctor --format agent config.json
 # exit code 1
 ```
 
 ```json
 {
   "schema_version": "1.0",
-  "tool": { "name": "sing-box-doctor", "version": "0.5.0" },
+  "tool": { "name": "proxy-doctor", "version": "0.5.0" },
   "ok": false,
   "source": "config.json",
   "score": 3,
@@ -89,14 +89,14 @@ bootstrap resolution.
 ## 4. The agent re-runs (iteration 2)
 
 ```bash
-sing-box-doctor --format agent config.json
+proxy-doctor --format agent config.json
 # exit code 0
 ```
 
 ```json
 {
   "schema_version": "1.0",
-  "tool": { "name": "sing-box-doctor", "version": "0.5.0" },
+  "tool": { "name": "proxy-doctor", "version": "0.5.0" },
   "ok": true,
   "source": "config.json",
   "score": 99,
@@ -120,7 +120,7 @@ resolver deliberately direct) — the agent notes it, does not "fix" it.
 
 ## 5. The agent reports to the user
 
-> Config written and verified with sing-box-doctor: **99/100, 0 errors**
+> Config written and verified with proxy-doctor: **99/100, 0 errors**
 > (first draft scored 3/100 with 6 errors — plaintext DNS leak, FakeIP
 > range colliding with your LAN, Reality missing server_name, TLS
 > verification disabled, malformed UUID — all fixed and re-verified).

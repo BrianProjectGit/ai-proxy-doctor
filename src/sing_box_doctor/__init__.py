@@ -1,7 +1,6 @@
-"""sing-box-doctor: deterministic verifier for AI-generated sing-box configs."""
+"""Compatibility shim: sing-box-doctor was renamed to proxy-doctor in v0.6.0.
 
-__version__ = "0.5.0"
-
-from .checks import Finding, Severity, audit_config, score_findings
-
-__all__ = ["Finding", "Severity", "audit_config", "score_findings", "__version__"]
+Old imports keep working; new code should import proxy_doctor.
+"""
+from proxy_doctor import *  # noqa: F401,F403
+from proxy_doctor import __all__, __version__  # noqa: F401

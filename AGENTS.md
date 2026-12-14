@@ -1,22 +1,22 @@
 # AGENTS.md — instructions for AI agents
 
-sing-box-doctor is a **deterministic verifier for sing-box configs**.
+proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray; more cores coming — see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray` if detection is wrong.
 You (the agent) write and edit configs; this tool checks them. It is
 offline, read-only, zero-dependency, and always returns the same result
 for the same config. Treat its `error` findings as failing tests.
 
 ## When to run it
 
-Run sing-box-doctor **every time** you:
+Run proxy-doctor **every time** you:
 
-- create a new sing-box config, or
+- create a new proxy config (any supported core), or
 - edit an existing one (any change: DNS, routing, outbounds, inbounds,
   Clash Mode, experimental), or
-- convert a subscription / airport config into sing-box format, or
+- convert a subscription / airport config into a core's format, or
 - are about to apply, deploy, restart with, or hand a config to the user.
 
 Do not declare the task done until the config passes (see fix loop).
-`sing-box check` is not a substitute: it validates schema, this tool
+The core's own check (`sing-box check`, `xray run -test`, `mihomo -t`) is not a substitute: it validates schema, this tool
 validates intent (DNS leaks, FakeIP collisions, mode inconsistency).
 Run both when available.
 
@@ -25,22 +25,22 @@ Run both when available.
 From a clone of this repo (no install needed):
 
 ```bash
-PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
 
-If installed (`pip install sing-box-doctor` / `pipx install sing-box-doctor`):
+If installed (`pip install proxy-doctor` / `pipx install proxy-doctor`):
 
 ```bash
-sing-box-doctor --format agent config.json
+proxy-doctor --format agent config.json
 ```
 
 Useful variants:
 
 ```bash
-sing-box-doctor --format agent --lang zh config.json   # Simplified Chinese text
-sing-box-doctor --format agent --strict config.json    # warnings also fail
-cat config.json | sing-box-doctor --format agent -     # stdin
-sing-box-doctor config.json                            # human-readable (for the user)
+proxy-doctor --format agent --lang zh config.json   # Simplified Chinese text
+proxy-doctor --format agent --strict config.json    # warnings also fail
+cat config.json | proxy-doctor --format agent -     # stdin
+proxy-doctor config.json                            # human-readable (for the user)
 ```
 
 ## Reading the output
@@ -91,8 +91,9 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
   addresses. Never paste it into issues, PRs, logs, or external services.
   When reporting findings, quote codes and paths, not secret values.
 - **Do not invent fields to satisfy a finding.** If `fix`/`example`
-  does not cover the situation, check the sing-box documentation
-  (https://sing-box.sagernet.org) instead of guessing field names.
+  does not cover the situation, check the core's official documentation
+  (sing-box.sagernet.org, wiki.metacubex.one, xtls.github.io) instead of
+  guessing field names.
 - **Do not skip the re-run.** A fix you did not re-verify is not a fix.
 - **Do not edit checks to make your config pass.** If you believe a
   finding is a false positive, say so to the user with evidence; the

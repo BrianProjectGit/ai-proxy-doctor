@@ -3,14 +3,14 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sing-box-doctor"
-version = "0.5.0"
-description = "Deterministic verifier for AI-generated sing-box configs: DNS leaks, FakeIP, split routing, Clash Mode"
+name = "proxy-doctor"
+version = "0.6.0"
+description = "Deterministic verifier for AI-generated proxy configs (sing-box, mihomo, Xray): DNS leaks, FakeIP, split routing, mode consistency"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "sing-box-doctor contributors" }]
-keywords = ["sing-box", "dns", "fakeip", "proxy", "audit", "cli", "ai-agent", "llm", "verification"]
+authors = [{ name = "proxy-doctor contributors" }]
+keywords = ["sing-box", "mihomo", "clash", "xray", "dns", "fakeip", "proxy", "audit", "cli", "ai-agent", "llm", "verification"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -26,12 +26,13 @@ dependencies = []
 test = ["pytest>=7"]
 
 [project.scripts]
-sing-box-doctor = "sing_box_doctor.cli:main"
+proxy-doctor = "proxy_doctor.cli:main"
+sing-box-doctor = "proxy_doctor.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/BrianProjectGit/sing-box-doctor"
-Repository = "https://github.com/BrianProjectGit/sing-box-doctor"
-Issues = "https://github.com/BrianProjectGit/sing-box-doctor/issues"
+Homepage = "https://github.com/BrianProjectGit/proxy-doctor"
+Repository = "https://github.com/BrianProjectGit/proxy-doctor"
+Issues = "https://github.com/BrianProjectGit/proxy-doctor/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

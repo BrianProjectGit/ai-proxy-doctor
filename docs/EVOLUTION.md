@@ -1,4 +1,4 @@
-# sing-box-doctor — evolution plan
+# proxy-doctor — evolution plan
 
 One version per day for 30 days, from v0.4.0 to v1.0.0. Each day has one
 theme covering one area of sing-box, so that by v1.0.0 every part of a
@@ -7,15 +7,19 @@ mode, platform quirks, performance, security, migration — has dedicated
 checks, and the tool itself has grown from a checker into a small platform
 (explain, diff, auto-fix, reports, i18n, packaging, CI wrapper, rule packs).
 
+Multi-core expansion (v0.6.0): renamed sing-box-doctor -> proxy-doctor,
+Xray + mihomo starter engines, core auto-detection; see
+[MULTI-CORE-PLAN.md](MULTI-CORE-PLAN.md). Daily versions now interleave
+three tracks: AI-first phases, multi-core depth (xray/mihomo check areas,
+then Hysteria2/TUIC/WireGuard/Shadowsocks), and sing-box themed days.
+
 Already shipped: v0.1.0 (core DNS/FakeIP/route/exposure checks), v0.2.0
 (deep outbound/route/DNS/inbound checks, health score, filters), v0.3.0
 (Clash Mode cross-engine consistency, see
 [clash-mode-design.md](clash-mode-design.md)), v0.4.0 (Day 1: DNS deep
 II — rcode/dhcp/hosts, client_subnet, cache flags, rewrite_ttl; see
 [dns-deep-design.md](dns-deep-design.md)), v0.4.1–v0.4.4 (hardening,
-beginner output, full EN/简体中文), **v0.5.0 (AI-first P1: AGENTS.md,
-SKILL.md, llms.txt, `--format agent`; see
-[AI-FIRST-PLAN.md](AI-FIRST-PLAN.md))**. Next: FakeIP deep, then P2.
+beginner output, full EN/简体中文), **v0.5.0 (AI-first P1)**, **v0.6.0 (multi-core: rename to proxy-doctor, Xray + mihomo engines)**. Next: deepen xray/mihomo, FakeIP deep, then P2.
 
 ## AI-first phases (interleaved, take precedence)
 

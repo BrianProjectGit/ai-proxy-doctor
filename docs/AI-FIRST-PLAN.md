@@ -1,4 +1,4 @@
-# sing-box-doctor AI-first 转型计划
+# proxy-doctor AI-first 转型计划
 
 > 状态：P1 已在 v0.5.0 落地（2026-12-14 批准）。本文是后续阶段的依据，
 > 与 [EVOLUTION.md](EVOLUTION.md) 的每日路线图配合使用：路线图排顺序，
@@ -11,7 +11,7 @@
 地编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则的
 模式配错，还自信满满。
 
-AI 生成的东西，必须由一个**不是 AI 的东西**来验证。sing-box-doctor
+AI 生成的东西，必须由一个**不是 AI 的东西**来验证。proxy-doctor
 就是那个东西：
 
 - **确定性**：同一份配置跑一百次，结果完全一样。规则写死在代码里，
@@ -21,14 +21,19 @@ AI 生成的东西，必须由一个**不是 AI 的东西**来验证。sing-box-
   AI 拿到就能自己修，不需要人翻译。
 
 类比：没人会说"都有 AI 写代码了，还要测试干什么"。AI 写得越快，
-测试越重要。sing-box-doctor 就是 AI 写 sing-box 配置时的测试环节。
+测试越重要。proxy-doctor 就是 AI 写代理配置时的测试环节。
+
+> v0.6.0 更新：项目更名为 proxy-doctor 并扩展到多核心
+> （sing-box / mihomo / Xray，后续 Hysteria2/TUIC/WireGuard 等），
+> 见 [MULTI-CORE-PLAN.md](MULTI-CORE-PLAN.md)。AI-first 五阶段不变，
+> 与多核心深化穿插推进；agent 接口（代号、schema、退出码）跨核心共用。
 
 ## 目标用户
 
 | 优先级 | 用户 | 他们怎么用 |
 | --- | --- | --- |
 | 第一 | AI agent（编码助手、运维 agent、聊天机器人背后的工具调用） | 改完配置自动跑一遍，error 清零才算完成；读 `--format agent` 的 JSON 自己修 |
-| 第二 | 用 AI 管 sing-box 的人 | 看评分和结论，确认 AI 没把配置改坏 |
+| 第二 | 用 AI 管代理核心的人 | 看评分和结论，确认 AI 没把配置改坏 |
 | 第三 | 手写配置的人 | 命令行直接跑，看白话解释和修改示例（原有体验不降级） |
 
 设计取舍冲突时：agent 的可解析性 > 人的阅读体验 > 功能数量。

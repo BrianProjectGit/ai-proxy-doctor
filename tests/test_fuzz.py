@@ -13,8 +13,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from sing_box_doctor import Severity, audit_config
-from sing_box_doctor.cli import main, strip_json_comments
+from proxy_doctor import Severity, audit_config
+from proxy_doctor.cli import main, strip_json_comments
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 SEED = 20261214

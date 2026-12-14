@@ -1,8 +1,9 @@
-# sing-box-doctor
+# proxy-doctor
 
-> Deterministic verifier for sing-box configs, built for AI agents that
+> Deterministic verifier for proxy core configs (sing-box, mihomo, Xray),
+> built for AI agents that
 > write configs. Offline, read-only, zero dependencies (Python 3.10+).
-> Catches what `sing-box check` cannot: DNS leaks, FakeIP collisions,
+> Catches what schema checks cannot: DNS leaks, FakeIP collisions,
 > split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
 > management surfaces, and dangerous defaults. 113 checks, stable codes,
 > English + Simplified Chinese explanations.
@@ -15,11 +16,11 @@
 - Worked fix-loop example: examples/agent-workflow.md
 - Roadmap (AI-first): docs/AI-FIRST-PLAN.md
 
-Run after creating or editing any sing-box config, before applying it:
+Run after creating or editing any sing-box/mihomo/Xray config (core auto-detected; --core to force), before applying it:
 
-    sing-box-doctor --format agent config.json
+    proxy-doctor --format agent config.json
     # no install, from a clone:
-    PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+    PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 
 Fix loop: read summary.next_actions in priority order, apply fixes,
 re-run until summary.errors == 0 (max 5 iterations, then ask the user).
@@ -41,9 +42,9 @@ an "error" field).
 
 ## For humans
 
-    sing-box-doctor config.json            # colored, beginner-friendly
-    sing-box-doctor --lang zh config.json  # 简体中文
-    sing-box-doctor --lang en config.json  # English
+    proxy-doctor config.json            # colored, beginner-friendly
+    proxy-doctor --lang zh config.json  # 简体中文
+    proxy-doctor --lang en config.json  # English
 
 ## Docs
 
@@ -53,4 +54,4 @@ an "error" field).
 - docs/agent-output-schema.md — agent JSON schema
 - examples/ — good / bad / Clash Mode / DNS-deep configs, agent workflow
 
-License: MIT. Repository: https://github.com/BrianProjectGit/sing-box-doctor
+License: MIT. Repository: https://github.com/BrianProjectGit/proxy-doctor

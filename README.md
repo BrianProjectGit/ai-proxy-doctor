@@ -1,4 +1,4 @@
-# sing-box-doctor 🩺
+# proxy-doctor 🩺
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -6,9 +6,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**The deterministic verifier for AI-generated [sing-box](https://sing-box.sagernet.org/) configs.**
+**The deterministic verifier for AI-generated proxy configs — [sing-box](https://sing-box.sagernet.org/), mihomo (Clash.Meta), and Xray.**
 
-AI agents write configs now. They don't make typos — they invent fields that don't exist, use last version's syntax, and pair DNS rules with route rules that contradict each other, confidently. `sing-box check` only tells you the config *parses*. sing-box-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
+> Renamed from sing-box-doctor in v0.6.0 as it grew beyond one core. The old `sing-box-doctor` command and `sing_box_doctor` package still work as aliases. Multi-core plan: [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md).
+
+AI agents write configs now. They don't make typos — they invent fields that don't exist, use last version's syntax, and pair DNS rules with route rules that contradict each other, confidently. `sing-box check` only tells you the config *parses*. proxy-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
 
 - 🤖 **Built for AI agents** — stable versioned JSON (`--format agent`), prioritized `next_actions`, [AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md) so any agent knows how to run the fix loop
 - 🔒 **Zero dependencies** — pure Python 3.10+ standard library
@@ -20,12 +22,12 @@ AI agents write configs now. They don't make typos — they invent fields that d
 
 ## For AI agents
 
-After creating or editing any sing-box config, before applying it:
+After creating or editing any proxy config (sing-box, mihomo, or Xray — the core is auto-detected, or force it with `--core`), before applying it:
 
 ```bash
-sing-box-doctor --format agent config.json
+proxy-doctor --format agent config.json
 # no install, from a clone:
-PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
 
 Read `summary.next_actions` in priority order, apply the fixes, re-run until `summary.errors == 0` (max 5 iterations, then ask the user). Never silence errors to make it pass. Full instructions: [AGENTS.md](AGENTS.md) · schema: [docs/agent-output-schema.md](docs/agent-output-schema.md) · worked example: [examples/agent-workflow.md](examples/agent-workflow.md) · machine summary: [llms.txt](llms.txt).
@@ -33,16 +35,16 @@ Read `summary.next_actions` in priority order, apply the fixes, re-run until `su
 ## For humans
 
 ```bash
-pip install sing-box-doctor        # or: pipx install sing-box-doctor
-sing-box-doctor config.json
+pip install proxy-doctor        # or: pipx install proxy-doctor
+proxy-doctor config.json
 ```
 
 No install? Clone and run it straight from the source tree:
 
 ```bash
-git clone https://github.com/BrianProjectGit/sing-box-doctor
-cd sing-box-doctor
-PYTHONPATH=src python3 -m sing_box_doctor config.json
+git clone https://github.com/BrianProjectGit/proxy-doctor
+cd proxy-doctor
+PYTHONPATH=src python3 -m proxy_doctor config.json
 ```
 
 ## Example output
@@ -50,7 +52,7 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 Against the deliberately broken [`examples/bad-config.json`](examples/bad-config.json):
 
 ```text
-sing-box-doctor: examples/bad-config.json
+proxy-doctor: examples/bad-config.json
   ✗ ERROR Unencrypted DNS goes out directly (leak)  (dns/plaintext-via-direct)
     Where: dns.servers[0]
     Problem: Plaintext DNS server 'dns-plain' goes out via 'direct': classic DNS leak.
@@ -78,13 +80,13 @@ A healthy config ([`examples/good-config.json`](examples/good-config.json)) repo
 ## Usage
 
 ```text
-usage: sing-box-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
+usage: proxy-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
                        [--strict] [--quiet] [--lang {en,zh,auto}]
                        [--color {auto,always,never}] [--no-color] [--version] config
 
 positional arguments:
-  config       path to a sing-box JSON config (or - for stdin)
+  config       path to a proxy config (sing-box/Xray JSON, mihomo YAML; or - for stdin)
 
 options:
   --json       emit findings as JSON (for CI / tooling)
@@ -101,16 +103,16 @@ options:
   --no-color   disable colors (same as --color never)
 ```
 
-In a terminal, output is colored: errors red, warnings yellow, info cyan, the Fix/Example in green, and the score colored by band. Colors turn off automatically when piped; `NO_COLOR`/`--no-color` force them off, `--color always` forces them on. New to sing-box? Explanations are available in English and Simplified Chinese, both beginner-friendly with copy-paste fix examples.
+In a terminal, output is colored: errors red, warnings yellow, info cyan, the Fix/Example in green, and the score colored by band. Colors turn off automatically when piped; `NO_COLOR`/`--no-color` force them off, `--color always` forces them on. New to proxy cores? Explanations are available in English and Simplified Chinese, both beginner-friendly with copy-paste fix examples.
 
 Every run ends with a health score (0-100: -15 per error, -5 per warning, -1 per info), also present as `score` in JSON output. Configs with `//` or `/* */` comments (JSONC style) are tolerated.
 
 ### Language / 语言
 
 ```bash
-sing-box-doctor config.json              # auto: Chinese on zh* locales, English otherwise
-sing-box-doctor --lang en config.json    # English
-sing-box-doctor --lang zh config.json    # 简体中文
+proxy-doctor config.json              # auto: Chinese on zh* locales, English otherwise
+proxy-doctor --lang en config.json    # English
+proxy-doctor --lang zh config.json    # 简体中文
 ```
 
 `--lang auto` (the default) reads `LC_ALL`/`LANG`: a `zh*` locale (e.g. `zh_CN.UTF-8`) selects Simplified Chinese, anything else English. An explicit `--lang en|zh` always wins. Every check is fully translated in both languages — no mixed-language fallback.
@@ -120,8 +122,8 @@ Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2
 Gate your dotfiles repo in CI:
 
 ```yaml
-- run: pip install sing-box-doctor
-- run: sing-box-doctor --strict config.json
+- run: pip install proxy-doctor
+- run: proxy-doctor --strict config.json
 ```
 
 ## What it checks
@@ -147,8 +149,8 @@ Every finding has a plain-language title, a stable code (e.g. `dns/plaintext`), 
 
 ## FAQ
 
-**Does it replace `sing-box check`?**
-No — run both. `sing-box check` validates schema; sing-box-doctor validates *intent*. A config can be perfectly valid and still leak DNS.
+**Does it replace `sing-box check` / `xray run -test` / `mihomo -t`?**
+No — run both. The core's own check validates schema; proxy-doctor validates *intent*. A config can be perfectly valid and still leak DNS.
 
 **Will it upload my config anywhere?**
 No. It is a local, offline, read-only static analysis. Your UUIDs and server addresses never leave the machine. (Still, don't paste real configs into public issues.)
@@ -156,14 +158,15 @@ No. It is a local, offline, read-only static analysis. Your UUIDs and server add
 **I intentionally use plaintext DNS / `final: direct`. How do I silence it?**
 Use `--ignore dns/plaintext,route/final-direct` (exact codes, or prefixes ending in `/` like `dns/`), or `--only` to focus on one area. Findings are advisory: exit code only fails on `error` (or warnings with `--strict`).
 
-**Which sing-box versions are supported?**
+**Which cores and versions are supported?**
+sing-box (deepest, 113 checks), Xray-core and mihomo/Clash.Meta (starter engines since v0.6.0, growing daily — see [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md)). For sing-box:
 The checks target the config shapes used by sing-box 1.8+ through current releases, including the legacy DNS `address` format that many existing configs still use.
 
 **Can I use it as a library?**
 Yes:
 
 ```python
-from sing_box_doctor import audit_config, Severity
+from proxy_doctor import audit_config, Severity
 
 findings = audit_config(config_dict)
 errors = [f for f in findings if f.severity is Severity.ERROR]
@@ -173,11 +176,11 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 AI-first, in phases: **P1 agent interface** (this release — AGENTS.md, SKILL.md, llms.txt, `--format agent`), **P2 auto-fix loop** (`--fix` dry-run diffs), **P3 MCP server + skill packaging**, **P4 CI/GitHub Action + SARIF**, **P5 ecosystem** (community rule packs, subscription configs). Full plan: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) （简体中文）.
 
-Underneath, checks keep growing one version per day: a 30-day themed roadmap covering every area of sing-box (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
+Underneath, checks keep growing one version per day: a themed roadmap covering every area of sing-box, mihomo, and Xray (then Hysteria2/TUIC/WireGuard/Shadowsocks) (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
 
 ## Contributing
 
-New checks are very welcome — especially real-world leak patterns you have been bitten by. See [CONTRIBUTING.md](CONTRIBUTING.md). If sing-box-doctor caught a leak in your config, a ⭐ helps other people find it before their ISP does.
+New checks are very welcome — especially real-world leak patterns you have been bitten by. See [CONTRIBUTING.md](CONTRIBUTING.md). If proxy-doctor caught a leak in your config, a ⭐ helps other people find it before their ISP does.
 
 ## License
 

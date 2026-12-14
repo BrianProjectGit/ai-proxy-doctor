@@ -6,9 +6,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from sing_box_doctor import __version__
-from sing_box_doctor.cli import AGENT_SCHEMA_VERSION, agent_payload, main
-from sing_box_doctor.checks import Finding, Severity
+from proxy_doctor import __version__
+from proxy_doctor.cli import AGENT_SCHEMA_VERSION, agent_payload, main
+from proxy_doctor.checks import Finding, Severity
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
@@ -30,7 +30,7 @@ class AgentFormatTests(unittest.TestCase):
         doc = json.loads(out)
         self.assertEqual(doc["schema_version"], AGENT_SCHEMA_VERSION)
         self.assertEqual(doc["tool"],
-                         {"name": "sing-box-doctor", "version": __version__})
+                         {"name": "proxy-doctor", "version": __version__})
         self.assertIs(doc["ok"], False)
         self.assertIsInstance(doc["score"], int)
         for key in ("errors", "warnings", "info", "next_actions"):
@@ -141,7 +141,7 @@ class AgentFilesTests(unittest.TestCase):
     def test_skill_frontmatter(self):
         text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(text.startswith("---"))
-        self.assertIn("name: sing-box-doctor", text)
+        self.assertIn("name: proxy-doctor", text)
         self.assertIn("description:", text)
 
     def test_agents_md_covers_loop_and_donts(self):

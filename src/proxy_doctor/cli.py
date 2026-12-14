@@ -1,0 +1,428 @@
+"""Command-line interface for proxy-doctor (multi-core verifier)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import __version__
+from .checks import Finding, Severity, audit_config, score_findings
+
+_ICONS = {Severity.ERROR: "✗", Severity.WARN: "⚠", Severity.INFO: "ℹ"}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="proxy-doctor",
+        description=(
+            "Deterministic verifier for proxy core configs (sing-box, "
+            "mihomo/Clash.Meta, Xray) — built for AI agents that write "
+            "configs, readable by humans too. Audits DNS-leak risks, "
+            "FakeIP misconfiguration, split-routing mistakes, mode "
+            "inconsistency, and dangerous defaults. "
+            "Agents: use --format agent (see AGENTS.md)."
+        ),
+    )
+    parser.add_argument("config", help="path to a proxy config (sing-box/Xray JSON, mihomo YAML; or - for stdin)")
+    parser.add_argument(
+        "--core",
+        choices=["auto", "sing-box", "mihomo", "xray"],
+        default="auto",
+        help="which proxy core the config belongs to (default auto: "
+             "detect from structure; mihomo YAML is detected by its "
+             "top-level keys)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="emit findings as JSON (for CI / tooling)",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="treat warnings as failures (exit 1)",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["text", "json", "agent"],
+        default=None,
+        help="output format: text (human, default), json (legacy machine "
+             "output; --json is an alias), or agent (stable schema for AI "
+             "agents: schema_version, findings with problem/fix/example, "
+             "summary.next_actions; see docs/agent-output-schema.md)",
+    )
+    parser.add_argument(
+        "--only",
+        metavar="CODES",
+        help="comma-separated finding codes or prefixes to keep (e.g. dns/,fakeip/overlaps-lan)",
+    )
+    parser.add_argument(
+        "--ignore",
+        metavar="CODES",
+        help="comma-separated finding codes or prefixes to drop",
+    )
+    parser.add_argument(
+        "--min-severity",
+        choices=["error", "warn", "info"],
+        default="info",
+        help="only report findings at or above this severity",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="only print errors (and the summary)",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=["en", "zh", "auto"],
+        default="auto",
+        help="explanation language: en (English), zh (Simplified Chinese, "
+             "beginner-friendly), or auto (default: detect from LANG/LC_ALL; "
+             "zh* locales use Chinese, everything else English)",
+    )
+    parser.add_argument(
+        "--color",
+        choices=["auto", "always", "never"],
+        default="auto",
+        help="colored output: auto (TTY only, default), always, or never; "
+             "NO_COLOR env also disables",
+    )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="disable colors (same as --color never)",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    return parser
+
+
+def strip_json_comments(text: str) -> str:
+    """Remove // and /* */ comments outside strings (JSONC tolerance)."""
+    out, i, n, in_string = [], 0, len(text), False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _load_config(source: str, core: str = "auto") -> tuple[object, str | None, str]:
+    """Return (config, error, resolved_core)."""
+    try:
+        if source == "-":
+            buffer = getattr(sys.stdin, "buffer", None)
+            raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
+        else:
+            raw = Path(source).read_bytes()
+    except OSError as exc:
+        return None, f"cannot read {source}: {exc.strerror or exc}", core
+    try:
+        # utf-8-sig: editors on Windows routinely prepend a BOM.
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        return None, f"cannot read {source}: not valid UTF-8 ({exc.reason} at byte {exc.start})", core
+    from .cores import detect_core, looks_like_mihomo_yaml, parse_yaml_subset
+
+    def _yaml() -> tuple[object, str | None, str]:
+        try:
+            return parse_yaml_subset(text), None, "mihomo"
+        except (ValueError, RecursionError) as exc:
+            return None, f"invalid YAML in {source}: {exc}", "mihomo"
+
+    if core == "mihomo" and not text.lstrip().startswith("{"):
+        return _yaml()
+    try:
+        config = json.loads(strip_json_comments(text))
+    except json.JSONDecodeError as exc:
+        if core == "auto" and looks_like_mihomo_yaml(text):
+            return _yaml()
+        return None, f"invalid JSON in {source}: {exc}", core
+    except RecursionError:
+        return None, f"invalid JSON in {source}: nested too deeply", core
+    except ValueError as exc:  # e.g. integer with >4300 digits
+        return None, f"invalid JSON in {source}: {exc}", core
+    resolved = detect_core(config) if core == "auto" else core
+    return config, None, resolved
+
+
+def _summary(findings: list[Finding]) -> dict[str, int]:
+    return {
+        "errors": sum(1 for f in findings if f.severity is Severity.ERROR),
+        "warnings": sum(1 for f in findings if f.severity is Severity.WARN),
+        "info": sum(1 for f in findings if f.severity is Severity.INFO),
+    }
+
+
+# --- Agent output format ---------------------------------------------------
+# Stable, versioned schema for AI agents (docs/agent-output-schema.md).
+# Bump AGENT_SCHEMA_VERSION only on breaking changes; additive fields do
+# not bump it. The legacy --json format is unchanged.
+AGENT_SCHEMA_VERSION = "1.0"
+_MAX_NEXT_ACTIONS = 10
+
+
+def _localized(finding: Finding, lang: str) -> tuple[str, str, str, str]:
+    """(title, problem, fix, example) in the requested language."""
+    from .present import EXAMPLES_ZH, ZH
+
+    title = finding.title or finding.code
+    problem, fix, example = finding.message, finding.hint, finding.example
+    if lang == "zh" and finding.code in ZH:
+        title, problem, fix = ZH[finding.code]
+        example = EXAMPLES_ZH.get(finding.code, example)
+    return title, problem, fix, example
+
+
+def agent_payload(source: str, findings: list[Finding], ok: bool,
+                  lang: str = "en", error: str | None = None,
+                  core: str = "sing-box") -> dict:
+    """Build the --format agent document. Pure function; unit-tested."""
+    counts = _summary(findings)
+    items = []
+    for finding in findings:
+        title, problem, fix, example = _localized(finding, lang)
+        items.append({
+            "code": finding.code,
+            "severity": finding.severity.value,
+            "path": finding.path,
+            "title": title,
+            "problem": problem,
+            "fix": fix,
+            "example": example,
+        })
+    # Next actions: errors first, then warnings, then info; audit order
+    # preserved within a severity; de-duplicated by (code, path).
+    rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
+    ordered = sorted(findings, key=lambda f: rank[f.severity])
+    next_actions, seen = [], set()
+    for finding in ordered:
+        key = (finding.code, finding.path)
+        if key in seen:
+            continue
+        seen.add(key)
+        title, _problem, fix, example = _localized(finding, lang)
+        next_actions.append({
+            "priority": len(next_actions) + 1,
+            "code": finding.code,
+            "severity": finding.severity.value,
+            "path": finding.path,
+            "action": fix or title,
+            "example": example,
+        })
+        if len(next_actions) >= _MAX_NEXT_ACTIONS:
+            break
+    payload: dict = {
+        "schema_version": AGENT_SCHEMA_VERSION,
+        "tool": {"name": "proxy-doctor", "version": __version__},
+        "core": core,
+        "ok": ok,
+        "source": source,
+        "score": score_findings(findings),
+        "summary": {**counts, "next_actions": next_actions},
+        "findings": items,
+    }
+    if error is not None:
+        payload["error"] = error
+    return payload
+
+
+# ANSI colors. ERROR red, WARN yellow, INFO cyan, fix green, headings bold.
+_C = {
+    "reset": "\033[0m", "bold": "\033[1m", "dim": "\033[2m",
+    "red": "\033[31m", "yellow": "\033[33m", "cyan": "\033[36m",
+    "green": "\033[32m",
+}
+_SEV_COLOR = {Severity.ERROR: "red", Severity.WARN: "yellow", Severity.INFO: "cyan"}
+
+_LABELS = {
+    "en": {"where": "Where", "problem": "Problem", "fix": "Fix",
+           "example": "Example", "summary": "Summary", "score": "score",
+           "errors": "error(s)", "warnings": "warning(s)", "info": "info",
+           "none": "no issues found", "no_errors": "no errors"},
+    "zh": {"where": "位置", "problem": "问题", "fix": "怎么改",
+           "example": "示例", "summary": "总结", "score": "评分",
+           "errors": "个错误", "warnings": "个警告", "info": "个提示",
+           "none": "没有发现问题", "no_errors": "没有错误"},
+}
+
+
+def resolve_lang(choice: str) -> str:
+    """Resolve --lang: explicit en/zh wins; auto reads LANG/LC_ALL."""
+    if choice in ("en", "zh"):
+        return choice
+    for var in ("LC_ALL", "LANG"):
+        value = os.environ.get(var, "").strip().lower()
+        if value:
+            return "zh" if value.startswith("zh") else "en"
+    return "en"
+
+
+def _use_color(choice: str, no_color: bool) -> bool:
+    if no_color or choice == "never" or "NO_COLOR" in os.environ:
+        return False
+    if choice == "always":
+        return True
+    return bool(getattr(sys.stdout, "isatty", lambda: False)())
+
+
+def _paint(text: str, color: str, enabled: bool, bold: bool = False) -> str:
+    if not enabled:
+        return text
+    prefix = _C["bold"] if bold else ""
+    return f"{prefix}{_C[color]}{text}{_C['reset']}"
+
+
+def _print_text(source: str, findings: list[Finding], quiet: bool,
+                lang: str = "en", color: bool = False) -> None:
+    from .present import EXAMPLES_ZH, ZH
+
+    labels = _LABELS[lang]
+    counts = _summary(findings)
+    print(_paint(f"proxy-doctor: {source}", "cyan", color, bold=True))
+    shown = [f for f in findings if not quiet or f.severity is Severity.ERROR]
+    if not shown:
+        text = labels["no_errors"] if quiet and findings else labels["none"]
+        print("  " + _paint(f"✓ {text}", "green", color, bold=True))
+    for finding in shown:
+        sev_color = _SEV_COLOR[finding.severity]
+        title, problem, fix = finding.title or finding.code, finding.message, finding.hint
+        if lang == "zh" and finding.code in ZH:
+            title, problem, fix = ZH[finding.code]
+        head = (f"  {_ICONS[finding.severity]} "
+                f"{finding.severity.value.upper():5} {title}")
+        print(_paint(head, sev_color, color, bold=True)
+              + _paint(f"  ({finding.code})", "dim", color))
+        if finding.path:
+            print(f"    {labels['where']}: {finding.path}")
+        print(f"    {labels['problem']}: {problem}")
+        if fix:
+            print("    " + _paint(f"{labels['fix']}: {fix}", "green", color))
+        example = finding.example
+        if lang == "zh" and finding.code in EXAMPLES_ZH:
+            example = EXAMPLES_ZH[finding.code]
+        if example:
+            print(f"    {labels['example']}:")
+            for line in example.splitlines():
+                print("      " + _paint(line, "green", color))
+    score = score_findings(findings)
+    score_color = "green" if score >= 80 else "yellow" if score >= 50 else "red"
+    summary = (f"{labels['summary']}: {counts['errors']} {labels['errors']}, "
+               f"{counts['warnings']} {labels['warnings']}, "
+               f"{counts['info']} {labels['info']} — "
+               f"{labels['score']} {score}/100")
+    print(_paint(summary, score_color, color, bold=True))
+
+
+def main(argv: list[str] | None = None) -> int:
+    # Config-derived text may contain lone surrogates; never let output
+    # encoding crash the audit.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError, OSError):
+            pass
+    try:
+        result = _main(argv)
+        sys.stdout.flush()
+        return result
+    except BrokenPipeError:
+        # Downstream closed the pipe (e.g. `| head`); not an audit failure.
+        try:
+            import os
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except OSError:
+            pass
+        return 0
+
+
+def _main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    config, error, resolved_core = _load_config(args.config, args.core)
+    as_json = args.json or args.format == "json"
+    as_agent = args.format == "agent"
+    lang = resolve_lang(args.lang)
+    if error:
+        if as_agent:
+            print(json.dumps(
+                agent_payload(args.config, [], ok=False, lang=lang,
+                              error=error, core=resolved_core),
+                ensure_ascii=False, indent=2))
+        elif as_json:
+            print(json.dumps({"ok": False, "error": error}, ensure_ascii=False))
+        else:
+            print(f"proxy-doctor: {error}", file=sys.stderr)
+        return 2
+
+    findings = audit_config(config, core=resolved_core)
+    rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
+    floor = rank[Severity(args.min_severity)]
+    findings = [f for f in findings if rank[f.severity] <= floor]
+
+    def _match(code: str, patterns: str | None) -> bool:
+        if not patterns:
+            return False
+        return any(
+            code == pat.strip()
+            or (pat.strip().endswith("/") and code.startswith(pat.strip()))
+            for pat in patterns.split(",") if pat.strip()
+        )
+
+    if args.only:
+        findings = [f for f in findings if _match(f.code, args.only)]
+    if args.ignore:
+        findings = [f for f in findings if not _match(f.code, args.ignore)]
+    counts = _summary(findings)
+    failed = counts["errors"] > 0 or (args.strict and counts["warnings"] > 0)
+
+    if as_agent:
+        print(json.dumps(
+            agent_payload(args.config, findings, ok=not failed, lang=lang, core=resolved_core),
+            ensure_ascii=False, indent=2))
+    elif as_json:
+        print(
+            json.dumps(
+                {
+                    "ok": not failed,
+                    "core": resolved_core,
+                    "source": args.config,
+                    "score": score_findings(findings),
+                    "summary": counts,
+                    "findings": [f.to_dict() for f in findings],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        _print_text(args.config, findings, args.quiet, lang=lang,
+                    color=_use_color(args.color, args.no_color))
+
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

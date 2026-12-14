@@ -4,7 +4,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from sing_box_doctor.cli import main
+from proxy_doctor.cli import main
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
