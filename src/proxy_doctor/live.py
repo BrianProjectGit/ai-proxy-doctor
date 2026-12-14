@@ -195,7 +195,8 @@ class DohEndpoint:
         port = f":{parts.port}" if parts.port else ""
         path = parts.path or "/dns-query"
         shown = path if path in ("/dns-query", "/") else "/<path from config, redacted>"
-        return f"{parts.scheme}://{host}{port}{shown}"
+        query = "?<query from config, values redacted>" if parts.query else ""
+        return f"{parts.scheme}://{host}{port}{shown}{query}"
 
     def to_dict(self) -> dict[str, Any]:
         return {"endpoint": self.display,
@@ -435,7 +436,10 @@ def _display_url(url: str) -> str:
         host = f"[{host}]"
     port = f":{parts.port}" if parts.port else ""
     query = "?<query as provided, values redacted>" if parts.query else ""
-    return f"{parts.scheme}://{host}{port}{parts.path or '/'}{query}"
+    path = parts.path or "/"
+    if path not in ("/", "/cdn-cgi/trace", "/dns-query"):
+        path = "/<path as provided, redacted>"
+    return f"{parts.scheme}://{host}{port}{path}{query}"
 
 
 def _coerce_port(value: Any) -> int | None:
@@ -980,16 +984,23 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
                 f"- 核心二进制验证：跳过（{plan.core} 没有只验证不运行的模式，"
                 "运行其二进制会启动客户端/服务端，因此不运行）。"))
         else:
-            argv = _binary_argv(plan.core, spec[0][0], plan.config_path)
+            chosen = o.core_binary or spec[0][0]
+            argv = _binary_argv(plan.core, chosen, plan.config_path)
+            which_en = (f"the binary you named with --core-binary "
+                        f"({o.core_binary})" if o.core_binary else
+                        f"the first of {' / '.join(spec[0])} found on PATH")
+            which_zh = (f"你用 --core-binary 指定的二进制（{o.core_binary}）"
+                        if o.core_binary else
+                        f"PATH 中第一个找到的 {' / '.join(spec[0])}")
             lines.append(_t(
                 lang,
-                f"- Local only: run `{' '.join(argv or [])}` if "
-                f"{' / '.join(spec[0])} is on PATH (that binary is an "
-                "external program; proxy-doctor sends it nothing over "
-                "the network, but cannot control what it itself does).",
-                f"- 仅本地：若 PATH 中有 {' / '.join(spec[0])}，运行 "
-                f"`{' '.join(argv or [])}`（该二进制是外部程序；"
-                "proxy-doctor 不向它发送任何网络数据，但无法控制它自身的行为）。"))
+                f"- Local only: run `{' '.join(argv or [])}` using "
+                f"{which_en} (that binary is an external program; "
+                "proxy-doctor sends it nothing over the network, but "
+                "cannot control what it itself does).",
+                f"- 仅本地：使用{which_zh}运行 `{' '.join(argv or [])}`"
+                "（该二进制是外部程序；proxy-doctor 不向它发送任何网络"
+                "数据，但无法控制它自身的行为）。"))
     if "node" not in o.skip:
         for node in plan.nodes:
             if node.transport == "udp":

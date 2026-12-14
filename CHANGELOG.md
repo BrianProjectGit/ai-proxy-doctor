@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-15
+
+### Fixed
+
+- **Live privacy disclosure matches actual endpoints (audit H5)**
+  README and docs/live-verification.md named stale defaults (ipify,
+  baidu/google); they now name the code defaults (Cloudflare
+  1.1.1.1/cdn-cgi/trace + fallback, www.gov.cn / en.wikipedia.org).
+  Disclosure now names the --core-binary binary actually run, DoH
+  display discloses a redacted query string, and egress URL display
+  redacts token-bearing paths. Tests assert docs/disclosure endpoints
+  equal the code constants.
+
+
 ## [0.15.2] - 2026-12-15
 
 ### Fixed

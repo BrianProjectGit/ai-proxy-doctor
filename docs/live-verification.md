@@ -49,7 +49,8 @@ findings (`live/...` codes), never crashes. Exit 0 clean, 1 errors
    (Hysteria2/TUIC/WireGuard, QUIC/KCP transports) send nothing and
    are reported skipped. At most `--max-nodes` (default 20) probed.
 3. **egress** — only with `--egress` (default endpoint
-   `https://api.ipify.org?format=json`) or `--egress-url URL`
+   Cloudflare `https://1.1.1.1/cdn-cgi/trace`, fallback
+   `https://cloudflare.com/cdn-cgi/trace`) or `--egress-url URL`
    (http/https, no URL credentials). Fetches direct, then via the
    config's local mixed/http/socks inbound (HTTP CONNECT or SOCKS5
    no-auth; HTTPS certificates verified), compares IPs. Same IP =
@@ -63,8 +64,8 @@ findings (`live/...` codes), never crashes. Exit 0 clean, 1 errors
    mode only — config DoH endpoints vs system resolver for the
    foreign domain, labelled as unable to prove/rule out a leak.
 5. **fakeip** — with a local DNS inbound (sing-box `dns` inbound,
-   mihomo `dns.listen`), query CN (default `www.baidu.com`) and
-   foreign (default `www.google.com`) domains and check answers
+   mihomo `dns.listen`), query CN (default `www.gov.cn`) and
+   foreign (default `en.wikipedia.org`) domains and check answers
    against the configured FakeIP ranges. No inbound = skip;
    silent inbound = warning (core probably not running).
 
