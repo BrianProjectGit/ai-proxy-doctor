@@ -425,6 +425,23 @@ def _validate_egress_url(url: str) -> str | None:
     if parts.username or parts.password:
         return ("--egress-url must not contain credentials "
                 "(user:password@); they would be sent to the endpoint")
+    # SSRF guard: an IP-literal host must be globally routable.
+    # Private/link-local/CGNAT/site-local (fec0::/10)/loopback
+    # literals would make live probe internal services.
+    try:
+        ip = ipaddress.ip_address(parts.hostname)
+    except ValueError:
+        ip = None
+    _blocked = ("fec0::/10", "100.64.0.0/10", "192.0.0.0/24",
+                "198.18.0.0/15", "240.0.0.0/4", "::/128")
+    if ip is not None and (not ip.is_global or any(
+            ip in ipaddress.ip_network(n) for n in _blocked
+            if ip.version == ipaddress.ip_network(n).version)):
+        return ("--egress-url host is a non-public IP literal; "
+                "refusing to probe internal addresses")
+    if parts.hostname.lower() in ("localhost",) or \
+            parts.hostname.lower().endswith(".local"):
+        return "--egress-url host must be a public endpoint"
     return None
 
 
@@ -476,6 +493,15 @@ def _split_host_port(value: Any, default_port: int | None = None
     if ":" in text:  # bare IPv6 without port
         return (text, default_port) if default_port else None
     return (text, default_port) if default_port else None
+
+
+def _is_loopback_host(host: str) -> bool:
+    if host.lower() in ("localhost", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _connect_host(listen: Any) -> str:
@@ -707,9 +733,12 @@ def extract_local_proxy(config: Any, core: str) -> LocalProxy | None:
 
     def add(kind: str, host: Any, port: Any, auth: bool, path: str) -> None:
         p = _coerce_port(port)
-        if p is not None:
+        connect = _connect_host(host)
+        # Only probe loopback inbounds: a config naming a LAN/public
+        # host must not turn live mode into a third-party prober.
+        if p is not None and _is_loopback_host(connect):
             candidates.append(LocalProxy(kind=kind,
-                                         host=_connect_host(host), port=p,
+                                         host=connect, port=p,
                                          auth_required=bool(auth), path=path))
 
     if core == "sing-box":
@@ -777,13 +806,15 @@ def extract_dns_inbound(config: Any, core: str) -> DnsInbound | None:
             ib = _as_dict(ib)
             if str(ib.get("type", "")).lower() == "dns":
                 port = _coerce_port(ib.get("listen_port")) or 53
-                return DnsInbound(host=_connect_host(ib.get("listen")),
-                                  port=port, path=f"inbounds[{i}]")
+                host = _connect_host(ib.get("listen"))
+                if _is_loopback_host(host):
+                    return DnsInbound(host=host, port=port,
+                                      path=f"inbounds[{i}]")
     elif core == "mihomo":
         dns = _as_dict(cfg.get("dns"))
         if dns.get("enable") is not False and dns.get("listen"):
             parsed = _split_host_port(dns["listen"], 53)
-            if parsed:
+            if parsed and _is_loopback_host(_connect_host(parsed[0])):
                 return DnsInbound(host=_connect_host(parsed[0]),
                                   port=parsed[1], path="dns.listen")
     return None
@@ -1269,7 +1300,8 @@ def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
     started = time.monotonic()
     try:
         proc = deps.run(argv, capture_output=True, text=True,
-                        timeout=o.timeout, check=False)
+                        errors="replace", timeout=o.timeout,
+                        check=False)
     except subprocess.TimeoutExpired:
         return LiveCheck("binary", "fail", [_finding(
             lang, Severity.ERROR, "live/binary-timeout",
@@ -1294,8 +1326,8 @@ def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
             hint_zh="检查二进制路径和权限。")],
             {"argv": argv, "error": str(exc)})
     elapsed_ms = round((time.monotonic() - started) * 1000, 1)
-    stdout = getattr(proc, "stdout", "") or ""
-    stderr = getattr(proc, "stderr", "") or ""
+    stdout = (getattr(proc, "stdout", "") or "")[:65536]
+    stderr = (getattr(proc, "stderr", "") or "")[:65536]
     if plan.core == "wireguard":
         # wg-quick strip prints the private key: discard stdout entirely.
         shown = redact_output(stderr)
@@ -2402,8 +2434,10 @@ def parse_dns_response(data: bytes) -> dict[str, Any]:
         raise ValueError("DNS response too short")
     qid, flags, qd, an, _ns, _ar = struct.unpack("!HHHHHH", data[:12])
     offset = 12
+    questions: list[str] = []
     for _ in range(qd):
         _name, offset = _read_dns_name(data, offset)
+        questions.append(_name.lower().rstrip("."))
         offset += 4
         if offset > len(data):
             raise ValueError("truncated DNS question")
@@ -2431,6 +2465,7 @@ def parse_dns_response(data: bytes) -> dict[str, Any]:
                         "ttl": ttl, "data": value})
         offset += rdlen
     return {"id": qid, "rcode": flags & 0x000F,
+            "qr": bool(flags & 0x8000), "questions": questions,
             "truncated": bool(flags & 0x0200), "answers": answers}
 
 
@@ -2450,11 +2485,17 @@ def _dns_udp(host: str, port: int, name: str,
                 raise TimeoutError(
                     f"no DNS answer from {host}:{port} within {timeout:g}s")
             sock.settimeout(remaining)
-            data, _addr = sock.recvfrom(4096)
-            result = parse_dns_response(data)
-            if result["id"] == qid:
+            data, addr = sock.recvfrom(4096)
+            try:
+                result = parse_dns_response(data)
+            except ValueError:
+                continue
+            if (result["id"] == qid and result.get("qr")
+                    and addr[1] == port
+                    and name.lower().rstrip(".")
+                    in result.get("questions", [])):
                 return result
-            # Stray/mismatched packet: keep waiting until deadline.
+            # Stray/spoofed/mismatched packet: keep waiting.
     finally:
         sock.close()
 

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.6] - 2026-12-15
+
+### Fixed
+
+- **Live SSRF/loopback/DNS-response hardening**
+  Egress URL rejects non-public IP literals (incl. fec0::/10,
+  CGNAT, metadata) and localhost/.local; local proxy and DNS
+  inbound extraction only probes loopback; DNS UDP replies must
+  match id + QR + source port + qname; core-binary output capped
+  and decode-replaced.
+
+
 ## [0.17.5] - 2026-12-15
 
 ### Fixed
