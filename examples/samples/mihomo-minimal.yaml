@@ -1,0 +1,28 @@
+# Minimal legit mihomo config (fake credentials, see README.md).
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+external-controller: 127.0.0.1:9090
+secret: "fake-secret-for-sample-only"
+
+proxies:
+  - name: "HK-01"
+    type: ss
+    server: hk1.example.com
+    port: 8388
+    cipher: aes-256-gcm
+    password: "fake-password-hk01"
+    udp: true
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - HK-01
+      - DIRECT
+
+rules:
+  - DOMAIN-SUFFIX,example.com,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,PROXY

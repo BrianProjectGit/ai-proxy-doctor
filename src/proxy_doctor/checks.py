@@ -310,6 +310,7 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
         lambda: _check_secrets(ctx, cfg),
         lambda: _check_clash_mode(ctx, cfg, route_rules, dns_rules,
                                   outbounds, endpoints, dns_servers, dns, route),
+        lambda: _check_deep(ctx, cfg),
     ]
     for group in groups:
         try:
@@ -1825,3 +1826,1798 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
                         "cache fake addresses across mode/network switches.",
                         path=path,
                         hint='Add "rewrite_ttl": 1 to the FakeIP rule.')
+
+
+# --------------------------------------------------------------------------- #
+# Deep field checks (data-driven; definitions in field_defs.py)
+# --------------------------------------------------------------------------- #
+# Every code below is defined in field_defs.DEFS with severity + en/zh
+# beginner text + example. This engine only decides whether a definition
+# fires. Field facts come from the official sing-box configuration docs;
+# see docs/field-inventory-singbox.md.
+
+import base64 as _base64
+
+
+def _deep_add(ctx, code, path, value="", type_="", tag=""):
+    from .field_defs import BY_CODE
+
+    d = BY_CODE[code]
+    message = (d.problem.replace("{value}", _clean(value))
+               .replace("{type}", _clean(type_))
+               .replace("{tag}", _clean(tag))
+               .replace("{field}", ""))
+    ctx.add(Severity(d.severity), code, message, path=path, hint=d.fix)
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _port_ok(v):
+    return _is_int(v) and 1 <= v <= 65535
+
+
+_DUR_PART = re.compile(r"(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)")
+_DUR_MULT = {"ns": 1e-9, "us": 1e-6, "µs": 1e-6, "ms": 0.001,
+             "s": 1.0, "m": 60.0, "h": 3600.0}
+
+
+def _dur(v):
+    """Go duration ('300ms', '1m30s', '24h') or plain seconds -> float|None.
+
+    sing-box durations do not include days in Go format, but rule-set
+    update_interval examples use '24h'; a trailing 'd' is accepted by some
+    fields (dashboard update_interval default '1d'), so accept it too.
+    """
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if v == v else None
+    if not isinstance(v, str) or not v.strip():
+        return None
+    text = v.strip().lower()
+    if text.endswith("d") and text[:-1].replace(".", "", 1).isdigit():
+        return float(text[:-1]) * 86400
+    total, pos = 0.0, 0
+    for m in _DUR_PART.finditer(text):
+        if m.start() != pos:
+            return None
+        total += float(m.group(1)) * _DUR_MULT[m.group(2)]
+        pos = m.end()
+    return total if pos == len(text) and pos > 0 else None
+
+
+def _cidr_ok(v):
+    try:
+        ipaddress.ip_network(str(v), strict=False)
+        return True
+    except ValueError:
+        return False
+
+
+def _mac_ok(v):
+    return bool(re.fullmatch(
+        r"[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}", str(v).strip()))
+
+
+def _b64_32(v):
+    if not isinstance(v, str) or not v.strip():
+        return False
+    text = v.strip()
+    try:
+        raw = _base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except Exception:  # noqa: BLE001 - malformed base64
+        return False
+    return len(raw) == 32
+
+
+def _size_ok(v):
+    if _is_int(v):
+        return v > 0
+    if isinstance(v, str):
+        return bool(re.fullmatch(
+            r"\d+(?:\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB)?", v.strip(),
+            re.IGNORECASE))
+    return False
+
+
+def _headers_bad(v):
+    return not isinstance(v, dict) or any(
+        not isinstance(x, (str, int, float)) and not (
+            isinstance(x, list)
+            and all(isinstance(i, str) for i in x))
+        for x in v.values())
+
+
+_SS_METHODS = {
+    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm",
+    "2022-blake3-chacha20-poly1305", "none", "aes-128-gcm", "aes-192-gcm",
+    "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
+}
+_SS_LEGACY = {
+    "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "aes-128-cfb",
+    "aes-192-cfb", "aes-256-cfb", "rc4-md5", "chacha20-ietf", "xchacha20",
+}
+_TLS_REQUIRED_OUT = {"trojan", "anytls", "shadowtls", "hysteria",
+                     "hysteria2", "tuic", "naive"}
+_TLS_REQUIRED_IN = {"trojan", "anytls", "naive", "hysteria", "shadowtls",
+                    "tuic", "hysteria2"}
+_SERVER_OUT = {"socks", "http", "shadowsocks", "vmess", "trojan",
+               "hysteria", "vless", "shadowtls", "tuic", "hysteria2",
+               "anytls", "naive", "ssh", "wireguard"}
+_PASSWORD_OUT = {"shadowsocks", "trojan", "anytls"}
+_KNOWN_OUT = _SERVER_OUT | {"direct", "block", "dns", "tor", "selector",
+                            "urltest", "bridge", "snell", "tailcat"}
+_KNOWN_IN = {"direct", "mixed", "socks", "http", "shadowsocks", "vmess",
+             "trojan", "naive", "hysteria", "shadowtls", "tuic",
+             "hysteria2", "vless", "anytls", "tun", "tproxy", "redirect",
+             "cloudflared", "snell", "tailcat"}
+_KNOWN_DNS = {"udp", "tcp", "tls", "https", "quic", "h3", "local", "hosts",
+              "fakeip", "dhcp", "mdns", "rcode", "tailscale", "resolved",
+              "openvpn", "openconnect"}
+_KNOWN_ENDPOINT = {"wireguard", "tailscale", "openvpn-client",
+                   "openvpn-server", "openconnect", "masque-client",
+                   "masque-server"}
+_KNOWN_SERVICE = {"api", "derp", "resolved", "ssm-api", "ccm", "ocm",
+                  "hysteria-realm", "observability"}
+_TOP_KEYS = {"log", "dns", "ntp", "inbounds", "outbounds", "endpoints",
+             "route", "experimental", "services", "certificate",
+             "certificate_providers", "http_clients", "network_namespaces",
+             "$schema"}
+
+
+def _check_deep(ctx, cfg):
+    inbounds = _dicts(cfg.get("inbounds"))
+    outbounds = _dicts(cfg.get("outbounds"))
+    endpoints = _dicts(cfg.get("endpoints"))
+    services = _dicts(cfg.get("services"))
+    dns = cfg.get("dns") if isinstance(cfg.get("dns"), dict) else {}
+    route = cfg.get("route") if isinstance(cfg.get("route"), dict) else {}
+    dns_servers = _dicts(dns.get("servers"))
+    dns_rules = _dicts(dns.get("rules"))
+    route_rules = _dicts(route.get("rules"))
+    rule_sets = _dicts(route.get("rule_set"))
+    http_clients = _dicts(cfg.get("http_clients"))
+    cert_providers = _dicts(cfg.get("certificate_providers"))
+    S = {
+        "inbound_tags": set(_tags(inbounds)),
+        "outbound_tags": set(_tags(outbounds)) | set(_tags(endpoints)),
+        "dns_tags": set(_tags(dns_servers)),
+        "rule_set_tags": set(_tags(rule_sets)),
+        "http_client_tags": set(_tags(http_clients)),
+        "cert_tags": set(_tags(cert_providers)),
+        "endpoint_by_tag": _by_tag(endpoints),
+        "inbound_by_tag": _by_tag(inbounds),
+        "outbound_by_tag": _by_tag(list(outbounds) + list(endpoints)),
+    }
+    _deep_config_shape(ctx, cfg)
+    for section, items in (("endpoints", endpoints), ("services", services),
+                           ("http_clients", http_clients),
+                           ("certificate_providers", cert_providers)):
+        _check_duplicate_tags(ctx, section, items)
+    _deep_outbounds(ctx, outbounds, S)
+    _deep_inbounds(ctx, inbounds, S)
+    _deep_tls_transport_mux(ctx, cfg, inbounds, outbounds, services,
+                            dns_servers, http_clients, S)
+    _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S)
+    _deep_dns(ctx, cfg, dns, dns_servers, dns_rules, S)
+    _deep_route(ctx, cfg, route, route_rules, rule_sets, S)
+    _deep_endpoints_services(ctx, endpoints, services, S)
+    _deep_experimental(ctx, cfg, dns_servers, S)
+    _deep_unused(ctx, cfg, outbounds, dns_servers, rule_sets, route, dns, S)
+
+
+def _deep_config_shape(ctx, cfg):
+    for key in cfg:
+        if key not in _TOP_KEYS:
+            _deep_add(ctx, "config/unknown-top-level-key", str(key), value=key)
+    for section in ("inbounds", "outbounds", "endpoints", "services",
+                    "http_clients", "certificate_providers"):
+        value = cfg.get(section)
+        if value is not None and not isinstance(value, list):
+            _deep_add(ctx, "config/section-not-list", section, value=section)
+        elif isinstance(value, list):
+            for i, item in enumerate(value):
+                if not isinstance(item, dict):
+                    _deep_add(ctx, "config/item-not-object",
+                              f"{section}[{i}]", value=section)
+    for section in ("log", "dns", "ntp", "route", "experimental"):
+        value = cfg.get(section)
+        if value is not None and not isinstance(value, dict):
+            _deep_add(ctx, "config/section-not-object", section, value=section)
+    dns = cfg.get("dns") if isinstance(cfg.get("dns"), dict) else {}
+    route = cfg.get("route") if isinstance(cfg.get("route"), dict) else {}
+    for name, value in (("dns.servers", dns.get("servers")),
+                        ("dns.rules", dns.get("rules")),
+                        ("route.rules", route.get("rules")),
+                        ("route.rule_set", route.get("rule_set"))):
+        if value is not None and not isinstance(value, list):
+            _deep_add(ctx, "config/section-not-list", name, value=name)
+        elif isinstance(value, list):
+            for i, item in enumerate(value):
+                if not isinstance(item, dict):
+                    _deep_add(ctx, "config/item-not-object", f"{name}[{i}]",
+                              value=name)
+
+
+def _tls_enabled(item):
+    tls = item.get("tls")
+    return isinstance(tls, dict) and tls.get("enabled") is True
+
+
+def _deep_outbounds(ctx, outbounds, S):
+    for i, ob in enumerate(outbounds):
+        p = f"outbounds[{i}]"
+        t = str(ob.get("type", "")).lower()
+        if t and t not in _KNOWN_OUT:
+            _deep_add(ctx, "outbound/unknown-type", f"{p}.type", value=t)
+        if t in _SERVER_OUT:
+            if not ob.get("server"):
+                # hysteria2 realm mode has no server (docs: conflicts)
+                if not (t == "hysteria2" and isinstance(ob.get("realm"), dict)):
+                    _deep_add(ctx, "outbound/server-required", f"{p}.server")
+            if ob.get("server_port") is None:
+                if t != "ssh" and not ob.get("server_ports") and not (
+                        t == "hysteria2" and isinstance(ob.get("realm"), dict)):
+                    _deep_add(ctx, "outbound/server-port-required",
+                              f"{p}.server_port")
+            elif not _port_ok(ob.get("server_port")):
+                _deep_add(ctx, "outbound/server-port-invalid",
+                          f"{p}.server_port", value=ob.get("server_port"))
+        if t in _PASSWORD_OUT and not ob.get("password"):
+            _deep_add(ctx, "outbound/password-required", f"{p}.password")
+        if t == "shadowtls" and _is_int(ob.get("version")) \
+                and ob["version"] in (2, 3) and not ob.get("password"):
+            _deep_add(ctx, "outbound/password-required", f"{p}.password")
+        network = ob.get("network")
+        if network and str(network).lower() not in ("tcp", "udp"):
+            _deep_add(ctx, "outbound/network-unknown", f"{p}.network",
+                      value=network)
+        if t in _TLS_REQUIRED_OUT and not _tls_enabled(ob):
+            _deep_add(ctx, "outbound/tls-required", f"{p}.tls", type_=t)
+        if t == "tuic":
+            uuid = ob.get("uuid")
+            if not uuid:
+                ctx.add(Severity.ERROR, "outbound/uuid-missing",
+                        f"TUIC outbound '{ob.get('tag', i)}' has no uuid.",
+                        path=f"{p}.uuid")
+            elif not _UUID_RE.match(str(uuid)):
+                ctx.add(Severity.ERROR, "outbound/uuid-malformed",
+                        f"TUIC outbound uuid '{uuid}' is not a valid UUID.",
+                        path=f"{p}.uuid")
+        # shadowsocks
+        if t == "shadowsocks":
+            method = str(ob.get("method", "")).lower()
+            if not method:
+                _deep_add(ctx, "outbound/shadowsocks-method-required",
+                          f"{p}.method")
+            elif method == "none":
+                _deep_add(ctx, "outbound/shadowsocks-method-none",
+                          f"{p}.method", value=method)
+            elif method in _SS_LEGACY:
+                _deep_add(ctx, "outbound/shadowsocks-method-legacy",
+                          f"{p}.method", value=method)
+            elif method not in _SS_METHODS:
+                _deep_add(ctx, "outbound/shadowsocks-method-unknown",
+                          f"{p}.method", value=method)
+            plugin = ob.get("plugin")
+            if plugin and str(plugin) not in ("obfs-local", "v2ray-plugin"):
+                _deep_add(ctx, "outbound/shadowsocks-plugin-unknown",
+                          f"{p}.plugin", value=plugin)
+            if ob.get("plugin_opts") and not plugin:
+                _deep_add(ctx, "outbound/plugin-opts-without-plugin",
+                          f"{p}.plugin_opts")
+        if t == "vmess":
+            sec = str(ob.get("security", "")).lower()
+            if sec and sec not in ("auto", "none", "zero", "aes-128-gcm",
+                                   "chacha20-poly1305", "aes-128-ctr"):
+                _deep_add(ctx, "outbound/vmess-security-unknown",
+                          f"{p}.security", value=sec)
+            elif sec in ("none", "zero"):
+                _deep_add(ctx, "outbound/vmess-security-none",
+                          f"{p}.security", value=sec)
+            if _is_int(ob.get("alter_id")) and ob["alter_id"] > 0:
+                _deep_add(ctx, "outbound/vmess-alter-id-legacy",
+                          f"{p}.alter_id", value=ob["alter_id"])
+        if t == "vless":
+            flow = ob.get("flow")
+            if flow and str(flow) != "xtls-rprx-vision":
+                _deep_add(ctx, "outbound/vless-flow-unknown", f"{p}.flow",
+                          value=flow)
+            if flow == "xtls-rprx-vision":
+                if not _tls_enabled(ob):
+                    _deep_add(ctx, "outbound/vless-flow-without-tls",
+                              f"{p}.flow")
+                if isinstance(ob.get("transport"), dict) \
+                        and ob["transport"].get("type"):
+                    _deep_add(ctx, "outbound/vless-flow-with-transport",
+                              f"{p}.transport")
+        if t in ("vless", "vmess"):
+            pe = ob.get("packet_encoding")
+            if pe and str(pe) not in ("packetaddr", "xudp"):
+                _deep_add(ctx, "outbound/packet-encoding-unknown",
+                          f"{p}.packet_encoding", value=pe)
+        if t == "socks":
+            version = ob.get("version")
+            if version is not None and str(version) not in ("4", "4a", "5"):
+                _deep_add(ctx, "outbound/socks-version-unknown",
+                          f"{p}.version", value=version)
+        if t in ("socks", "http", "naive"):
+            if bool(ob.get("username")) != bool(ob.get("password")):
+                _deep_add(ctx, "outbound/auth-incomplete", p)
+        if t == "http":
+            path = ob.get("path")
+            if path and not str(path).startswith("/"):
+                _deep_add(ctx, "outbound/http-path-invalid", f"{p}.path",
+                          value=path)
+            version = ob.get("version")
+            if version is not None and version not in (0, 1, 2, 3):
+                _deep_add(ctx, "outbound/http-version-unknown",
+                          f"{p}.version", value=version)
+        if t == "hysteria":
+            has_up = bool(ob.get("up") or ob.get("up_mbps"))
+            has_down = bool(ob.get("down") or ob.get("down_mbps"))
+            if not (has_up and has_down):
+                _deep_add(ctx, "outbound/hysteria-bandwidth-required", p)
+            for key in ("up", "down"):
+                v = ob.get(key)
+                if v and not re.fullmatch(
+                        r"\d+(?:\.\d+)?\s*(bps|Bps|Kbps|KBps|Mbps|MBps|"
+                        r"Gbps|GBps|Tbps|TBps)", str(v).strip()):
+                    _deep_add(ctx, "outbound/hysteria-bandwidth-invalid",
+                              f"{p}.{key}", value=v)
+            for key in ("up_mbps", "down_mbps"):
+                v = ob.get(key)
+                if v is not None and (not _is_int(v) or v <= 0):
+                    _deep_add(ctx, "outbound/hysteria-bandwidth-invalid",
+                              f"{p}.{key}", value=v)
+            if ob.get("auth") and ob.get("auth_str"):
+                _deep_add(ctx, "outbound/hysteria-auth-conflict", p)
+            if ob.get("recv_window") or ob.get("recv_window_conn"):
+                _deep_add(ctx, "outbound/hysteria-recv-window-deprecated", p)
+            if ob.get("disable_mtu_discovery"):
+                _deep_add(ctx, "outbound/hysteria-mtu-discovery-deprecated", p)
+        if t == "hysteria2":
+            obfs = ob.get("obfs") if isinstance(ob.get("obfs"), dict) else {}
+            if obfs.get("type") and str(obfs["type"]) not in (
+                    "salamander", "gecko"):
+                _deep_add(ctx, "outbound/hysteria2-obfs-type-unknown",
+                          f"{p}.obfs.type", value=obfs["type"])
+            if obfs.get("type") and not obfs.get("password"):
+                _deep_add(ctx, "outbound/hysteria2-obfs-password-required",
+                          f"{p}.obfs.password")
+            up, down = ob.get("up_mbps"), ob.get("down_mbps")
+            for key, v in (("up_mbps", up), ("down_mbps", down)):
+                if v is not None and (not _is_int(v) or v < 0):
+                    _deep_add(ctx, "outbound/hysteria2-bandwidth-invalid",
+                              f"{p}.{key}", value=v)
+            if bool(up) != bool(down):
+                _deep_add(ctx, "outbound/hysteria2-bandwidth-one-sided", p)
+        if t in ("hysteria", "hysteria2"):
+            ports = ob.get("server_ports")
+            if ports:
+                for entry in _as_list(ports):
+                    m = re.fullmatch(r"(\d+):(\d+)", str(entry).strip())
+                    single = re.fullmatch(r"\d+", str(entry).strip())
+                    if m:
+                        a, b = int(m.group(1)), int(m.group(2))
+                        if not (1 <= a <= b <= 65535):
+                            _deep_add(ctx, "outbound/server-ports-invalid",
+                                      f"{p}.server_ports", value=entry)
+                    elif not (single and 1 <= int(entry) <= 65535):
+                        _deep_add(ctx, "outbound/server-ports-invalid",
+                                  f"{p}.server_ports", value=entry)
+                if ob.get("server_port") is not None:
+                    _deep_add(ctx, "outbound/server-port-and-ports", p)
+            hop = ob.get("hop_interval")
+            if hop is not None:
+                if _dur(hop) is None or _dur(hop) <= 0:
+                    _deep_add(ctx, "outbound/hop-interval-invalid",
+                              f"{p}.hop_interval", value=hop)
+                elif not ports:
+                    _deep_add(ctx, "outbound/hop-interval-without-ports",
+                              f"{p}.hop_interval")
+        if t == "tuic":
+            cc = ob.get("congestion_control")
+            if cc and str(cc) not in ("cubic", "new_reno", "bbr"):
+                _deep_add(ctx, "outbound/tuic-congestion-unknown",
+                          f"{p}.congestion_control", value=cc)
+            mode = ob.get("udp_relay_mode")
+            if mode and str(mode) not in ("native", "quic"):
+                _deep_add(ctx, "outbound/tuic-udp-relay-mode-unknown",
+                          f"{p}.udp_relay_mode", value=mode)
+            if ob.get("udp_over_stream") and mode:
+                _deep_add(ctx, "outbound/tuic-udp-over-stream-conflict", p)
+            if ob.get("zero_rtt_handshake") is True:
+                _deep_add(ctx, "outbound/tuic-zero-rtt",
+                          f"{p}.zero_rtt_handshake")
+            hb = ob.get("heartbeat")
+            if hb is not None and (_dur(hb) is None or _dur(hb) <= 0):
+                _deep_add(ctx, "outbound/tuic-heartbeat-invalid",
+                          f"{p}.heartbeat", value=hb)
+        if t == "shadowtls":
+            version = ob.get("version")
+            if version is not None and version not in (1, 2, 3):
+                _deep_add(ctx, "outbound/shadowtls-version-unknown",
+                          f"{p}.version", value=version)
+            if (version is None or version == 1) and ob.get("password"):
+                _deep_add(ctx, "outbound/shadowtls-v1-password",
+                          f"{p}.password")
+        if t == "ssh":
+            if not ob.get("host_key"):
+                _deep_add(ctx, "outbound/ssh-host-key-missing", f"{p}.host_key")
+            if ob.get("private_key") and ob.get("private_key_path"):
+                _deep_add(ctx, "outbound/ssh-key-conflict", p)
+        if t == "tor" and not ob.get("data_directory"):
+            _deep_add(ctx, "outbound/tor-data-directory-missing", p)
+        if t == "direct":
+            addr, port = ob.get("override_address"), ob.get("override_port")
+            if (addr and not _is_ip(str(addr))) or (
+                    port is not None and not _port_ok(port)):
+                _deep_add(ctx, "outbound/direct-override-invalid", p,
+                          value=addr or port)
+        if t == "wireguard":
+            _deep_add(ctx, "outbound/wireguard-outbound-deprecated", p)
+        if t in ("block", "dns"):
+            _deep_add(ctx, "outbound/block-dns-outbound-deprecated", p)
+        if t == "naive":
+            cc = ob.get("quic_congestion_control")
+            if cc and str(cc) not in ("bbr", "bbr2", "cubic", "reno"):
+                _deep_add(ctx, "outbound/naive-quic-congestion-unknown",
+                          f"{p}.quic_congestion_control", value=cc)
+            ic = ob.get("insecure_concurrency")
+            if _is_int(ic) and ic > 0:
+                _deep_add(ctx, "outbound/naive-insecure-concurrency",
+                          f"{p}.insecure_concurrency", value=ic)
+        if t in ("selector", "urltest"):
+            members = [str(m) for m in _as_list(ob.get("outbounds"))]
+            if len(members) == 1:
+                _deep_add(ctx, "outbound/group-single-member", p)
+            tag = _scalar_str(ob.get("tag"))
+            if tag and tag in members:
+                _deep_add(ctx, "outbound/group-self-reference", p)
+        if t == "urltest":
+            url = ob.get("url")
+            if url and not str(url).startswith(("http://", "https://")):
+                _deep_add(ctx, "outbound/urltest-url-invalid", f"{p}.url",
+                          value=url)
+            tol = ob.get("tolerance")
+            if tol is not None and (not _is_int(tol) or tol < 0):
+                _deep_add(ctx, "outbound/urltest-tolerance-invalid",
+                          f"{p}.tolerance", value=tol)
+            for key in ("interval", "idle_timeout"):
+                v = ob.get(key)
+                if v is not None and (_dur(v) is None or _dur(v) <= 0):
+                    _deep_add(ctx, "outbound/urltest-interval-invalid",
+                              f"{p}.{key}", value=v)
+    # group cycles (selector/urltest referencing each other)
+    groups = {_scalar_str(o.get("tag")): [str(m) for m in _as_list(
+        o.get("outbounds"))] for o in outbounds
+        if str(o.get("type", "")).lower() in ("selector", "urltest")
+        and _scalar_str(o.get("tag"))}
+    for start in groups:
+        stack, seen = list(groups[start]), set()
+        while stack:
+            node = stack.pop()
+            if node == start and start not in groups.get(start, []):
+                _deep_add(ctx, "outbound/group-cycle", "outbounds")
+                return
+            if node in seen:
+                continue
+            seen.add(node)
+            stack.extend(groups.get(node, []))
+
+
+_USER_IN = {"mixed", "socks", "http", "shadowsocks", "vmess", "trojan",
+            "naive", "shadowtls", "tuic", "hysteria", "hysteria2",
+            "vless", "anytls"}
+
+
+def _deep_inbounds(ctx, inbounds, S):
+    seen_ports = {}
+    for i, ib in enumerate(inbounds):
+        p = f"inbounds[{i}]"
+        t = str(ib.get("type", "")).lower()
+        if t and t not in _KNOWN_IN:
+            _deep_add(ctx, "inbound/unknown-type", f"{p}.type", value=t)
+        if t != "tun":
+            port = ib.get("listen_port")
+            if port is not None and not _port_ok(port):
+                _deep_add(ctx, "inbound/listen-port-invalid",
+                          f"{p}.listen_port", value=port)
+            if port is None and t in _KNOWN_IN:
+                _deep_add(ctx, "inbound/listen-port-missing",
+                          f"{p}.listen_port")
+            listen = _scalar_str(ib.get("listen"))
+            if listen and not _is_ip(listen):
+                _deep_add(ctx, "inbound/listen-address-invalid",
+                          f"{p}.listen", value=listen)
+            if _port_ok(port):
+                key = (listen or "::", port)
+                if key in seen_ports:
+                    _deep_add(ctx, "inbound/listen-port-conflict", p)
+                seen_ports[key] = i
+        if t in _TLS_REQUIRED_IN and not _tls_enabled(ib):
+            _deep_add(ctx, "inbound/tls-required", f"{p}.tls", type_=t)
+        # users
+        users = _dicts(ib.get("users"))
+        if t in _USER_IN and ib.get("users") is not None and not users:
+            _deep_add(ctx, "inbound/users-empty", f"{p}.users")
+        names = []
+        for j, user in enumerate(users):
+            up = f"{p}.users[{j}]"
+            name = _scalar_str(user.get("name") or user.get("username"))
+            if name:
+                if name in names:
+                    _deep_add(ctx, "inbound/duplicate-username", up,
+                              value=name)
+                names.append(name)
+            uuid = user.get("uuid")
+            if t in ("vmess", "vless", "tuic"):
+                if uuid and not _UUID_RE.match(str(uuid)):
+                    _deep_add(ctx, "inbound/user-uuid-malformed",
+                              f"{up}.uuid", value=uuid)
+                elif not uuid:
+                    _deep_add(ctx, "inbound/user-credential-missing", up)
+            elif t in ("trojan", "anytls", "shadowtls", "hysteria2"):
+                if not user.get("password"):
+                    _deep_add(ctx, "inbound/user-credential-missing", up)
+            elif t == "hysteria":
+                if not (user.get("auth") or user.get("auth_str")):
+                    _deep_add(ctx, "inbound/user-credential-missing", up)
+            elif t == "shadowsocks":
+                if not user.get("password"):
+                    _deep_add(ctx, "inbound/user-credential-missing", up)
+            elif t in ("mixed", "socks", "http", "naive"):
+                if bool(user.get("username")) != bool(user.get("password")):
+                    _deep_add(ctx, "inbound/user-credential-missing", up)
+        if t == "shadowsocks":
+            method = str(ib.get("method", "")).lower()
+            if not method:
+                _deep_add(ctx, "inbound/shadowsocks-method-required",
+                          f"{p}.method")
+            if not users and not ib.get("password"):
+                _deep_add(ctx, "inbound/shadowsocks-no-password",
+                          f"{p}.password")
+            if ib.get("managed") is True and method not in (
+                    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm"):
+                _deep_add(ctx, "inbound/managed-method",
+                          f"{p}.method", value=method)
+        if t == "direct":
+            addr, port = ib.get("override_address"), ib.get("override_port")
+            if (addr and not _is_ip(str(addr))) or (
+                    port is not None and not _port_ok(port)):
+                _deep_add(ctx, "inbound/direct-override-invalid", p,
+                          value=addr or port)
+            network = ib.get("network")
+            if network and str(network).lower() not in ("tcp", "udp"):
+                _deep_add(ctx, "inbound/network-unknown", f"{p}.network",
+                          value=network)
+        if t in ("mixed", "socks", "http") and ib.get("set_system_proxy"):
+            _deep_add(ctx, "inbound/set-system-proxy", f"{p}.set_system_proxy")
+        if t == "tun":
+            stack = ib.get("stack")
+            if stack and str(stack) not in ("system", "gvisor", "mixed"):
+                _deep_add(ctx, "inbound/tun-stack-unknown", f"{p}.stack",
+                          value=stack)
+            for key, code in (("address", "inbound/tun-address-invalid"),
+                              ("route_address",
+                               "inbound/tun-route-address-invalid"),
+                              ("route_exclude_address",
+                               "inbound/tun-route-exclude-invalid")):
+                for entry in _as_list(ib.get(key)):
+                    if not _cidr_ok(entry):
+                        _deep_add(ctx, code, f"{p}.{key}", value=entry)
+            for entry in _as_list(ib.get("loopback_address")):
+                if not _is_ip(str(entry)):
+                    _deep_add(ctx, "inbound/tun-loopback-invalid",
+                              f"{p}.loopback_address", value=entry)
+            if ib.get("strict_route") and not ib.get("auto_route"):
+                _deep_add(ctx, "inbound/tun-strict-without-auto-route", p)
+            if (ib.get("route_address") or ib.get("route_exclude_address")) \
+                    and not ib.get("auto_route"):
+                _deep_add(ctx, "inbound/tun-route-address-without-auto-route",
+                          p)
+            if ib.get("inet4_address") or ib.get("inet6_address"):
+                _deep_add(ctx, "inbound/tun-inet-address-deprecated", p)
+            for key in ("include_mac_address", "exclude_mac_address"):
+                for entry in _as_list(ib.get(key)):
+                    if not _mac_ok(entry):
+                        _deep_add(ctx, "inbound/tun-mac-invalid",
+                                  f"{p}.{key}", value=entry)
+        if t == "shadowtls":
+            hs = ib.get("handshake") if isinstance(
+                ib.get("handshake"), dict) else {}
+            if not hs.get("server"):
+                _deep_add(ctx, "inbound/shadowtls-handshake-missing",
+                          f"{p}.handshake")
+            elif hs.get("server_port") is not None and not _port_ok(
+                    hs.get("server_port")):
+                _deep_add(ctx, "inbound/shadowtls-handshake-missing",
+                          f"{p}.handshake.server_port",
+                          value=hs.get("server_port"))
+            if not ib.get("detour"):
+                _deep_add(ctx, "inbound/shadowtls-detour-missing",
+                          f"{p}.detour")
+        if t == "hysteria2":
+            obfs = ib.get("obfs") if isinstance(ib.get("obfs"), dict) else {}
+            if obfs.get("type") and str(obfs["type"]) not in (
+                    "salamander", "gecko"):
+                _deep_add(ctx, "inbound/hysteria2-obfs-type-unknown",
+                          f"{p}.obfs.type", value=obfs["type"])
+            if obfs.get("type") and not obfs.get("password"):
+                _deep_add(ctx, "inbound/hysteria2-obfs-password-required",
+                          f"{p}.obfs.password")
+            masq = ib.get("masquerade")
+            if masq and not str(masq).startswith(("http://", "https://")):
+                _deep_add(ctx, "inbound/hysteria2-masquerade-invalid",
+                          f"{p}.masquerade", value=masq)
+        if t == "anytls":
+            for line in _as_list(ib.get("padding_scheme")):
+                if not re.fullmatch(
+                        r"(stop=\d+|\d+=\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)",
+                        str(line).strip()):
+                    _deep_add(ctx, "inbound/anytls-padding-scheme-invalid",
+                              f"{p}.padding_scheme", value=line)
+        if t == "tuic":
+            cc = ib.get("congestion_control")
+            if cc and str(cc) not in ("cubic", "new_reno", "bbr"):
+                _deep_add(ctx, "inbound/tuic-congestion-unknown",
+                          f"{p}.congestion_control", value=cc)
+            if ib.get("zero_rtt_handshake") is True:
+                _deep_add(ctx, "inbound/tuic-zero-rtt",
+                          f"{p}.zero_rtt_handshake")
+            at = ib.get("auth_timeout")
+            if at is not None and (_dur(at) is None or _dur(at) <= 0):
+                _deep_add(ctx, "inbound/auth-timeout-invalid",
+                          f"{p}.auth_timeout", value=at)
+        if t == "naive":
+            cc = ib.get("quic_congestion_control")
+            if cc and str(cc) not in ("bbr", "bbr2", "cubic", "reno"):
+                _deep_add(ctx, "inbound/naive-quic-congestion-unknown",
+                          f"{p}.quic_congestion_control", value=cc)
+        # listen fields (all inbounds)
+        for key in ("sniff", "sniff_override_destination", "sniff_timeout",
+                    "domain_strategy", "udp_disable_domain_unmapping"):
+            if key in ib:
+                _deep_add(ctx, "inbound/legacy-sniff-fields", f"{p}.{key}",
+                          value=key)
+        detour = _scalar_str(ib.get("detour"))
+        if detour and detour not in S["inbound_tags"]:
+            _deep_add(ctx, "inbound/detour-undefined", f"{p}.detour",
+                      value=detour)
+        ut = ib.get("udp_timeout")
+        if ut is not None and (_dur(ut) is None or _dur(ut) <= 0):
+            _deep_add(ctx, "inbound/udp-timeout-invalid", f"{p}.udp_timeout",
+                      value=ut)
+        if ib.get("disable_tcp_keep_alive") and (
+                ib.get("tcp_keep_alive") or ib.get("tcp_keep_alive_interval")):
+            _deep_add(ctx, "inbound/tcp-keep-alive-conflict", p)
+        for key in ("tcp_keep_alive", "tcp_keep_alive_interval"):
+            v = ib.get(key)
+            if v is not None and (_dur(v) is None or _dur(v) <= 0):
+                _deep_add(ctx, "inbound/tcp-keep-alive-invalid",
+                          f"{p}.{key}", value=v)
+
+
+_CIPHERS = {
+    "TLS_RSA_WITH_RC4_128_SHA", "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+    "TLS_RSA_WITH_AES_128_CBC_SHA", "TLS_RSA_WITH_AES_256_CBC_SHA",
+    "TLS_RSA_WITH_AES_128_CBC_SHA256", "TLS_RSA_WITH_AES_128_GCM_SHA256",
+    "TLS_RSA_WITH_AES_256_GCM_SHA384",
+    "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
+    "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+    "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
+    "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+    "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+    "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+    "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+    "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+    "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+    "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+    "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+    "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+    "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+    "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305",
+    "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305",
+    "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+    "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+    "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384",
+    "TLS_CHACHA20_POLY1305_SHA256",
+}
+_CURVES = {"P256", "P384", "P521", "X25519"}
+_UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios",
+         "android", "random", "randomized"}
+_TLS_VERSIONS = {"1.0": 10, "1.1": 11, "1.2": 12, "1.3": 13}
+
+
+def _deep_tls(ctx, tls, p, is_server, S):
+    if not isinstance(tls, dict) or not tls:
+        return
+    if tls.get("enabled") is not True and any(
+            k in tls for k in ("server_name", "insecure", "alpn",
+                               "certificate", "certificate_path", "reality",
+                               "utls", "ech", "min_version", "max_version")):
+        _deep_add(ctx, "tls/disabled-with-fields", p)
+    for key, code in (("min_version", "tls/min-version-unknown"),
+                      ("max_version", "tls/max-version-unknown")):
+        v = tls.get(key)
+        if v and str(v) not in _TLS_VERSIONS:
+            _deep_add(ctx, code, f"{p}.{key}", value=v)
+    lo = _TLS_VERSIONS.get(str(tls.get("min_version", "")))
+    hi = _TLS_VERSIONS.get(str(tls.get("max_version", "")))
+    if lo and hi and lo > hi:
+        _deep_add(ctx, "tls/version-range-inverted", p)
+    if (lo and lo < 12) or (hi and hi < 12):
+        _deep_add(ctx, "tls/old-version", p,
+                  value=tls.get("min_version") or tls.get("max_version"))
+    for suite in _as_list(tls.get("cipher_suites")):
+        if str(suite) not in _CIPHERS:
+            _deep_add(ctx, "tls/cipher-suite-unknown", f"{p}.cipher_suites",
+                      value=suite)
+    for curve in _as_list(tls.get("curve_preferences")):
+        if str(curve) not in _CURVES:
+            _deep_add(ctx, "tls/curve-preference-unknown",
+                      f"{p}.curve_preferences", value=curve)
+    alpn = [str(a) for a in _as_list(tls.get("alpn"))]
+    if len(alpn) != len(set(alpn)):
+        _deep_add(ctx, "tls/alpn-duplicate", f"{p}.alpn")
+    if any(not a.strip() for a in alpn):
+        _deep_add(ctx, "tls/alpn-empty", f"{p}.alpn")
+    if tls.get("disable_sni") and tls.get("server_name"):
+        _deep_add(ctx, "tls/disable-sni-with-server-name", p)
+    if tls.get("server_name") and _is_ip(str(tls["server_name"])):
+        _deep_add(ctx, "tls/server-name-is-ip", f"{p}.server_name",
+                  value=tls["server_name"])
+    if tls.get("certificate") and tls.get("certificate_path"):
+        _deep_add(ctx, "tls/certificate-conflict", p)
+    if tls.get("key") and tls.get("key_path"):
+        _deep_add(ctx, "tls/key-conflict", p)
+    if tls.get("client_certificate") and tls.get("client_certificate_path"):
+        _deep_add(ctx, "tls/client-cert-conflict", p)
+    has_cert = bool(tls.get("certificate") or tls.get("certificate_path"))
+    has_key = bool(tls.get("key") or tls.get("key_path"))
+    if is_server and tls.get("enabled") is True and has_cert and not has_key:
+        _deep_add(ctx, "tls/cert-without-key", p)
+    if is_server and tls.get("enabled") is True and has_key and not has_cert:
+        _deep_add(ctx, "tls/key-without-cert", p)
+    if (tls.get("client_certificate") or tls.get("client_certificate_path")) \
+            and not (tls.get("client_key") or tls.get("client_key_path")):
+        _deep_add(ctx, "tls/client-cert-without-key", p)
+    utls = tls.get("utls") if isinstance(tls.get("utls"), dict) else {}
+    if utls.get("fingerprint") and str(utls["fingerprint"]).lower() \
+            not in _UTLS:
+        _deep_add(ctx, "tls/utls-fingerprint-unknown", f"{p}.utls.fingerprint",
+                  value=utls["fingerprint"])
+    if utls.get("fingerprint") and utls.get("enabled") is not True:
+        _deep_add(ctx, "tls/utls-fingerprint-without-enabled", f"{p}.utls")
+    ech = tls.get("ech") if isinstance(tls.get("ech"), dict) else {}
+    if ech.get("enabled") is True and not (
+            ech.get("config") or ech.get("config_path")
+            or ech.get("key") or ech.get("key_path")
+            or ech.get("query_server_name")):
+        _deep_add(ctx, "tls/ech-no-config", f"{p}.ech")
+    if ech.get("config") and ech.get("config_path"):
+        _deep_add(ctx, "tls/ech-config-conflict", f"{p}.ech")
+    if ech.get("key") and ech.get("key_path"):
+        _deep_add(ctx, "tls/ech-key-conflict", f"{p}.ech")
+    reality = tls.get("reality") if isinstance(tls.get("reality"), dict) else {}
+    if reality.get("enabled") is True:
+        if is_server:
+            hs = reality.get("handshake") if isinstance(
+                reality.get("handshake"), dict) else {}
+            if not hs.get("server"):
+                _deep_add(ctx, "tls/reality-handshake-missing",
+                          f"{p}.reality.handshake")
+            elif hs.get("server_port") is not None and not _port_ok(
+                    hs.get("server_port")):
+                _deep_add(ctx, "tls/reality-handshake-port-invalid",
+                          f"{p}.reality.handshake.server_port",
+                          value=hs.get("server_port"))
+            if not reality.get("private_key"):
+                _deep_add(ctx, "tls/reality-private-key-required",
+                          f"{p}.reality.private_key")
+            elif not _b64_32(reality["private_key"]):
+                _deep_add(ctx, "tls/reality-private-key-malformed",
+                          f"{p}.reality.private_key")
+            if not reality.get("short_id"):
+                _deep_add(ctx, "tls/reality-no-short-id",
+                          f"{p}.reality.short_id")
+        else:
+            if not reality.get("public_key"):
+                _deep_add(ctx, "tls/reality-public-key-required",
+                          f"{p}.reality.public_key")
+            elif not _b64_32(reality["public_key"]):
+                _deep_add(ctx, "tls/reality-public-key-malformed",
+                          f"{p}.reality.public_key")
+        for sid in _as_list(reality.get("short_id")):
+            if not re.fullmatch(r"[0-9a-fA-F]{0,16}", str(sid)) \
+                    or len(str(sid)) % 2:
+                _deep_add(ctx, "tls/reality-short-id-malformed",
+                          f"{p}.reality.short_id", value=sid)
+        mtd = reality.get("max_time_difference")
+        if mtd is not None and (_dur(mtd) is None or _dur(mtd) < 0):
+            _deep_add(ctx, "tls/reality-max-time-difference-invalid",
+                      f"{p}.reality.max_time_difference", value=mtd)
+    acme = tls.get("acme") if isinstance(tls.get("acme"), dict) else {}
+    if acme:
+        _deep_add(ctx, "tls/acme-inline-deprecated", f"{p}.acme")
+    provider = _scalar_str(tls.get("certificate_provider"))
+    if provider and provider not in S["cert_tags"]:
+        _deep_add(ctx, "tls/certificate-provider-undefined",
+                  f"{p}.certificate_provider", value=provider)
+    engine = tls.get("engine")
+    if engine and str(engine) not in ("go", "apple", "windows"):
+        _deep_add(ctx, "tls/engine-unknown", f"{p}.engine", value=engine)
+    if tls.get("fragment") and tls.get("record_fragment"):
+        _deep_add(ctx, "tls/fragment-conflict", p)
+    ht = tls.get("handshake_timeout")
+    if ht is not None and (_dur(ht) is None or _dur(ht) <= 0):
+        _deep_add(ctx, "tls/handshake-timeout-invalid",
+                  f"{p}.handshake_timeout", value=ht)
+    for key in ("certificate_public_key_sha256",):
+        for pin in _as_list(tls.get(key)):
+            if not _b64_32(pin):
+                _deep_add(ctx, "tls/certificate-pin-malformed",
+                          f"{p}.{key}", value=pin)
+
+
+_TRANSPORT_TYPES = {"http", "ws", "quic", "grpc", "httpupgrade"}
+_TRANSPORT_OUT = {"vmess", "vless", "trojan", "anytls", "shadowsocks"}
+
+
+def _deep_transport(ctx, ob, p):
+    t = str(ob.get("type", "")).lower()
+    tr = ob.get("transport")
+    if not isinstance(tr, dict) or not tr.get("type"):
+        return
+    tt = str(tr["type"]).lower()
+    tp = f"{p}.transport"
+    if tt not in _TRANSPORT_TYPES:
+        _deep_add(ctx, "transport/type-unknown", f"{tp}.type", value=tt)
+    if t not in _TRANSPORT_OUT:
+        _deep_add(ctx, "transport/incompatible-outbound", tp, type_=t)
+    path = tr.get("path")
+    if path and not str(path).startswith("/"):
+        _deep_add(ctx, "transport/path-invalid", f"{tp}.path", value=path)
+    if tr.get("headers") is not None and _headers_bad(tr["headers"]):
+        _deep_add(ctx, "transport/headers-invalid", f"{tp}.headers")
+    if tt == "ws":
+        med = tr.get("max_early_data")
+        if med is not None and (not _is_int(med) or med < 0):
+            _deep_add(ctx, "transport/ws-early-data-invalid",
+                      f"{tp}.max_early_data", value=med)
+        if tr.get("early_data_header_name") and not med:
+            _deep_add(ctx, "transport/ws-early-data-header-without-data",
+                      f"{tp}.early_data_header_name")
+    if tt in ("http", "grpc"):
+        for key in ("idle_timeout", "ping_timeout"):
+            v = tr.get(key)
+            if v is not None and (_dur(v) is None or _dur(v) <= 0):
+                _deep_add(ctx, "transport/timeout-invalid", f"{tp}.{key}",
+                          value=v)
+    if tt == "quic" and not _tls_enabled(ob):
+        _deep_add(ctx, "transport/quic-without-tls", tp)
+    if tt in ("ws", "httpupgrade", "grpc") and not _tls_enabled(ob):
+        _deep_add(ctx, "transport/plaintext", tp)
+
+
+def _deep_multiplex(ctx, item, p):
+    mux = item.get("multiplex")
+    if isinstance(mux, dict) and mux:
+        mp = f"{p}.multiplex"
+        proto = mux.get("protocol")
+        if proto and str(proto) not in ("smux", "yamux", "h2mux"):
+            _deep_add(ctx, "multiplex/protocol-unknown", f"{mp}.protocol",
+                      value=proto)
+        for key in ("max_connections", "min_streams", "max_streams"):
+            v = mux.get(key)
+            if v is not None and (not _is_int(v) or v <= 0):
+                _deep_add(ctx, "multiplex/streams-invalid", f"{mp}.{key}",
+                          value=v)
+        if mux.get("max_streams") and (mux.get("max_connections")
+                                       or mux.get("min_streams")):
+            _deep_add(ctx, "multiplex/max-streams-conflict", mp)
+        if mux.get("enabled") is not True and any(
+                k in mux for k in ("protocol", "max_connections",
+                                   "min_streams", "max_streams", "padding",
+                                   "brutal")):
+            _deep_add(ctx, "multiplex/disabled-with-fields", mp)
+        brutal = mux.get("brutal") if isinstance(
+            mux.get("brutal"), dict) else {}
+        if brutal.get("enabled") is True:
+            for key in ("up_mbps", "down_mbps"):
+                v = brutal.get(key)
+                if v is not None and (not _is_int(v) or v <= 0):
+                    _deep_add(ctx, "multiplex/brutal-bandwidth-invalid",
+                              f"{mp}.brutal.{key}", value=v)
+    uot = item.get("udp_over_tcp")
+    if uot is True:
+        uot = {}
+    if isinstance(uot, dict) and uot.get("enabled") is True:
+        version = uot.get("version")
+        if version is not None and version not in (1, 2):
+            _deep_add(ctx, "udp-over-tcp/version-invalid",
+                      f"{p}.udp_over_tcp.version", value=version)
+        if isinstance(mux, dict) and mux.get("enabled") is True:
+            _deep_add(ctx, "multiplex/udp-over-tcp-conflict", p)
+
+
+def _deep_quic(ctx, item, p):
+    for key in ("idle_timeout", "keep_alive_period"):
+        v = item.get(key)
+        if v is not None and (_dur(v) is None or _dur(v) <= 0):
+            _deep_add(ctx, "quic/idle-timeout-invalid", f"{p}.{key}",
+                      value=v)
+    for key in ("stream_receive_window", "connection_receive_window"):
+        v = item.get(key)
+        if v is not None and not _size_ok(v):
+            _deep_add(ctx, "quic/window-invalid", f"{p}.{key}", value=v)
+    v = item.get("max_concurrent_streams")
+    if v is not None and (not _is_int(v) or v <= 0):
+        _deep_add(ctx, "quic/max-streams-invalid",
+                  f"{p}.max_concurrent_streams", value=v)
+    v = item.get("initial_packet_size")
+    if v is not None and (not _is_int(v) or not 1200 <= v <= 1452):
+        _deep_add(ctx, "quic/initial-packet-size-invalid",
+                  f"{p}.initial_packet_size", value=v)
+    t = str(item.get("type", "")).lower()
+    if t in ("hysteria2", "tuic", "naive"):
+        tls = item.get("tls") if isinstance(item.get("tls"), dict) else {}
+        alpn = [str(a) for a in _as_list(tls.get("alpn"))]
+        if alpn and "h3" not in alpn:
+            _deep_add(ctx, "quic/alpn-no-h3", f"{p}.tls.alpn")
+
+
+def _deep_tls_transport_mux(ctx, cfg, inbounds, outbounds, services,
+                            dns_servers, http_clients, S):
+    for i, ob in enumerate(outbounds):
+        p = f"outbounds[{i}]"
+        _deep_tls(ctx, ob.get("tls"), f"{p}.tls", False, S)
+        _deep_transport(ctx, ob, p)
+        _deep_multiplex(ctx, ob, p)
+        _deep_quic(ctx, ob, p)
+    for i, ib in enumerate(inbounds):
+        p = f"inbounds[{i}]"
+        _deep_tls(ctx, ib.get("tls"), f"{p}.tls", True, S)
+        _deep_transport(ctx, ib, p)
+        _deep_multiplex(ctx, ib, p)
+        _deep_quic(ctx, ib, p)
+        tls = ib.get("tls") if isinstance(ib.get("tls"), dict) else {}
+        if tls.get("insecure") is True:
+            ctx.add(Severity.WARN, "outbound/tls-insecure",
+                    f"Inbound '{ib.get('tag', i)}' has tls.insecure: true.",
+                    path=f"{p}.tls.insecure")
+    for section, items, is_server in (("services", services, True),
+                                      ("dns.servers", dns_servers, False),
+                                      ("http_clients", http_clients, False)):
+        for i, item in enumerate(items):
+            p = f"{section}[{i}]"
+            _deep_tls(ctx, item.get("tls"), f"{p}.tls", is_server, S)
+            tls = item.get("tls") if isinstance(item.get("tls"), dict) else {}
+            if tls.get("insecure") is True:
+                ctx.add(Severity.WARN, "outbound/tls-insecure",
+                        f"{section}[{i}] has tls.insecure: true.",
+                        path=f"{p}.tls.insecure")
+
+
+_STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}
+
+
+def _deep_dial_one(ctx, item, p, S, own_tag=None,
+                   check_detour=True):
+    detour = _scalar_str(item.get("detour"))
+    if detour and check_detour:
+        if own_tag and detour == own_tag:
+            _deep_add(ctx, "dial/detour-self", f"{p}.detour", value=detour)
+        elif detour not in S["outbound_tags"]:
+            _deep_add(ctx, "dial/detour-undefined", f"{p}.detour",
+                      value=detour)
+    for key in ("inet4_bind_address", "inet6_bind_address"):
+        v = item.get(key)
+        if v and not _is_ip(str(v)):
+            _deep_add(ctx, "dial/bind-address-invalid", f"{p}.{key}",
+                      value=v)
+    mark = item.get("routing_mark")
+    if mark is not None and (not _is_int(mark) or mark < 0):
+        _deep_add(ctx, "dial/routing-mark-invalid", f"{p}.routing_mark",
+                  value=mark)
+    ct = item.get("connect_timeout")
+    if ct is not None:
+        if _dur(ct) is None or _dur(ct) <= 0:
+            _deep_add(ctx, "dial/connect-timeout-invalid",
+                      f"{p}.connect_timeout", value=ct)
+        elif _dur(ct) > 300:
+            _deep_add(ctx, "dial/connect-timeout-absurd",
+                      f"{p}.connect_timeout", value=ct)
+    ds = item.get("domain_strategy")
+    if ds:
+        if str(ds) not in _STRATEGIES:
+            _deep_add(ctx, "dial/domain-strategy-unknown",
+                      f"{p}.domain_strategy", value=ds)
+        else:
+            _deep_add(ctx, "dial/domain-strategy-deprecated",
+                      f"{p}.domain_strategy", value=ds)
+    resolver = item.get("domain_resolver")
+    if isinstance(resolver, str) and resolver \
+            and resolver not in S["dns_tags"]:
+        _deep_add(ctx, "dial/domain-resolver-undefined",
+                  f"{p}.domain_resolver", value=resolver)
+    elif isinstance(resolver, dict):
+        server = _scalar_str(resolver.get("server"))
+        if server and server not in S["dns_tags"]:
+            _deep_add(ctx, "dial/domain-resolver-undefined",
+                      f"{p}.domain_resolver.server", value=server)
+        strat = resolver.get("strategy")
+        if strat and str(strat) not in _STRATEGIES:
+            _deep_add(ctx, "dial/domain-resolver-strategy-unknown",
+                      f"{p}.domain_resolver.strategy", value=strat)
+    ns = item.get("network_strategy")
+    if ns and str(ns) not in ("default", "hybrid", "fallback"):
+        _deep_add(ctx, "dial/network-strategy-unknown",
+                  f"{p}.network_strategy", value=ns)
+    for key in ("network_type", "fallback_network_type"):
+        for entry in _as_list(item.get(key)):
+            if str(entry) not in ("wifi", "cellular", "ethernet", "other"):
+                _deep_add(ctx, "dial/network-type-unknown", f"{p}.{key}",
+                          value=entry)
+    fd = item.get("fallback_delay")
+    if fd is not None and (_dur(fd) is None or _dur(fd) <= 0):
+        _deep_add(ctx, "dial/fallback-delay-invalid", f"{p}.fallback_delay",
+                  value=fd)
+    if item.get("bind_address_no_port") and not (
+            item.get("inet4_bind_address")
+            or item.get("inet6_bind_address")):
+        _deep_add(ctx, "dial/bind-address-no-port-without-bind",
+                  f"{p}.bind_address_no_port")
+    if item.get("tcp_fast_open") and item.get("tcp_multi_path"):
+        _deep_add(ctx, "dial/tcp-fast-open-and-multi-path", p)
+
+
+def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S):
+    for i, ob in enumerate(outbounds):
+        _deep_dial_one(ctx, ob, f"outbounds[{i}]", S,
+                       _scalar_str(ob.get("tag")))
+    for i, ep in enumerate(endpoints):
+        _deep_dial_one(ctx, ep, f"endpoints[{i}]", S,
+                       _scalar_str(ep.get("tag")))
+    for i, srv in enumerate(dns_servers):
+        # dns/detour-undefined already covers DNS server detours
+        _deep_dial_one(ctx, srv, f"dns.servers[{i}]", S,
+                       check_detour=False)
+    for i, client in enumerate(http_clients):
+        p = f"http_clients[{i}]"
+        _deep_dial_one(ctx, client, p, S)
+        engine = client.get("engine")
+        if engine and str(engine) not in ("go", "apple"):
+            _deep_add(ctx, "http-client/engine-unknown", f"{p}.engine",
+                      value=engine)
+        version = client.get("version")
+        if version is not None and version not in (0, 1, 2, 3):
+            _deep_add(ctx, "http-client/version-unknown", f"{p}.version",
+                      value=version)
+        if client.get("headers") is not None and _headers_bad(
+                client["headers"]):
+            _deep_add(ctx, "http-client/headers-invalid", f"{p}.headers")
+    # route rule route-options dial-ish fields handled in _deep_route
+
+
+_DNS_ADDRESS_TYPES = {"udp", "tcp", "tls", "https", "quic", "h3", "dhcp"}
+_QUERY_TYPES = {
+    "A", "AAAA", "NS", "CNAME", "SOA", "PTR", "MX", "TXT", "SRV", "SVCB",
+    "HTTPS", "ANY", "DNSKEY", "DS", "NAPTR", "SMIMEA", "SSHFP", "TLSA",
+    "CAA", "CERT", "DNAME", "HINFO", "LOC", "NSEC", "RP", "SIG", "SPF",
+    "SRV", "KEY", "OPENPGPKEY", "CSYNC", "ZONEMD", "URI", "EUI48", "EUI64",
+}
+
+
+def _deep_dns(ctx, cfg, dns, servers, rules, S):
+    fakeip_v4 = fakeip_v6 = False
+    for i, srv in enumerate(servers):
+        p = f"dns.servers[{i}]"
+        t = str(srv.get("type", "")).lower()
+        if t and t not in _KNOWN_DNS:
+            _deep_add(ctx, "dns/unknown-server-type", f"{p}.type", value=t)
+        if t in _DNS_ADDRESS_TYPES and not srv.get("server"):
+            _deep_add(ctx, "dns/server-address-required", f"{p}.server")
+        if t in ("https", "h3"):
+            path = srv.get("path")
+            if path and not str(path).startswith("/"):
+                _deep_add(ctx, "dns/https-path-invalid", f"{p}.path",
+                          value=path)
+            if srv.get("headers") is not None and _headers_bad(
+                    srv["headers"]):
+                _deep_add(ctx, "dns/headers-invalid", f"{p}.headers")
+        strat = srv.get("strategy")
+        if strat and str(strat) not in _STRATEGIES:
+            _deep_add(ctx, "dns/server-strategy-unknown", f"{p}.strategy",
+                      value=strat)
+        # legacy format: no type, address field
+        if not t and srv.get("address"):
+            addr = str(srv["address"])
+            scheme = addr.split("://", 1)[0].lower() if "://" in addr else ""
+            if scheme and scheme not in (
+                    "udp", "tcp", "tls", "https", "quic", "h3", "local",
+                    "dhcp", "fakeip", "rcode"):
+                _deep_add(ctx, "dns/legacy-address-scheme-unknown", f"{p}.address",
+                          value=addr)
+            else:
+                _deep_add(ctx, "dns/legacy-address-format", f"{p}.address",
+                          value=addr)
+        if t and srv.get("address"):
+            _deep_add(ctx, "dns/type-and-address", p)
+        if t == "fakeip":
+            for key in ("inet4_range", "inet6_range"):
+                v = srv.get(key)
+                if not v:
+                    continue
+                if key == "inet4_range":
+                    fakeip_v4 = True
+                else:
+                    fakeip_v6 = True
+                try:
+                    net = ipaddress.ip_network(str(v), strict=False)
+                except ValueError:
+                    _deep_add(ctx, "fakeip/range-invalid", f"{p}.{key}",
+                              value=v)
+                    continue
+                if (key == "inet4_range") != (net.version == 4):
+                    _deep_add(ctx, "fakeip/range-family-mismatch",
+                              f"{p}.{key}", value=v)
+                elif str(v).split("/")[0] != str(net.network_address):
+                    _deep_add(ctx, "fakeip/range-host-bits", f"{p}.{key}",
+                              value=v)
+                elif net.num_addresses < 256:
+                    _deep_add(ctx, "fakeip/range-too-small", f"{p}.{key}",
+                              value=v)
+        if t == "tailscale":
+            ep = _scalar_str(srv.get("endpoint"))
+            if not ep:
+                _deep_add(ctx, "dns/tailscale-endpoint-required",
+                          f"{p}.endpoint")
+            elif ep not in S["endpoint_by_tag"]:
+                _deep_add(ctx, "dns/tailscale-endpoint-undefined",
+                          f"{p}.endpoint", value=ep)
+        if t == "resolved":
+            svc = _scalar_str(srv.get("service"))
+            services = {str(s.get("tag")) for s in _dicts(cfg.get("services"))
+                        if str(s.get("type", "")).lower() == "resolved"}
+            if svc and svc not in services:
+                _deep_add(ctx, "dns/resolved-service-undefined",
+                          f"{p}.service", value=svc)
+        timeout = srv.get("timeout")
+        if timeout is not None and (_dur(timeout) is None
+                                    or _dur(timeout) <= 0):
+            _deep_add(ctx, "dns/timeout-invalid", f"{p}.timeout",
+                      value=timeout)
+    if dns.get("reverse_mapping") and not (fakeip_v4 or fakeip_v6):
+        _deep_add(ctx, "dns/reverse-mapping-without-fakeip", "dns.reverse_mapping")
+    if dns.get("independent_cache"):
+        _deep_add(ctx, "dns/independent-cache-deprecated",
+                  "dns.independent_cache")
+    for i, rule in enumerate(rules):
+        _deep_dns_rule(ctx, rule, f"dns.rules[{i}]", S, 0)
+
+
+def _deep_dns_rule(ctx, rule, p, S, depth):
+    if depth > 8:
+        return
+    action = str(rule.get("action", "")).lower()
+    if action and action not in ("route", "route-options", "reject",
+                                 "predefined"):
+        _deep_add(ctx, "dns/rule-action-unknown", f"{p}.action",
+                  value=action)
+    if action == "route" and not rule.get("server"):
+        _deep_add(ctx, "dns/rule-route-no-server", p)
+    if action == "reject":
+        method = rule.get("method")
+        if method and str(method) not in ("default", "drop"):
+            _deep_add(ctx, "dns/reject-method-unknown", f"{p}.method",
+                      value=method)
+        if rule.get("server"):
+            _deep_add(ctx, "dns/rule-server-on-reject", f"{p}.server")
+    for entry in _as_list(rule.get("query_type")):
+        if _is_int(entry):
+            if not 0 <= entry <= 65535:
+                _deep_add(ctx, "dns/query-type-unknown",
+                          f"{p}.query_type", value=entry)
+        elif str(entry).upper() not in _QUERY_TYPES:
+            _deep_add(ctx, "dns/query-type-unknown", f"{p}.query_type",
+                      value=entry)
+    ipv = rule.get("ip_version")
+    if ipv is not None and ipv not in (4, 6):
+        _deep_add(ctx, "dns/rule-ip-version-invalid", f"{p}.ip_version",
+                  value=ipv)
+    network = rule.get("network")
+    if network and str(network).lower() not in ("tcp", "udp"):
+        _deep_add(ctx, "dns/rule-network-unknown", f"{p}.network",
+                  value=network)
+    for entry in _as_list(rule.get("inbound")):
+        if str(entry) not in S["inbound_tags"]:
+            _deep_add(ctx, "dns/rule-inbound-undefined", f"{p}.inbound",
+                      value=entry)
+    for entry in _as_list(rule.get("outbound")):
+        if str(entry) not in S["outbound_tags"]:
+            _deep_add(ctx, "dns/rule-outbound-undefined", f"{p}.outbound",
+                      value=entry)
+    if str(rule.get("type", "")).lower() == "logical":
+        for j, sub in enumerate(_dicts(rule.get("rules"))):
+            _deep_dns_rule(ctx, sub, f"{p}.rules[{j}]", S, depth + 1)
+
+
+_PROTOCOLS = {"http", "tls", "quic", "dns", "stun", "bittorrent", "dtls",
+              "ssh", "rdp", "ntp"}
+
+
+def _deep_route_rule(ctx, rule, p, S, depth):
+    if depth > 8:
+        return
+    action = str(rule.get("action", "")).lower()
+    if action and action not in ("route", "bypass", "reject", "hijack-dns",
+                                 "route-options", "sniff", "resolve"):
+        _deep_add(ctx, "route/rule-action-unknown", f"{p}.action",
+                  value=action)
+    if action == "route" and not rule.get("outbound"):
+        _deep_add(ctx, "route/rule-route-no-outbound", p)
+    if action == "reject":
+        method = rule.get("method")
+        if method and str(method) not in ("default", "drop"):
+            _deep_add(ctx, "route/reject-method-unknown", f"{p}.method",
+                      value=method)
+        if rule.get("no_drop") and str(method) == "drop":
+            _deep_add(ctx, "route/reject-no-drop-conflict", p)
+    if action == "sniff":
+        for entry in _as_list(rule.get("sniffer")):
+            if str(entry).lower() not in _PROTOCOLS:
+                _deep_add(ctx, "route/sniffer-unknown", f"{p}.sniffer",
+                          value=entry)
+        timeout = rule.get("timeout")
+        if timeout is not None:
+            if _dur(timeout) is None or _dur(timeout) <= 0:
+                _deep_add(ctx, "route/sniff-timeout-invalid",
+                          f"{p}.timeout", value=timeout)
+            elif _dur(timeout) > 10:
+                _deep_add(ctx, "route/sniff-timeout-absurd",
+                          f"{p}.timeout", value=timeout)
+    if action == "resolve":
+        server = _scalar_str(rule.get("server"))
+        if server and server not in S["dns_tags"]:
+            _deep_add(ctx, "route/resolve-server-undefined", f"{p}.server",
+                      value=server)
+        strat = rule.get("strategy")
+        if strat and str(strat) not in _STRATEGIES:
+            _deep_add(ctx, "route/resolve-strategy-unknown", f"{p}.strategy",
+                      value=strat)
+    if action == "hijack-dns" and rule.get("outbound"):
+        _deep_add(ctx, "route/hijack-dns-with-outbound", f"{p}.outbound")
+    port = rule.get("override_port")
+    if port is not None and not _port_ok(port):
+        _deep_add(ctx, "route/override-port-invalid", f"{p}.override_port",
+                  value=port)
+    addr = rule.get("override_address")
+    if addr and not _is_ip(str(addr)):
+        _deep_add(ctx, "route/override-address-invalid",
+                  f"{p}.override_address", value=addr)
+    ut = rule.get("udp_timeout")
+    if ut is not None and (_dur(ut) is None or _dur(ut) <= 0):
+        _deep_add(ctx, "route/udp-timeout-invalid", f"{p}.udp_timeout",
+                  value=ut)
+    if rule.get("tls_fragment") and rule.get("tls_record_fragment"):
+        _deep_add(ctx, "route/tls-fragment-conflict", p)
+    for entry in _as_list(rule.get("inbound")):
+        if str(entry) not in S["inbound_tags"]:
+            _deep_add(ctx, "route/rule-inbound-undefined", f"{p}.inbound",
+                      value=entry)
+    ipv = rule.get("ip_version")
+    if ipv is not None and ipv not in (4, 6):
+        _deep_add(ctx, "route/rule-ip-version-invalid", f"{p}.ip_version",
+                  value=ipv)
+    network = rule.get("network")
+    if network and str(network).lower() not in ("tcp", "udp", "icmp"):
+        _deep_add(ctx, "route/rule-network-unknown", f"{p}.network", value=network)
+    for entry in _as_list(rule.get("protocol")):
+        if str(entry).lower() not in _PROTOCOLS:
+            _deep_add(ctx, "route/rule-protocol-unknown", f"{p}.protocol",
+                      value=entry)
+    for key in ("domain", "domain_suffix"):
+        for entry in _as_list(rule.get(key)):
+            text = str(entry)
+            if "://" in text or "/" in text or " " in text or not text:
+                _deep_add(ctx, "route/domain-invalid", f"{p}.{key}",
+                          value=entry)
+    for entry in _as_list(rule.get("domain_regex")):
+        try:
+            re.compile(str(entry))
+        except re.error:
+            _deep_add(ctx, "route/domain-regex-invalid", f"{p}.domain_regex",
+                      value=entry)
+    for key in ("geosite", "geoip"):
+        if rule.get(key):
+            _deep_add(ctx, "route/geosite-geoip-deprecated", f"{p}.{key}",
+                      value=key)
+    for key in ("port", "source_port"):
+        for entry in _as_list(rule.get(key)):
+            if not _port_ok(entry):
+                _deep_add(ctx, "route/port-invalid", f"{p}.{key}",
+                          value=entry)
+    for key in ("port_range", "source_port_range"):
+        for entry in _as_list(rule.get(key)):
+            m = re.fullmatch(r":?(\d+):(\d+)", str(entry).strip())
+            if not m or not (1 <= int(m.group(1)) <= int(m.group(2))
+                             <= 65535):
+                _deep_add(ctx, "route/port-range-invalid", f"{p}.{key}",
+                          value=entry)
+    for key in ("process_path", "process_path_regex"):
+        for entry in _as_list(rule.get(key)):
+            text = str(entry)
+            if key == "process_path" and not (
+                    text.startswith("/") or re.match(r"^[A-Za-z]:\\", text)):
+                _deep_add(ctx, "route/process-path-not-absolute",
+                          f"{p}.{key}", value=entry)
+    if rule.get("package_name"):
+        _deep_add(ctx, "route/package-rule-platform", f"{p}.package_name")
+        for entry in _as_list(rule.get("package_name")):
+            if not re.fullmatch(r"[A-Za-z][\w]*(\.[A-Za-z][\w]*)+",
+                                str(entry)):
+                _deep_add(ctx, "route/package-name-invalid", f"{p}.package_name",
+                          value=entry)
+    for entry in _as_list(rule.get("user_id")):
+        if not _is_int(entry) or entry < 0:
+            _deep_add(ctx, "route/user-id-invalid", f"{p}.user_id",
+                      value=entry)
+    if rule.get("user"):
+        _deep_add(ctx, "route/user-rule-platform", f"{p}.user")
+    for entry in _as_list(rule.get("network_type")):
+        if str(entry) not in ("wifi", "cellular", "ethernet", "other"):
+            _deep_add(ctx, "route/network-type-unknown", f"{p}.network_type",
+                      value=entry)
+    if rule.get("network_type") or rule.get("wifi_ssid") \
+            or rule.get("wifi_bssid"):
+        _deep_add(ctx, "route/network-type-platform", p)
+    for entry in _as_list(rule.get("wifi_bssid")):
+        if not _mac_ok(entry):
+            _deep_add(ctx, "route/wifi-bssid-invalid", f"{p}.wifi_bssid",
+                      value=entry)
+    for entry in _as_list(rule.get("source_mac_address")):
+        if not _mac_ok(entry):
+            _deep_add(ctx, "route/source-mac-invalid",
+                      f"{p}.source_mac_address", value=entry)
+    if rule.get("rule_set") and (rule.get("ip_cidr")
+                                 or rule.get("source_ip_cidr")) \
+            and rule.get("rule_set_ip_cidr_match_source") is None:
+        _deep_add(ctx, "route/rule-set-match-source-without-rule-set", p)
+    if rule.get("invert") and not (_MATCH_FIELDS - {"outbound"}) & set(rule.keys()):
+        _deep_add(ctx, "route/invert-catch-all", p)
+    if str(rule.get("type", "")).lower() == "logical":
+        mode = rule.get("mode")
+        if mode and str(mode) not in ("and", "or"):
+            _deep_add(ctx, "route/logical-mode-unknown", f"{p}.mode",
+                      value=mode)
+        subs = _dicts(rule.get("rules"))
+        if not subs:
+            _deep_add(ctx, "route/logical-rules-empty", f"{p}.rules")
+        for j, sub in enumerate(subs):
+            _deep_route_rule(ctx, sub, f"{p}.rules[{j}]", S, depth + 1)
+
+
+def _deep_route(ctx, cfg, route, rules, rule_sets, S):
+    for i, rule in enumerate(rules):
+        _deep_route_rule(ctx, rule, f"route.rules[{i}]", S, 0)
+    for i, rs in enumerate(rule_sets):
+        p = f"route.rule_set[{i}]"
+        t = str(rs.get("type", "")).lower()
+        if t and t not in ("local", "remote", "inline"):
+            _deep_add(ctx, "route/rule-set-type-unknown", f"{p}.type",
+                      value=t)
+        if not rs.get("tag"):
+            _deep_add(ctx, "route/rule-set-tag-required", f"{p}.tag")
+        fmt = rs.get("format")
+        if fmt and str(fmt) not in ("source", "binary"):
+            _deep_add(ctx, "route/rule-set-format-unknown", f"{p}.format",
+                      value=fmt)
+        if t == "local" and not rs.get("path"):
+            _deep_add(ctx, "route/rule-set-local-path-required", f"{p}.path")
+        if t == "remote":
+            url = str(rs.get("url", ""))
+            if url and not url.startswith("https://"):
+                _deep_add(ctx, "route/rule-set-url-not-https", f"{p}.url",
+                          value=url)
+            if url and fmt == "binary" and url.split("?")[0].endswith(".json"):
+                _deep_add(ctx, "route/rule-set-format-url-mismatch",
+                          f"{p}.format", value=url)
+            if url and fmt == "source" and url.split("?")[0].endswith(".srs"):
+                _deep_add(ctx, "route/rule-set-format-url-mismatch",
+                          f"{p}.format", value=url)
+            interval = rs.get("update_interval")
+            if interval is not None and (_dur(interval) is None
+                                         or _dur(interval) <= 0):
+                _deep_add(ctx, "route/rule-set-update-interval-invalid",
+                          f"{p}.update_interval", value=interval)
+            client = _scalar_str(rs.get("http_client"))
+            if client and client not in S["http_client_tags"]:
+                _deep_add(ctx, "route/rule-set-http-client-undefined",
+                          f"{p}.http_client", value=client)
+        if t == "inline" and not rs.get("rules"):
+            _deep_add(ctx, "route/rule-set-inline-empty", f"{p}.rules")
+    client = _scalar_str(route.get("default_http_client"))
+    if client and client not in S["http_client_tags"]:
+        _deep_add(ctx, "route/default-http-client-undefined",
+                  "route.default_http_client", value=client)
+    resolver = route.get("default_domain_resolver")
+    if isinstance(resolver, str) and resolver \
+            and resolver not in S["dns_tags"]:
+        _deep_add(ctx, "route/default-domain-resolver-undefined",
+                  "route.default_domain_resolver", value=resolver)
+    elif isinstance(resolver, dict):
+        server = _scalar_str(resolver.get("server"))
+        if server and server not in S["dns_tags"]:
+            _deep_add(ctx, "route/default-domain-resolver-undefined",
+                      "route.default_domain_resolver.server", value=server)
+    mark = route.get("default_mark")
+    if mark is not None and (not _is_int(mark) or mark < 0):
+        _deep_add(ctx, "route/default-mark-invalid", "route.default_mark",
+                  value=mark)
+    final = _scalar_str(route.get("final"))
+    final_ob = S["outbound_by_tag"].get(final or "", {})
+    if str(final_ob.get("type", "")).lower() == "block":
+        _deep_add(ctx, "route/final-block", "route.final", value=final)
+
+
+def _exposed(item):
+    listen = _scalar_str(item.get("listen"))
+    return listen in ("0.0.0.0", "::", "[::]", "*")
+
+
+def _deep_endpoints_services(ctx, endpoints, services, S):
+    for i, ep in enumerate(endpoints):
+        p = f"endpoints[{i}]"
+        t = str(ep.get("type", "")).lower()
+        if t and t not in _KNOWN_ENDPOINT:
+            _deep_add(ctx, "endpoint/unknown-type", f"{p}.type", value=t)
+        if t == "wireguard":
+            if not ep.get("address"):
+                _deep_add(ctx, "endpoint/wireguard-address-required",
+                          f"{p}.address")
+            for entry in _as_list(ep.get("address")):
+                if not _cidr_ok(entry):
+                    _deep_add(ctx, "endpoint/wireguard-address-invalid",
+                              f"{p}.address", value=entry)
+            if not ep.get("private_key"):
+                _deep_add(ctx, "endpoint/wireguard-private-key-required",
+                          f"{p}.private_key")
+            elif not _b64_32(ep["private_key"]):
+                _deep_add(ctx, "endpoint/wireguard-key-malformed",
+                          f"{p}.private_key")
+            port = ep.get("listen_port")
+            if port is not None and not _port_ok(port):
+                _deep_add(ctx, "endpoint/wireguard-listen-port-invalid",
+                          f"{p}.listen_port", value=port)
+            if port is not None and ep.get("detour"):
+                _deep_add(ctx, "endpoint/wireguard-listen-detour-conflict", p)
+            mtu = ep.get("mtu")
+            if mtu is not None and (not _is_int(mtu)
+                                    or not 576 <= mtu <= 9000):
+                _deep_add(ctx, "endpoint/wireguard-mtu-absurd", f"{p}.mtu",
+                          value=mtu)
+            peers = _dicts(ep.get("peers"))
+            if not peers:
+                _deep_add(ctx, "endpoint/wireguard-peers-empty", f"{p}.peers")
+            for j, peer in enumerate(peers):
+                pp = f"{p}.peers[{j}]"
+                if not peer.get("public_key"):
+                    _deep_add(ctx,
+                              "endpoint/wireguard-peer-public-key-required",
+                              f"{pp}.public_key")
+                elif not _b64_32(peer["public_key"]):
+                    _deep_add(ctx, "endpoint/wireguard-key-malformed",
+                              f"{pp}.public_key")
+                if peer.get("pre_shared_key") and not _b64_32(
+                        peer["pre_shared_key"]):
+                    _deep_add(ctx, "endpoint/wireguard-key-malformed",
+                              f"{pp}.pre_shared_key")
+                if not peer.get("allowed_ips"):
+                    _deep_add(ctx,
+                              "endpoint/wireguard-peer-allowed-ips-required",
+                              f"{pp}.allowed_ips")
+                for entry in _as_list(peer.get("allowed_ips")):
+                    if not _cidr_ok(entry):
+                        _deep_add(ctx,
+                                  "endpoint/wireguard-allowed-ips-invalid",
+                                  f"{pp}.allowed_ips", value=entry)
+                pport = peer.get("port")
+                if pport is not None and not _port_ok(pport):
+                    _deep_add(ctx, "endpoint/wireguard-peer-port-invalid",
+                              f"{pp}.port", value=pport)
+                keep = peer.get("persistent_keepalive_interval")
+                if keep is not None and (not _is_int(keep)
+                                         or not 0 <= keep <= 65535):
+                    _deep_add(ctx, "endpoint/wireguard-keepalive-invalid",
+                              f"{pp}.persistent_keepalive_interval",
+                              value=keep)
+                reserved = peer.get("reserved")
+                if reserved is not None:
+                    vals = _as_list(reserved)
+                    if len(vals) != 3 or any(
+                            not _is_int(v) or not 0 <= v <= 255
+                            for v in vals):
+                        _deep_add(ctx, "endpoint/wireguard-reserved-invalid",
+                                  f"{pp}.reserved", value=reserved)
+        if t == "tailscale":
+            if ep.get("auth_key"):
+                _deep_add(ctx, "endpoint/tailscale-auth-key-plaintext",
+                          f"{p}.auth_key")
+            url = _scalar_str(ep.get("control_url"))
+            if url and not url.startswith("https://"):
+                _deep_add(ctx, "endpoint/tailscale-control-url-not-https",
+                          f"{p}.control_url", value=url)
+            host = ep.get("hostname")
+            if host and not re.fullmatch(
+                    r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?", str(host)):
+                _deep_add(ctx, "endpoint/tailscale-hostname-invalid",
+                          f"{p}.hostname", value=host)
+            for entry in _as_list(ep.get("advertise_routes")):
+                if not _cidr_ok(entry):
+                    _deep_add(ctx,
+                              "endpoint/tailscale-advertise-routes-invalid",
+                              f"{p}.advertise_routes", value=entry)
+            if not ep.get("state_directory") and not ep.get("ephemeral"):
+                _deep_add(ctx, "endpoint/tailscale-state-directory-missing",
+                          p)
+            ut = ep.get("udp_timeout")
+            if ut is not None and (_dur(ut) is None or _dur(ut) <= 0):
+                _deep_add(ctx, "endpoint/tailscale-udp-timeout-invalid",
+                          f"{p}.udp_timeout", value=ut)
+            port = ep.get("listen_port")
+            if port is not None and not _port_ok(port):
+                _deep_add(ctx, "endpoint/tailscale-listen-port-invalid",
+                          f"{p}.listen_port", value=port)
+            ssh = ep.get("ssh_server") if isinstance(
+                ep.get("ssh_server"), dict) else {}
+            if ssh.get("enabled") is True:
+                _deep_add(ctx, "endpoint/tailscale-ssh-server-enabled",
+                          f"{p}.ssh_server")
+            if ep.get("exit_node_allow_lan_access"):
+                _deep_add(ctx, "endpoint/tailscale-exit-node-allow-lan", p)
+    for i, svc in enumerate(services):
+        p = f"services[{i}]"
+        t = str(svc.get("type", "")).lower()
+        if t and t not in _KNOWN_SERVICE:
+            _deep_add(ctx, "service/unknown-type", f"{p}.type", value=t)
+        if t == "api":
+            if _exposed(svc):
+                _deep_add(ctx, "service/api-exposed", f"{p}.listen")
+            if not svc.get("secret"):
+                _deep_add(ctx, "service/api-no-secret", f"{p}.secret")
+            origins = [str(o) for o in _as_list(
+                svc.get("access_control_allow_origin"))]
+            if "*" in origins:
+                _deep_add(ctx, "service/api-cors-wildcard",
+                          f"{p}.access_control_allow_origin")
+            dash = svc.get("dashboard") if isinstance(
+                svc.get("dashboard"), dict) else {}
+            interval = dash.get("update_interval")
+            if interval is not None and (_dur(interval) is None
+                                         or _dur(interval) <= 0):
+                _deep_add(ctx,
+                          "service/api-dashboard-update-interval-invalid",
+                          f"{p}.dashboard.update_interval", value=interval)
+        if t == "derp":
+            if not svc.get("config_path"):
+                _deep_add(ctx, "service/derp-config-path-required",
+                          f"{p}.config_path")
+            verify_eps = [str(v) for v in _as_list(
+                svc.get("verify_client_endpoint"))]
+            for entry in verify_eps:
+                if entry not in S["endpoint_by_tag"]:
+                    _deep_add(ctx, "service/derp-verify-endpoint-undefined",
+                              f"{p}.verify_client_endpoint", value=entry)
+            verify_urls = [str(v) for v in _as_list(
+                svc.get("verify_client_url"))]
+            for entry in verify_urls:
+                if not entry.startswith("https://"):
+                    _deep_add(ctx, "service/derp-verify-url-not-https",
+                              f"{p}.verify_client_url", value=entry)
+            if not verify_eps and not verify_urls:
+                _deep_add(ctx, "service/derp-no-verify", p)
+            for j, peer in enumerate(_dicts(svc.get("mesh_with"))):
+                if not peer.get("server") or peer.get("server_port") is None:
+                    _deep_add(ctx, "service/derp-mesh-server-required",
+                              f"{p}.mesh_with[{j}]")
+            stun = svc.get("stun") if isinstance(svc.get("stun"), dict) else {}
+            sport = stun.get("listen_port")
+            if sport is not None and not _port_ok(sport):
+                _deep_add(ctx, "service/derp-stun-port-invalid",
+                          f"{p}.stun.listen_port", value=sport)
+            if svc.get("mesh_psk") and svc.get("mesh_psk_file"):
+                _deep_add(ctx, "service/derp-mesh-psk-conflict", p)
+        if t == "ssm-api":
+            if _exposed(svc):
+                _deep_add(ctx, "service/ssm-api-exposed", f"{p}.listen")
+            servers = svc.get("servers")
+            if not isinstance(servers, dict) or not servers:
+                _deep_add(ctx, "service/ssm-api-servers-empty",
+                          f"{p}.servers")
+            else:
+                for _path, tag in servers.items():
+                    inbound = S["inbound_by_tag"].get(str(tag))
+                    if inbound is None:
+                        _deep_add(ctx, "service/ssm-api-server-undefined",
+                                  f"{p}.servers", value=tag)
+                    elif inbound.get("managed") is not True:
+                        _deep_add(ctx, "service/ssm-api-not-managed",
+                                  f"{p}.servers", value=tag)
+        if t == "resolved":
+            _deep_add(ctx, "service/resolved-listen", p)
+
+
+def _deep_experimental(ctx, cfg, dns_servers, S):
+    exp = cfg.get("experimental") if isinstance(
+        cfg.get("experimental"), dict) else {}
+    cache = exp.get("cache_file") if isinstance(
+        exp.get("cache_file"), dict) else {}
+    has_fakeip = any(str(s.get("type", "")).lower() == "fakeip"
+                     or "fakeip" in str(s.get("address", ""))
+                     for s in dns_servers)
+    if cache.get("store_fakeip") and not has_fakeip:
+        _deep_add(ctx, "experimental/cache-store-fakeip-without-fakeip",
+                  "experimental.cache_file.store_fakeip")
+    if cache and cache.get("enabled") is not True and any(
+            k in cache for k in ("path", "cache_id", "store_fakeip",
+                                 "store_dns", "store_rdrc", "rdrc_timeout")):
+        _deep_add(ctx, "experimental/cache-disabled-with-fields",
+                  "experimental.cache_file")
+    if cache.get("store_rdrc"):
+        _deep_add(ctx, "experimental/cache-store-rdrc-deprecated",
+                  "experimental.cache_file.store_rdrc")
+    clash = exp.get("clash_api") if isinstance(
+        exp.get("clash_api"), dict) else {}
+    controller = clash.get("external_controller")
+    if controller:
+        host, _, port = str(controller).rpartition(":")
+        if not host or not port.isdigit() or not 1 <= int(port) <= 65535:
+            _deep_add(ctx, "experimental/clash-controller-invalid",
+                      "experimental.clash_api.external_controller",
+                      value=controller)
+    secret = clash.get("secret")
+    if secret and (len(str(secret)) < 8 or str(secret).lower() in (
+            "password", "secret", "123456", "12345678", "changeme")):
+        _deep_add(ctx, "experimental/clash-secret-weak",
+                  "experimental.clash_api.secret")
+    if clash.get("access_control_allow_private_network"):
+        _deep_add(ctx, "experimental/clash-cors-private-network",
+                  "experimental.clash_api.access_control_allow_private_network")
+    ui_url = clash.get("external_ui_download_url")
+    if ui_url and not str(ui_url).startswith("https://"):
+        _deep_add(ctx, "experimental/clash-ui-download-not-https",
+                  "experimental.clash_api.external_ui_download_url",
+                  value=ui_url)
+    if any(k in clash for k in ("store_mode", "store_selected",
+                                "store_fakeip", "cache_file", "cache_id")):
+        _deep_add(ctx, "experimental/clash-legacy-cache-fields",
+                  "experimental.clash_api")
+    v2ray = exp.get("v2ray_api") if isinstance(
+        exp.get("v2ray_api"), dict) else {}
+    listen = _scalar_str(v2ray.get("listen"))
+    if listen and listen.rpartition(":")[0] in ("0.0.0.0", "::", "[::]"):
+        _deep_add(ctx, "experimental/v2ray-api-exposed",
+                  "experimental.v2ray_api.listen")
+    stats = v2ray.get("stats") if isinstance(v2ray.get("stats"), dict) else {}
+    for key, known in (("inbounds", S["inbound_tags"]),
+                       ("outbounds", S["outbound_tags"])):
+        for entry in _as_list(stats.get(key)):
+            if str(entry) not in known:
+                _deep_add(ctx, "experimental/v2ray-stats-ref-undefined",
+                          f"experimental.v2ray_api.stats.{key}", value=entry)
+    log = cfg.get("log") if isinstance(cfg.get("log"), dict) else {}
+    level = log.get("level")
+    if level and str(level).lower() not in (
+            "trace", "debug", "info", "warn", "error", "fatal", "panic"):
+        _deep_add(ctx, "log/level-unknown", "log.level", value=level)
+    output = _scalar_str(log.get("output"))
+    if output and (output.startswith("/tmp/") or output.startswith("/var/tmp/")):
+        _deep_add(ctx, "log/output-in-temp", "log.output", value=output)
+    ntp = cfg.get("ntp") if isinstance(cfg.get("ntp"), dict) else {}
+    if ntp.get("enabled") is True:
+        if not ntp.get("server"):
+            _deep_add(ctx, "ntp/server-required", "ntp.server")
+        port = ntp.get("server_port")
+        if port is not None and not _port_ok(port):
+            _deep_add(ctx, "ntp/server-port-invalid", "ntp.server_port",
+                      value=port)
+        interval = ntp.get("interval")
+        if interval is not None and (_dur(interval) is None
+                                     or _dur(interval) <= 0):
+            _deep_add(ctx, "ntp/interval-invalid", "ntp.interval",
+                      value=interval)
+        detour = _scalar_str(ntp.get("detour"))
+        if detour and detour not in S["outbound_tags"]:
+            _deep_add(ctx, "ntp/detour-undefined", "ntp.detour", value=detour)
+        if ntp.get("write_to_system"):
+            _deep_add(ctx, "ntp/write-to-system", "ntp.write_to_system")
+    for i, prov in enumerate(_dicts(cfg.get("certificate_providers"))):
+        p = f"certificate_providers[{i}]"
+        t = str(prov.get("type", "")).lower()
+        if t and t not in ("acme", "cloudflare-origin-ca", "tailscale"):
+            _deep_add(ctx, "certificate/provider-type-unknown", f"{p}.type",
+                      value=t)
+        if t == "acme":
+            if not prov.get("domain"):
+                _deep_add(ctx, "certificate/acme-domain-required",
+                          f"{p}.domain")
+            if not prov.get("email"):
+                _deep_add(ctx, "certificate/acme-email-missing", f"{p}.email")
+        if t == "cloudflare-origin-ca":
+            if not prov.get("domain"):
+                _deep_add(ctx, "certificate/cloudflare-domain-required",
+                          f"{p}.domain")
+            if prov.get("api_token") and prov.get("origin_ca_key"):
+                _deep_add(ctx, "certificate/cloudflare-token-conflict", p)
+            if not prov.get("api_token") and not prov.get("origin_ca_key"):
+                _deep_add(ctx, "certificate/cloudflare-no-credential", p)
+            rt = prov.get("request_type")
+            if rt and str(rt) not in ("origin-rsa", "origin-ecc"):
+                _deep_add(ctx, "certificate/cloudflare-request-type-unknown",
+                          f"{p}.request_type", value=rt)
+            validity = prov.get("requested_validity")
+            if validity is not None and validity not in (
+                    7, 30, 90, 365, 730, 1095, 5475):
+                _deep_add(ctx, "certificate/cloudflare-validity-unknown",
+                          f"{p}.requested_validity", value=validity)
+        if t == "tailscale":
+            ep = _scalar_str(prov.get("endpoint"))
+            if ep and ep not in S["endpoint_by_tag"]:
+                _deep_add(ctx, "certificate/tailscale-endpoint-undefined",
+                          f"{p}.endpoint", value=ep)
+        client = _scalar_str(prov.get("http_client"))
+        if client and client not in S["http_client_tags"]:
+            _deep_add(ctx, "certificate/http-client-undefined",
+                      f"{p}.http_client", value=client)
+
+
+def _referenced_tags(cfg):
+    """All string values anywhere that could reference a tag."""
+    refs = set()
+    stack = [cfg]
+    seen = set()
+    budget = 200000
+    while stack and budget > 0:
+        budget -= 1
+        node = stack.pop()
+        if isinstance(node, (dict, list)):
+            if id(node) in seen:  # cyclic library input must not hang
+                continue
+            seen.add(id(node))
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key != "tag":
+                    stack.append(value)
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, str):
+            refs.add(node)
+    return refs
+
+
+def _deep_unused(ctx, cfg, outbounds, dns_servers, rule_sets, route, dns, S):
+    refs = _referenced_tags(cfg)
+    final = _scalar_str(route.get("final"))
+    for i, ob in enumerate(outbounds):
+        tag = _scalar_str(ob.get("tag"))
+        t = str(ob.get("type", "")).lower()
+        # servers legitimately have unused-looking outbounds; only flag
+        # when the config routes at all
+        if tag and tag not in refs and tag != final and route.get("rules"):
+            _deep_add(ctx, "config/unused-outbound", f"outbounds[{i}]",
+                      tag=tag)
+    dns_final = _scalar_str(dns.get("final"))
+    for i, srv in enumerate(dns_servers):
+        tag = _scalar_str(srv.get("tag"))
+        if tag and tag not in refs and tag != dns_final and dns.get("rules"):
+            _deep_add(ctx, "config/unused-dns-server", f"dns.servers[{i}]",
+                      tag=tag)
+    for i, rs in enumerate(rule_sets):
+        tag = _scalar_str(rs.get("tag"))
+        if tag and tag not in refs:
+            _deep_add(ctx, "config/unused-rule-set", f"route.rule_set[{i}]",
+                      tag=tag)

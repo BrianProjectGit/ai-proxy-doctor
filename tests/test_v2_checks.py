@@ -101,7 +101,7 @@ class V2ChecksTest(unittest.TestCase):
     def test_dns_strategy_and_cache_suggestions(self):
         cfg = self.base()
         cfg["dns"]["strategy"] = "sideways"
-        del cfg["dns"]["independent_cache"]
+        cfg["dns"].pop("independent_cache", None)
         del cfg["dns"]["reverse_mapping"]
         found = codes(audit_config(cfg))
         self.assertIn("dns/unknown-strategy", found)

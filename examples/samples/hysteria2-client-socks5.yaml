@@ -1,0 +1,28 @@
+# Sanitized sample: Hysteria2 client, SOCKS5+HTTP on one port, Salamander.
+# Structure follows the official Full Client Config documentation;
+# host and passwords are dummy values. See README.md.
+server: vpn.example.com:443
+auth: "alice-long-random-password-1"
+
+tls:
+  sni: vpn.example.com
+  insecure: false
+
+obfs:
+  type: salamander
+  salamander:
+    password: "a-long-random-obfs-password"
+
+bandwidth:
+  up: 50 mbps
+  down: 100 mbps
+
+congestion:
+  type: bbr
+  bbrProfile: standard
+
+socks5:
+  listen: 127.0.0.1:1080
+
+http:
+  listen: 127.0.0.1:1080

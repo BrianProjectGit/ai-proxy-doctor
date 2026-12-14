@@ -63,7 +63,10 @@ class CliTest(unittest.TestCase):
         self.assertTrue(all(f["code"] == "dns/plaintext" for f in payload["findings"]))
         self.assertIn("score", payload)
         code, out, _ = run("--json", "--ignore", "dns/,fakeip/,route/,outbound/,"
-                           "exposure/,platform/,tags/,tun/,log/,security/,inbound/,clash/", bad)
+                           "exposure/,platform/,tags/,tun/,log/,security/,inbound/,clash/,"
+                           "tls/,dial/,config/,experimental/,endpoint/,"
+                           "service/,certificate/,http-client/,transport/,"
+                           "multiplex/,quic/,udp-over-tcp/,ntp/", bad)
         self.assertEqual(code, 0)
         code, out, _ = run("--json", "--min-severity", "error", bad)
         payload = json.loads(out)

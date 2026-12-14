@@ -2,7 +2,6 @@
   "dns": {
     "cache_capacity": 4096,
     "final": "dns-remote",
-    "independent_cache": true,
     "reverse_mapping": true,
     "rules": [
       {

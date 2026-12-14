@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
+### Added
+
+- **Massive schema-driven check expansion: 1,802 check codes total.**
+  Field inventories built from official docs (docs/field-inventory-*.md):
+  mihomo 679 codes (329 fields), Xray 432 (420 field entries),
+  sing-box ~438 (376 field rows), Hysteria2 122 (120 fields),
+  TUIC 66, WireGuard 65. Every documented field gets
+  type/range/enum/required/cross-field checks where applicable.
+- **Samples corpus** examples/samples/: 19 sanitized legitimate configs
+  across all cores; all pass with 0 errors (false-positive gate).
+
 ## [0.8.0] - 2026-12-14
 
 ### Added

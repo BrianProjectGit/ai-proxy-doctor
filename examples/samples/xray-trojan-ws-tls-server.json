@@ -1,0 +1,41 @@
+{
+  "log": { "loglevel": "warning" },
+  "inbounds": [
+    {
+      "tag": "trojan-in",
+      "listen": "127.0.0.1",
+      "port": 8443,
+      "protocol": "trojan",
+      "settings": {
+        "clients": [
+          { "password": "replace-with-a-long-random-password",
+            "email": "user@example.com" }
+        ],
+        "fallbacks": [{ "dest": 80 }]
+      },
+      "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "wsSettings": { "path": "/trojan-ws", "host": "example.com" },
+        "tlsSettings": {
+          "serverName": "example.com",
+          "alpn": ["http/1.1"],
+          "certificates": [
+            { "certificateFile": "/path/to/certificate.pem",
+              "keyFile": "/path/to/private.key" }
+          ]
+        }
+      }
+    }
+  ],
+  "outbounds": [
+    { "tag": "direct", "protocol": "freedom" },
+    { "tag": "block", "protocol": "blackhole" }
+  ],
+  "routing": {
+    "rules": [
+      { "type": "field", "ip": ["geoip:private"], "outboundTag": "block" },
+      { "type": "field", "network": "tcp,udp", "outboundTag": "direct" }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "relay": {
+    "server": "vpn.example.com:443",
+    "uuid": "11111111-2222-3333-4444-555555555555",
+    "password": "alice-long-random-password-1",
+    "udp_relay_mode": "quic",
+    "congestion_control": "bbr",
+    "alpn": ["h3"],
+    "zero_rtt_handshake": false,
+    "heartbeat": "3s",
+    "send_window": 16777216,
+    "receive_window": 8388608,
+    "gc_interval": "3s",
+    "gc_lifetime": "15s"
+  },
+  "local": {
+    "server": "127.0.0.1:1080",
+    "username": "localuser",
+    "password": "a-long-random-local-password",
+    "max_packet_size": 1500
+  },
+  "log_level": "warn"
+}

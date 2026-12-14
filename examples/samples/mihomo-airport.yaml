@@ -1,0 +1,124 @@
+# Airport / subscription style config (fake subscription URL and
+# credentials, see README.md). Shape adapted from the official mihomo
+# example config at wiki.metacubex.one.
+mixed-port: 7890
+allow-lan: true
+bind-address: "*"
+mode: rule
+log-level: info
+ipv6: true
+external-controller: 127.0.0.1:9090
+secret: "fake-secret-for-sample-only"
+unified-delay: true
+authentication:
+  - "sample-user:fake-password-sample"
+geodata-mode: true
+geo-auto-update: true
+geo-update-interval: 24
+geox-url:
+  geoip: https://example.com/geoip.dat
+  geosite: https://example.com/geosite.dat
+  mmdb: https://example.com/country.mmdb
+
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "+.msftconnecttest.com"
+  default-nameserver:
+    - 223.5.5.5
+  nameserver:
+    - https://1.1.1.1/dns-query#PROXY
+  nameserver-policy:
+    "rule-set:cn-domain":
+      - https://dns.alidns.com/dns-query
+  proxy-server-nameserver:
+    - https://dns.alidns.com/dns-query
+
+rule-anchor:
+  ip: &ip
+    type: http
+    interval: 86400
+    behavior: ipcidr
+    format: mrs
+  domain: &domain
+    type: http
+    interval: 86400
+    behavior: domain
+    format: mrs
+
+rule-providers:
+  cn-domain:
+    <<: *domain
+    url: https://example.com/rules/cn-domain.mrs
+    path: ./rules/cn-domain.mrs
+  cn-ip:
+    <<: *ip
+    url: https://example.com/rules/cn-ip.mrs
+    path: ./rules/cn-ip.mrs
+  private-domain:
+    <<: *domain
+    url: https://example.com/rules/private-domain.mrs
+    path: ./rules/private-domain.mrs
+
+proxy-providers:
+  Airport:
+    type: http
+    url: https://example.com/subscribe?token=fake-token-sample
+    interval: 3600
+    path: ./providers/airport.yaml
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+      lazy: true
+    override:
+      additional-prefix: "[Airport] "
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - Auto
+      - HK
+      - JP
+      - DIRECT
+  - name: Auto
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    lazy: true
+    include-all: true
+    exclude-type: direct
+  - name: HK
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    include-all: true
+    filter: "(?i)HK|Hong Kong|香港"
+    exclude-type: direct
+  - name: JP
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    include-all: true
+    filter: "(?i)JP|Japan|日本"
+    exclude-type: direct
+  - name: LoadBalance
+    type: load-balance
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    strategy: consistent-hashing
+    use:
+      - Airport
+
+rules:
+  - RULE-SET,private-domain,DIRECT
+  - RULE-SET,cn-domain,DIRECT
+  - RULE-SET,cn-ip,DIRECT,no-resolve
+  - GEOIP,google,PROXY,no-resolve
+  - MATCH,PROXY

@@ -33,9 +33,9 @@ class RenameCompatTest(unittest.TestCase):
         self.assertIs(sing_box_doctor.cli.main, proxy_doctor.cli.main
                       if hasattr(proxy_doctor, "cli") else sing_box_doctor.cli.main)
 
-    def test_version_is_080(self):
+    def test_version_is_090(self):
         import proxy_doctor
-        self.assertEqual(proxy_doctor.__version__, "0.8.0")
+        self.assertEqual(proxy_doctor.__version__, "0.9.0")
 
 
 class DetectTest(unittest.TestCase):

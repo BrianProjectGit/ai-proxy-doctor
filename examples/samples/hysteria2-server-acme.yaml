@@ -1,0 +1,62 @@
+# Sanitized sample: Hysteria2 server, ACME + userpass + masquerade.
+# Structure follows the official Full Server Config documentation;
+# domain, users and passwords are dummy values. See README.md.
+listen: :443
+
+acme:
+  domains:
+    - vpn.example.com
+  email: admin@example.com
+  ca: letsencrypt
+  type: http
+
+auth:
+  type: userpass
+  userpass:
+    alice: "alice-long-random-password-1"
+    bob: "bob-long-random-password-22"
+
+masquerade:
+  type: proxy
+  proxy:
+    url: https://example.com
+    rewriteHost: true
+  listenHTTP: :80
+  listenHTTPS: :443
+  forceHTTPS: true
+
+resolver:
+  type: https
+  https:
+    addr: 1.1.1.1:443
+    sni: cloudflare-dns.com
+    timeout: 4s
+
+sniff:
+  enable: true
+  timeout: 2s
+  rewriteDomain: false
+  tcpPorts: 80,443
+  udpPorts: 443
+
+acl:
+  rules:
+    - outbound: reject
+      match: geoip("cn")
+    - outbound: direct
+
+outbounds:
+  - name: direct
+    type: direct
+    direct:
+      mode: auto
+
+trafficStats:
+  listen: 127.0.0.1:9999
+  secret: "a-long-random-stats-secret"
+
+bandwidth:
+  up: 200 mbps
+  down: 200 mbps
+
+udpIdleTimeout: 60s

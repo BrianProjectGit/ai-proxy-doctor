@@ -26,6 +26,9 @@ import re
 from typing import Any
 
 from .checks import Finding, Severity, _clean, _dicts, _enrich, _scalar_str
+from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
+                            RULE_TYPES, SPECS, SS_CIPHERS,
+                            SS_STREAM_CIPHERS, SSR_CIPHERS, TOP_LEVEL_KEYS)
 
 CORES = ("sing-box", "mihomo", "xray", "hysteria2", "tuic", "wireguard")
 
@@ -238,8 +241,9 @@ def parse_yaml_subset(text: str) -> Any:
 
     Supports indentation maps/lists (including `- key: value` list items
     with following indented keys), scalars, flow collections, comments.
-    Block scalars (| >) are read as opaque strings. Anchors/aliases and
-    tags are treated as plain scalars rather than resolved.
+    Block scalars (| >) are read as opaque strings. Anchors, aliases
+    and merge keys (<<) are resolved; unresolved aliases stay as plain
+    '*name' scalars so checks can skip them instead of guessing.
     """
     if not isinstance(text, str):
         raise ValueError("YAML input must be text")
@@ -295,9 +299,46 @@ def parse_yaml_subset(text: str) -> Any:
         idx = s.find(":")
         return s[:idx].strip(), s[idx + 1:].strip()
 
+    anchors: dict[str, Any] = {}
+    _anchor_re = re.compile(r"^&([A-Za-z0-9_-]+)(?:\s+(.*))?$", re.S)
+    _alias_re = re.compile(r"^\*([A-Za-z0-9_-]+)$")
+
+    def _resolve(token: str) -> Any:
+        m = _alias_re.match(token.strip())
+        if m and m.group(1) in anchors:
+            return anchors[m.group(1)]
+        return _scalar(token)
+
+    def _value_after(rest: str, indent: int, depth: int) -> Any:
+        """Value for `key: <rest>` / `- <rest>`; handles anchors/aliases."""
+        nonlocal pos
+        anchor = None
+        m = _anchor_re.match(rest)
+        if m:
+            anchor, rest = m.group(1), (m.group(2) or "").strip()
+        if rest in ("|", ">", "|-", ">-", "|+", ">+"):
+            block: list[str] = []
+            while pos < len(lines) and lines[pos][0] > indent:
+                block.append(lines[pos][1])
+                pos += 1
+            value: Any = "\n".join(block)
+        elif rest:
+            value = _resolve(rest)
+        elif pos < len(lines) and lines[pos][0] > indent:
+            value = parse_block(lines[pos][0], depth + 1)
+        elif pos < len(lines) and lines[pos][0] == indent and (
+                lines[pos][1].startswith("- ") or lines[pos][1] == "-"):
+            value = parse_list(indent, depth + 1)
+        else:
+            value = None
+        if anchor and len(anchors) < 10000:
+            anchors[anchor] = value
+        return value
+
     def parse_map(indent: int, depth: int) -> dict[str, Any]:
         nonlocal pos
         out: dict[str, Any] = {}
+        merges: list[dict[str, Any]] = []
         while pos < len(lines):
             ind, content = lines[pos]
             if ind != indent or content.startswith("- ") or content == "-":
@@ -306,23 +347,14 @@ def parse_yaml_subset(text: str) -> Any:
                 break
             key, rest = split_key(content)
             pos += 1
-            if rest in ("|", ">", "|-", ">-", "|+", ">+"):
-                # Block scalar: swallow following deeper-indented lines.
-                block: list[str] = []
-                while pos < len(lines) and lines[pos][0] > indent:
-                    block.append(lines[pos][1])
-                    pos += 1
-                out[key] = "\n".join(block)
-            elif rest:
-                out[key] = _scalar(rest)
-            elif pos < len(lines) and lines[pos][0] > indent:
-                out[key] = parse_block(lines[pos][0], depth + 1)
-            elif pos < len(lines) and lines[pos][0] == indent and (
-                    lines[pos][1].startswith("- ") or lines[pos][1] == "-"):
-                # YAML allows sequence items at the parent indent.
-                out[key] = parse_list(indent, depth + 1)
+            value = _value_after(rest, indent, depth)
+            if key == "<<" and isinstance(value, dict):
+                merges.append(value)
             else:
-                out[key] = None
+                out[key] = value
+        for merge in merges:  # explicit keys win over merged ones
+            for k, v in merge.items():
+                out.setdefault(k, v)
         return out
 
     def parse_list(indent: int, depth: int) -> list[Any]:
@@ -340,23 +372,31 @@ def parse_yaml_subset(text: str) -> Any:
                     out.append(parse_block(lines[pos][0], depth + 1))
                 else:
                     out.append(None)
+            elif _anchor_re.match(rest) or _alias_re.match(rest):
+                if _alias_re.match(rest):
+                    out.append(_resolve(rest))
+                else:
+                    out.append(_value_after(rest, indent, depth))
             elif _is_map_line(rest):
                 # `- key: value` plus following keys indented to item level.
                 key, value = split_key(rest)
                 item: dict[str, Any] = {}
-                if value:
-                    item[key] = _scalar(value)
-                elif pos < len(lines) and lines[pos][0] > item_indent:
-                    item[key] = parse_block(lines[pos][0], depth + 1)
+                merges: list[dict[str, Any]] = []
+                first = _value_after(value, item_indent, depth)
+                if key == "<<" and isinstance(first, dict):
+                    merges.append(first)
                 else:
-                    item[key] = None
+                    item[key] = first
                 if pos < len(lines) and lines[pos][0] >= item_indent \
                         and _is_map_line(lines[pos][1]) \
                         and not lines[pos][1].startswith("- "):
                     item.update(parse_map(lines[pos][0], depth + 1))
+                for merge in merges:
+                    for k, v in merge.items():
+                        item.setdefault(k, v)
                 out.append(item)
             else:
-                out.append(_scalar(rest))
+                out.append(_resolve(rest))
                 # Swallow stray deeper lines belonging to this item.
                 while pos < len(lines) and lines[pos][0] > indent:
                     pos += 1
@@ -379,6 +419,16 @@ class _Sink:
         if len(self.findings) < 2000:
             self.findings.append(Finding(severity, code, _clean(message),
                                          _clean(path), _clean(hint)))
+
+
+def _add_extra(sink: _Sink, extra) -> None:
+    from .others_fields import DEFS
+    sev = {"error": Severity.ERROR, "warn": Severity.WARN,
+           "info": Severity.INFO}
+    for code, path, detail in extra:
+        severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
+        message = problem + (f" ({detail})" if detail else "")
+        sink.add(sev[severity], code, message, path, fix)
 
 
 def _finish(sink: _Sink) -> list[Finding]:
@@ -417,10 +467,19 @@ def audit_xray(config: Any) -> list[Finding]:
     outbounds = _dicts(cfg.get("outbounds"))
     try:
         _xray_inbounds(sink, cfg, inbounds)
-        _xray_outbounds(sink, outbounds)
+        _xray_outbounds(sink, cfg, outbounds)
         _xray_routing(sink, cfg, outbounds)
         _xray_dns(sink, cfg)
         _xray_misc(sink, cfg)
+        # Inventory-driven field checks + cross-field checks
+        # (xray_checks.py); dedupe against the original checks above.
+        from .xray_checks import audit_xray_extra
+        seen = {(f.code, f.path) for f in sink.findings}
+        for finding in audit_xray_extra(cfg, inbounds, outbounds):
+            if (finding.code, finding.path) not in seen:
+                seen.add((finding.code, finding.path))
+                if len(sink.findings) < 2000:
+                    sink.findings.append(finding)
     except Exception as exc:  # noqa: BLE001 - crash-proofing boundary
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -499,10 +558,10 @@ def _xray_stream(sink: _Sink, node: dict, path: str) -> None:
         reality = stream.get("realitySettings")
         reality = reality if isinstance(reality, dict) else {}
         # Server side has dest/serverNames; client side has serverName.
-        is_server = "dest" in reality or "serverNames" in reality \
-            or "privateKey" in reality
+        is_server = "dest" in reality or "target" in reality \
+            or "serverNames" in reality or "privateKey" in reality
         if is_server:
-            if not reality.get("dest"):
+            if not (reality.get("dest") or reality.get("target")):
                 sink.add(Severity.ERROR, "xray/reality-no-dest",
                          "REALITY server has no dest: there is no real site "
                          "to borrow the handshake from, so camouflage fails.",
@@ -541,7 +600,13 @@ def _xray_stream(sink: _Sink, node: dict, path: str) -> None:
                      "instead.")
 
 
-def _xray_outbounds(sink: _Sink, outbounds: list[dict]) -> None:
+def _xray_outbounds(sink: _Sink, cfg: dict,
+                    outbounds: list[dict]) -> None:
+    routing = cfg.get("routing") if isinstance(cfg.get("routing"), dict) \
+        else {}
+    from .xray_checks import _is_catch_all
+    has_catch_all = any(_is_catch_all(r)
+                        for r in _dicts(routing.get("rules")))
     seen_tags: dict[str, int] = {}
     for i, ob in enumerate(outbounds):
         path = f"outbounds[{i}]"
@@ -553,7 +618,7 @@ def _xray_outbounds(sink: _Sink, outbounds: list[dict]) -> None:
                          f"Duplicate outbound tag '{tag}'.", path,
                          "Tags must be unique; routing refers to them by name.")
             seen_tags[tag] = i
-        if proto == "freedom" and i == 0:
+        if proto == "freedom" and i == 0 and not has_catch_all:
             sink.add(Severity.INFO, "xray/freedom-first-outbound",
                      "The first outbound is freedom (direct). Xray sends "
                      "traffic that matches no routing rule to the first "
@@ -570,6 +635,10 @@ def _xray_routing(sink: _Sink, cfg: dict, outbounds: list[dict]) -> None:
         return
     outbound_tags = {t for ob in outbounds
                      if (t := _scalar_str(ob.get("tag"))) is not None}
+    for section in ("api", "metrics"):
+        obj = cfg.get(section)
+        if isinstance(obj, dict) and _scalar_str(obj.get("tag")):
+            outbound_tags.add(obj["tag"])
     balancers = {t for b in _dicts(routing.get("balancers"))
                  if (t := _scalar_str(b.get("tag"))) is not None}
     for i, rule in enumerate(_dicts(routing.get("rules"))):
@@ -602,7 +671,8 @@ def _xray_dns(sink: _Sink, cfg: dict) -> None:
             continue
         low = address.lower()
         if low.startswith(("https://", "tls://", "quic://", "h3://",
-                           "localhost")):
+                           "localhost", "fakedns", "h2c://")) \
+                or "+local://" in low:
             continue
         host = low.split(":")[0].strip("[]")
         try:
@@ -622,7 +692,9 @@ def _xray_dns(sink: _Sink, cfg: dict) -> None:
 
 def _xray_misc(sink: _Sink, cfg: dict) -> None:
     log = cfg.get("log")
-    if isinstance(log, dict) and str(log.get("loglevel", "")).lower() == "debug":
+    if isinstance(log, dict) and str(
+            log.get("logLevel") or log.get("loglevel") or ""
+    ).lower() == "debug":
         sink.add(Severity.WARN, "xray/log-debug",
                  "loglevel is debug: logs will contain connection details "
                  "and grow fast. Fine while troubleshooting, risky to "
@@ -632,10 +704,253 @@ def _xray_misc(sink: _Sink, cfg: dict) -> None:
 
 # --------------------------------------------------------------------------- #
 # Mihomo engine
+#
+# Data-driven: field type/enum/range/format/required checks come from
+# mihomo_fields.SPECS (official-docs field inventory); cross-field and
+# semantic checks are explicit below. Every code is registered in
+# mihomo_fields.CHECK_DEFS with en + zh beginner text, except the
+# original v0.6 codes whose wording lives in present.py.
 # --------------------------------------------------------------------------- #
 
 _BUILTIN_TARGETS = {"DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE",
                     "GLOBAL"}
+_BUILTIN_INBOUNDS = {"mixed-in", "tun-in", "redir-in", "tproxy-in",
+                     "socks-in", "http-in", "https-in"}
+_SPECS_BY_SECTION: dict[str, list] = {}
+for _spec in SPECS:
+    _SPECS_BY_SECTION.setdefault(_spec.section, []).append(_spec)
+
+
+def _sev(name: str) -> Severity:
+    return {"error": Severity.ERROR, "warn": Severity.WARN,
+            "info": Severity.INFO}[name]
+
+
+def _add(sink: _Sink, code: str, path: str = "", detail: str = "") -> None:
+    d = CHECK_DEFS.get(code)
+    if d is None:  # registry/engine drift must never crash an audit
+        sink.add(Severity.INFO, code, detail or code, path)
+        return
+    message = d["problem_en"].replace("{detail}", detail).strip()
+    message = re.sub(r"\s+", " ", message)
+    sink.add(_sev(d["severity"]), code, message, path, d["fix_en"])
+
+
+def _is_anchor_ref(value: Any) -> bool:
+    return isinstance(value, str) and bool(
+        re.match(r"^[&*][A-Za-z0-9_-]+$", value.strip()))
+
+
+def _has_unresolved_merge(obj: Any) -> bool:
+    return isinstance(obj, dict) and "<<" in obj
+
+
+def _type_name(value: Any) -> str:
+    if isinstance(value, bool):
+        return "a boolean"
+    if isinstance(value, str):
+        return f"text ({value[:40]!r})"
+    if isinstance(value, (int, float)):
+        return f"a number ({value})"
+    if isinstance(value, list):
+        return "a list"
+    if isinstance(value, dict):
+        return "a mapping"
+    return type(value).__name__
+
+
+def _format_ok(fmt: str, value: Any) -> bool:
+    s = str(value).strip()
+    if not s:
+        return True  # empty means unset; required checks handle absence
+    try:
+        if fmt == "cidr":
+            ipaddress.ip_network(s, strict=False)
+            return True
+        if fmt == "ip":
+            try:
+                ipaddress.ip_address(s)
+            except ValueError:
+                ipaddress.ip_network(s, strict=False)
+            return True
+        if fmt == "ip-or-star":
+            return s == "*" or bool(re.match(r"^[A-Za-z0-9_.\-:]+$", s))
+        if fmt == "url":
+            return bool(re.match(r"^https?://[^/\s]+", s))
+        if fmt == "https-url":
+            return bool(re.match(r"^https://[^/\s]+", s))
+        if fmt == "hostport":
+            if re.fullmatch(r"\d{1,5}", s):
+                return 1 <= int(s) <= 65535
+            _, port = _host_port(s)
+            return port is not None and 1 <= port <= 65535 and ":" in s
+        if fmt == "hijack":
+            t = re.sub(r"^(tcp|udp)://", "", s)
+            _, port = _host_port(t)
+            return port is not None and 1 <= port <= 65535
+        if fmt == "regex":
+            for part in s.split("`"):
+                if part:
+                    re.compile(part)
+            return True
+        if fmt == "uuid":
+            return _valid_uuid(s)
+        if fmt == "domain":
+            return bool(re.match(
+                r"^(\+\.|\*\.)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$", s))
+        if fmt == "wgkey":
+            return _valid_wg_key(s)
+        if fmt == "fingerprint":
+            return bool(re.fullmatch(r"[0-9A-Fa-f]{64}",
+                                     re.sub(r"[:\s]", "", s)))
+        if fmt == "port-range":
+            for part in s.split(","):
+                part = part.strip()
+                if "-" in part:
+                    a, b = part.split("-", 1)
+                    if not (a.isdigit() and b.isdigit()
+                            and 1 <= int(a) <= int(b) <= 65535):
+                        return False
+                elif not (part.isdigit() and 1 <= int(part) <= 65535):
+                    return False
+            return True
+        if fmt == "bandwidth":
+            parsed = _parse_bandwidth(value)
+            return parsed is not None and parsed > 0
+        if fmt == "auth-entry":
+            user, sep, password = s.partition(":")
+            return bool(sep and user.strip() and password)
+        if fmt == "dns-server":
+            if s in ("system", "dhcp://system"):
+                return True
+            if " " in s:
+                return False
+            m = re.match(r"^([a-z][a-z0-9+.-]*)://", s)
+            if m:
+                return m.group(1) in ("https", "tls", "quic", "h3", "dhcp",
+                                      "udp", "tcp", "rcode", "et")
+            return bool(re.match(r"^[A-Za-z0-9_.\-:\[\]#&=/]+$", s))
+        if fmt == "geoip-code":
+            return bool(re.fullmatch(r"[A-Za-z]{2}", s)) or \
+                s.lower() in ("lan", "private", "local")
+        if fmt == "expected-status":
+            if isinstance(value, int) and not isinstance(value, bool):
+                return 100 <= value <= 599
+            for part in re.split(r"[/,]", s):
+                part = part.strip()
+                if "-" in part:
+                    a, b = part.split("-", 1)
+                    if not (a.isdigit() and b.isdigit()
+                            and 100 <= int(a) <= int(b) <= 599):
+                        return False
+                elif not (part.isdigit() and 100 <= int(part) <= 599):
+                    return False
+            return True
+        if fmt == "nonempty":
+            return bool(s)
+    except Exception:  # noqa: BLE001 - validators must never raise
+        return False
+    return True
+
+
+def _check_spec(sink: _Sink, spec: Any, obj: dict, path: str) -> None:
+    field = spec.field
+    if field not in obj or obj.get(field) is None:
+        if spec.required and not _has_unresolved_merge(obj):
+            _add(sink, spec.code("missing"), path)
+        return
+    value = obj[field]
+    if _is_anchor_ref(value):
+        return
+    kind = spec.kind
+    type_ok = True
+    if kind == "bool":
+        type_ok = isinstance(value, bool)
+    elif kind == "int":
+        type_ok = isinstance(value, int) and not isinstance(value, bool)
+    elif kind == "number":
+        type_ok = isinstance(value, (int, float)) \
+            and not isinstance(value, bool)
+    elif kind == "str":
+        type_ok = isinstance(value, (str, int, float)) \
+            and not isinstance(value, bool)
+    elif kind == "list":
+        type_ok = isinstance(value, list)
+    elif kind == "list_str":
+        type_ok = isinstance(value, list) and all(
+            isinstance(v, (str, int, float)) and not isinstance(v, bool)
+            for v in value)
+    elif kind == "dict":
+        type_ok = isinstance(value, dict)
+    if not type_ok:
+        _add(sink, spec.code("type"), path,
+             f"It is currently written as {_type_name(value)}.")
+        return
+    if spec.enum is not None and isinstance(value, (str, int)) \
+            and not isinstance(value, bool):
+        if isinstance(value, str) and value == "" and "" not in spec.enum:
+            pass  # empty means unset
+        else:
+            allowed = {str(v).lower() for v in spec.enum}
+            if str(value).lower() not in allowed:
+                _add(sink, spec.code("unknown"), path,
+                     f"Current value: {value!r}.")
+    if spec.rng is not None and isinstance(value, int) \
+            and not isinstance(value, bool):
+        lo, hi = spec.rng
+        if not lo <= value <= hi:
+            _add(sink, spec.code("out-of-range"), path,
+                 f"Current value: {value}.")
+    if spec.fmt is not None:
+        items = value if isinstance(value, list) else [value]
+        for item in items:
+            if _is_anchor_ref(item):
+                continue
+            if not _format_ok(spec.fmt, item):
+                _add(sink, spec.code("invalid"), path,
+                     f"Current value: {str(item)[:60]!r}.")
+                break
+
+
+def _run_specs(sink: _Sink, section: str, obj: Any, prefix: str) -> None:
+    if not isinstance(obj, dict):
+        return
+    for spec in _SPECS_BY_SECTION.get(section, ()):
+        _check_spec(sink, spec, obj, f"{prefix}{spec.field}")
+
+
+def _dict_or_none(value: Any) -> dict | None:
+    return value if isinstance(value, dict) else None
+
+
+def _list_or_empty(value: Any) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _name_of(obj: Any) -> str | None:
+    return _scalar_str(obj.get("name")) if isinstance(obj, dict) else None
+
+
+class _MihomoCtx:
+    def __init__(self, cfg: dict) -> None:
+        self.cfg = cfg
+        self.proxies = _list_or_empty(cfg.get("proxies"))
+        self.groups = _list_or_empty(cfg.get("proxy-groups"))
+        self.proxy_providers = _dict_or_none(cfg.get("proxy-providers")) or {}
+        self.rule_providers = _dict_or_none(cfg.get("rule-providers")) or {}
+        self.listeners = _list_or_empty(cfg.get("listeners"))
+        self.sub_rules = _dict_or_none(cfg.get("sub-rules")) or {}
+        self.proxy_names = {n for p in self.proxies
+                            if (n := _name_of(p)) is not None}
+        self.group_names = {n for g in self.groups
+                            if (n := _name_of(g)) is not None}
+        self.listener_names = {n for item in self.listeners
+                               if (n := _name_of(item)) is not None}
+        self.known = self.proxy_names | self.group_names | _BUILTIN_TARGETS
+        # Provider node names are unknown offline, so name-existence
+        # checks that could legitimately point at a provider node are
+        # suppressed when proxy-providers exist (false-positive gate).
+        self.suppress_undefined = bool(self.proxy_providers)
 
 
 def audit_mihomo(config: Any) -> list[Finding]:
@@ -646,21 +961,90 @@ def audit_mihomo(config: Any) -> list[Finding]:
                  hint="mihomo expects a mapping of keys at the top level.")
         return _finish(sink)
     cfg = config
-    try:
-        _mihomo_exposure(sink, cfg)
-        _mihomo_dns(sink, cfg)
-        _mihomo_groups_rules(sink, cfg)
-        _mihomo_tun(sink, cfg)
-    except Exception as exc:  # noqa: BLE001 - crash-proofing boundary
-        sink.add(Severity.ERROR, "config/check-failed",
-                 f"Part of this config could not be checked "
-                 f"({type(exc).__name__}); that section was skipped.",
-                 hint="Validate with `mihomo -t`; please report this as a "
-                      "proxy-doctor bug.")
+    ctx = _MihomoCtx(cfg)
+    groups = [
+        lambda: _mihomo_structure(sink, ctx),
+        lambda: _mihomo_general(sink, ctx),
+        lambda: _mihomo_dns(sink, ctx),
+        lambda: _mihomo_tun_sniffer(sink, ctx),
+        lambda: _mihomo_misc_sections(sink, ctx),
+        lambda: _mihomo_proxies(sink, ctx),
+        lambda: _mihomo_groups(sink, ctx),
+        lambda: _mihomo_rules(sink, ctx),
+        lambda: _mihomo_providers(sink, ctx),
+        lambda: _mihomo_listeners_tunnels(sink, ctx),
+    ]
+    for group in groups:
+        try:
+            group()
+        except Exception as exc:  # noqa: BLE001 - crash-proofing boundary
+            sink.add(Severity.ERROR, "config/check-failed",
+                     f"Part of this config could not be checked "
+                     f"({type(exc).__name__}); that section was skipped.",
+                     hint="Validate with `mihomo -t`; please report this "
+                          "as a proxy-doctor bug.")
     return _finish(sink)
 
 
-def _mihomo_exposure(sink: _Sink, cfg: dict) -> None:
+def _mihomo_structure(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    containers = [
+        ("dns", dict), ("tun", dict), ("sniffer", dict), ("profile", dict),
+        ("experimental", dict), ("ntp", dict), ("iptables", dict),
+        ("hosts", dict), ("geox-url", dict), ("tls", dict),
+        ("external-controller-cors", dict), ("proxy-providers", dict),
+        ("rule-providers", dict), ("sub-rules", dict),
+        ("proxies", list), ("proxy-groups", list), ("rules", list),
+        ("listeners", list), ("tunnels", list),
+    ]
+    for key, expected in containers:
+        value = cfg.get(key)
+        if value is not None and not _is_anchor_ref(value) \
+                and not isinstance(value, expected):
+            _add(sink, "mihomo/section-wrong-type", key,
+                 f"'{key}' is written as {_type_name(value)}.")
+    unknown = 0
+    for key in cfg:
+        if not isinstance(key, str) or key in TOP_LEVEL_KEYS \
+                or key.startswith("x-") or key == "<<":
+            continue
+        unknown += 1
+        if unknown <= 20:
+            _add(sink, "mihomo/unknown-top-level-key", key,
+                 f"Top-level key '{key}'.")
+
+
+def _controller_host(cfg: dict) -> str | None:
+    controller = cfg.get("external-controller")
+    if not isinstance(controller, str) or not controller.strip():
+        return None
+    host, _ = _host_port(controller.strip())
+    return host.strip("[]")
+
+
+def _host_is_public(host: str | None) -> bool:
+    if host is None:
+        return False
+    if host in ("", "0.0.0.0", "::", "*"):
+        return True
+    return _is_public_listen(host) is True
+
+
+def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    _run_specs(sink, "general", cfg, "")
+    _run_specs(sink, "controller-cors",
+               _dict_or_none(cfg.get("external-controller-cors")),
+               "external-controller-cors.")
+    _run_specs(sink, "tls", _dict_or_none(cfg.get("tls")), "tls.")
+    geox = _dict_or_none(cfg.get("geox-url"))
+    _run_specs(sink, "geox-url", geox, "geox-url.")
+    if geox:
+        for key in geox:
+            if key not in ("geoip", "geosite", "mmdb", "asn"):
+                _add(sink, "mihomo/geox-url-unknown-key", f"geox-url.{key}",
+                     f"geox-url key '{key}'.")
+
     auth = cfg.get("authentication")
     has_auth = isinstance(auth, list) and len(auth) > 0
     if cfg.get("allow-lan") is True and not has_auth:
@@ -669,30 +1053,181 @@ def _mihomo_exposure(sink: _Sink, cfg: dict) -> None:
                  "local network can use this proxy.", "allow-lan",
                  "Add authentication: [\"user:password\"], or turn "
                  "allow-lan off.")
-    controller = cfg.get("external-controller")
-    if isinstance(controller, str) and controller:
-        host = controller.rsplit(":", 1)[0].strip("[]")
-        if host in ("0.0.0.0", "::", "*") and not cfg.get("secret"):
+    host = _controller_host(cfg)
+    if host is not None and _host_is_public(host):
+        if not cfg.get("secret"):
             sink.add(Severity.ERROR, "mihomo/controller-public-no-secret",
                      "external-controller listens on all interfaces with no "
                      "secret: anyone on the network can control mihomo "
                      "(switch nodes, read connections).",
                      "external-controller",
                      "Bind it to 127.0.0.1, or set a strong secret.")
-        elif host in ("0.0.0.0", "::", "*"):
+        else:
             sink.add(Severity.INFO, "mihomo/controller-public",
                      "external-controller is reachable from the network "
                      "(protected by secret). Keep the secret strong and "
                      "private.", "external-controller",
                      "Prefer 127.0.0.1 unless you need remote control.")
 
+    mode = str(cfg.get("mode", "")).lower()
+    if mode == "direct":
+        _add(sink, "mihomo/mode-direct", "mode")
+    elif mode == "global":
+        _add(sink, "mihomo/mode-global", "mode")
+    log_level = str(cfg.get("log-level", "")).lower()
+    if log_level == "debug":
+        _add(sink, "mihomo/log-debug", "log-level")
+    elif log_level == "silent":
+        _add(sink, "mihomo/log-silent", "log-level")
+    secret = cfg.get("secret")
+    if isinstance(secret, str) and secret and _weak_secret(secret):
+        _add(sink, "mihomo/secret-weak", "secret",
+             "The current secret is short or a known placeholder.")
+    if secret and host is None:
+        _add(sink, "mihomo/secret-without-controller", "secret")
+    if cfg.get("external-ui") and host is None:
+        _add(sink, "mihomo/external-ui-without-controller", "external-ui")
+    if cfg.get("external-ui-url") and not cfg.get("external-ui"):
+        _add(sink, "mihomo/external-ui-url-without-ui", "external-ui-url")
+    cors = _dict_or_none(cfg.get("external-controller-cors")) or {}
+    origins = cors.get("allow-origins")
+    if isinstance(origins, list) and "*" in origins:
+        _add(sink, "mihomo/controller-cors-open",
+             "external-controller-cors.allow-origins")
+    if cfg.get("external-doh-server") and (
+            _host_is_public(host) or not cfg.get("secret")):
+        _add(sink, "mihomo/external-doh-no-secret", "external-doh-server")
+    if cfg.get("external-controller-tls") and host is None:
+        _add(sink, "mihomo/controller-tls-without-controller",
+             "external-controller-tls")
+    tls = _dict_or_none(cfg.get("tls"))
+    if tls and bool(tls.get("certificate")) != bool(tls.get("private-key")):
+        _add(sink, "mihomo/tls-cert-key-incomplete", "tls")
 
-def _mihomo_dns(sink: _Sink, cfg: dict) -> None:
-    dns = cfg.get("dns")
-    if not isinstance(dns, dict):
+    ports: dict[int, str] = {}
+    for key in ("mixed-port", "port", "socks-port", "redir-port",
+                "tproxy-port"):
+        value = cfg.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) \
+                and value != 0:
+            if value in ports:
+                _add(sink, "mihomo/port-conflict", key,
+                     f"{ports[value]} and {key} both use port {value}.")
+            ports[value] = key
+    tun = _dict_or_none(cfg.get("tun")) or {}
+    if not ports and tun.get("enable") is not True and not ctx.listeners:
+        _add(sink, "mihomo/no-inbound", "")
+    iptables = _dict_or_none(cfg.get("iptables")) or {}
+    for key in ("redir-port", "tproxy-port"):
+        value = cfg.get(key)
+        if isinstance(value, int) and value != 0 \
+                and iptables.get("enable") is not True \
+                and tun.get("enable") is not True:
+            _add(sink, "mihomo/transparent-port-no-firewall", key,
+                 f"{key} is set to {value}.")
+    dns = _dict_or_none(cfg.get("dns")) or {}
+    if cfg.get("ipv6") is False and dns.get("ipv6") is True:
+        _add(sink, "mihomo/ipv6-mismatch", "dns.ipv6",
+             "Top-level ipv6 is false but dns.ipv6 is true.")
+    if (cfg.get("lan-allowed-ips") or cfg.get("lan-disallowed-ips")) \
+            and cfg.get("allow-lan") is not True:
+        _add(sink, "mihomo/lan-ips-without-allow-lan", "lan-allowed-ips")
+
+    if isinstance(auth, list):
+        seen_users: set[str] = set()
+        for i, entry in enumerate(auth):
+            if not isinstance(entry, str) or ":" not in entry:
+                continue
+            user, _, password = entry.partition(":")
+            if user in seen_users:
+                _add(sink, "mihomo/auth-duplicate-user",
+                     f"authentication[{i}]", f"User '{user}' repeats.")
+            seen_users.add(user)
+            if _weak_secret(password):
+                _add(sink, "mihomo/auth-weak-password",
+                     f"authentication[{i}]",
+                     f"The password for user '{user}' is short or a "
+                     "placeholder.")
+    skip_auth = cfg.get("skip-auth-prefixes")
+    if isinstance(skip_auth, list) and skip_auth:
+        if not has_auth:
+            _add(sink, "mihomo/skip-auth-without-auth", "skip-auth-prefixes")
+        for i, entry in enumerate(skip_auth):
+            if isinstance(entry, str):
+                try:
+                    net = ipaddress.ip_network(entry, strict=False)
+                    if net.prefixlen == 0:
+                        _add(sink, "mihomo/skip-auth-too-broad",
+                             f"skip-auth-prefixes[{i}]",
+                             f"Range {entry} covers every address.")
+                except ValueError:
+                    pass  # format check already reported it
+    if cfg.get("global-client-fingerprint"):
+        _add(sink, "mihomo/global-fingerprint-deprecated",
+             "global-client-fingerprint")
+    if cfg.get("geo-auto-update") is True \
+            and cfg.get("geo-update-interval") is None:
+        _add(sink, "mihomo/geo-auto-update-no-interval", "geo-auto-update")
+    if str(cfg.get("find-process-mode", "")).lower() == "always":
+        _add(sink, "mihomo/find-process-always", "find-process-mode")
+
+
+def _dns_entries(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [v for v in value if isinstance(v, str)]
+    return []
+
+
+def _dns_plaintext(sink: _Sink, server: str, path: str, key: str) -> None:
+    low = server.lower()
+    if low.startswith(("https://", "tls://", "quic://", "h3://",
+                       "dhcp://", "system", "rcode://", "et://")) \
+            or "#" in server:
         return
+    host = low.split(":")[0].strip("[]")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_loopback or ip.is_private:
+            return
+    except ValueError:
+        pass
+    sink.add(Severity.WARN, "mihomo/dns-plaintext",
+             f"DNS server '{server}' in {key} is plaintext: "
+             "queries are visible to the network unless they are "
+             "sent through a proxy (add #PROXY-NAME).", path,
+             "Use https:// (DoH) or tls:// (DoT), or append "
+             "#<proxy group> to send it through the proxy.")
+
+
+def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    dns = _dict_or_none(cfg.get("dns"))
+    hosts = _dict_or_none(cfg.get("hosts"))
+    if hosts is not None:
+        if not hosts:
+            _add(sink, "mihomo/hosts-empty", "hosts")
+        for name, value in hosts.items():
+            values = value if isinstance(value, list) else [value]
+            for item in values:
+                if _is_anchor_ref(item):
+                    continue
+                try:
+                    ipaddress.ip_address(str(item).strip())
+                except ValueError:
+                    _add(sink, "mihomo/hosts-invalid-address",
+                         f"hosts.{name}",
+                         f"hosts entry '{name}' has value {item!r}.")
+                    break
+    if dns is None:
+        return
+    _run_specs(sink, "dns", dns, "dns.")
+    _run_specs(sink, "dns-fallback-filter",
+               _dict_or_none(dns.get("fallback-filter")),
+               "dns.fallback-filter.")
     mode = str(dns.get("enhanced-mode", "")).lower()
-    tun = cfg.get("tun") if isinstance(cfg.get("tun"), dict) else {}
+    tun = _dict_or_none(cfg.get("tun")) or {}
     if dns.get("enable") is True and mode in ("", "normal") \
             and tun.get("enable") is True:
         sink.add(Severity.WARN, "mihomo/dns-normal-mode-tun",
@@ -710,7 +1245,7 @@ def _mihomo_dns(sink: _Sink, cfg: dict) -> None:
                      "make sure it does not collide with your LAN.",
                      "dns.fake-ip-range",
                      "Set fake-ip-range explicitly, e.g. 198.18.0.1/16.")
-        elif isinstance(rng, str):
+        elif isinstance(rng, str) and not _is_anchor_ref(rng):
             try:
                 net = ipaddress.ip_network(rng, strict=False)
                 private = [ipaddress.ip_network(x) for x in
@@ -722,126 +1257,1049 @@ def _mihomo_dns(sink: _Sink, cfg: dict) -> None:
                              "fake addresses.", "dns.fake-ip-range",
                              "Use 198.18.0.1/16; it is reserved for "
                              "benchmarking and rarely used on LANs.")
+                elif isinstance(net, ipaddress.IPv4Network) \
+                        and net.prefixlen > 24:
+                    _add(sink, "mihomo/fake-ip-range-too-small",
+                         "dns.fake-ip-range", f"Range {rng}.")
             except ValueError:
                 sink.add(Severity.ERROR, "mihomo/fake-ip-range-invalid",
                          f"fake-ip-range '{rng}' is not a valid CIDR range.",
                          "dns.fake-ip-range",
                          "Write it as network/prefix, e.g. 198.18.0.1/16.")
-    # default-nameserver is the bootstrap resolver for DoH hostnames;
-    # plaintext there is normal and required, so it is not flagged.
-    for key in ("nameserver", "fallback"):
-        servers = dns.get(key)
-        if not isinstance(servers, list):
+    if dns.get("enable") is True and not (
+            _dns_entries(dns.get("nameserver"))
+            or _dns_entries(dns.get("fallback"))
+            or dns.get("nameserver-policy")):
+        _add(sink, "mihomo/dns-no-nameserver", "dns.nameserver")
+    if mode == "fake-ip" and dns.get("enable") is False:
+        _add(sink, "mihomo/dns-disabled-fake-ip", "dns.enable")
+    listen = dns.get("listen")
+    if isinstance(listen, str) and listen:
+        host, _ = _host_port(listen)
+        if _host_is_public(host.strip("[]")):
+            _add(sink, "mihomo/dns-listen-public", "dns.listen",
+                 f"dns.listen is {listen}.")
+    for i, server in enumerate(_dns_entries(dns.get("default-nameserver"))):
+        host_part = re.sub(r"^[a-z]+://", "", server.lower())
+        host_part = host_part.split("/")[0].split("#")[0]
+        host_only, _ = _host_port(host_part)
+        try:
+            ipaddress.ip_address(host_only.strip("[]"))
+        except ValueError:
+            _add(sink, "mihomo/default-nameserver-not-ip",
+                 f"dns.default-nameserver[{i}]", f"Server '{server}'.")
+    if dns.get("fake-ip-filter") and mode != "fake-ip":
+        _add(sink, "mihomo/fake-ip-filter-without-fake-ip",
+             "dns.fake-ip-filter")
+    if str(dns.get("fake-ip-filter-mode", "")).lower() == "rule":
+        for i, entry in enumerate(_dns_entries(dns.get("fake-ip-filter"))):
+            if not re.search(r",(fake-ip|real-ip)\s*$", entry):
+                _add(sink, "mihomo/fake-ip-filter-rule-syntax",
+                     f"dns.fake-ip-filter[{i}]", f"Entry '{entry}'.")
+    for key in ("nameserver", "fallback", "proxy-server-nameserver"):
+        for i, server in enumerate(_dns_entries(dns.get(key))):
+            _dns_plaintext(sink, server, f"dns.{key}[{i}]", key)
+            _dns_fragment_check(sink, ctx, server, f"dns.{key}[{i}]")
+    for policy_key in ("nameserver-policy",
+                       "proxy-server-nameserver-policy"):
+        policy = _dict_or_none(dns.get(policy_key))
+        if not policy:
             continue
-        for i, server in enumerate(servers):
-            if not isinstance(server, str):
+        for name, value in policy.items():
+            if not isinstance(value, (str, list)):
+                _add(sink, "mihomo/nameserver-policy-value-type",
+                     f"dns.{policy_key}.{name}",
+                     f"Policy '{name}' is written as {_type_name(value)}.")
                 continue
-            low = server.lower()
-            if low.startswith(("https://", "tls://", "quic://", "h3://",
-                               "dhcp://", "system")) or "#" in server:
-                continue  # encrypted, or pinned to a proxy via #fragment
-            host = low.split(":")[0].strip("[]")
-            try:
-                ip = ipaddress.ip_address(host)
-                if ip.is_loopback or ip.is_private:
+            if isinstance(name, str) and name.startswith("rule-set:"):
+                for ref in name[len("rule-set:"):].split(","):
+                    if ref.strip() and ref.strip() not in ctx.rule_providers:
+                        _add(sink,
+                             "mihomo/nameserver-policy-ruleset-undefined",
+                             f"dns.{policy_key}",
+                             f"rule-set:{ref.strip()} is not defined.")
+            local_key = isinstance(name, str) and (
+                "cn" in name.lower() or "private" in name.lower()
+                or name.endswith((".lan", ".local", ".arpa"))
+                or name in ("+.lan", "+.local", "+.arpa"))
+            for server in _dns_entries(value):
+                if not local_key:
+                    _dns_plaintext(sink, server,
+                                   f"dns.{policy_key}.{name}", policy_key)
+                _dns_fragment_check(sink, ctx, server,
+                                    f"dns.{policy_key}.{name}")
+    if dns.get("respect-rules") is True \
+            and not _dns_entries(dns.get("proxy-server-nameserver")):
+        _add(sink, "mihomo/respect-rules-no-proxy-server-nameserver",
+             "dns.respect-rules")
+    if dns.get("prefer-h3") is True and dns.get("respect-rules") is True:
+        _add(sink, "mihomo/prefer-h3-respect-rules", "dns.prefer-h3")
+    if dns.get("fallback-filter") and not _dns_entries(dns.get("fallback")):
+        _add(sink, "mihomo/fallback-filter-without-fallback",
+             "dns.fallback-filter")
+    if dns.get("direct-nameserver-follow-policy") is True \
+            and not _dns_entries(dns.get("direct-nameserver")):
+        _add(sink, "mihomo/direct-nameserver-follow-policy-useless",
+             "dns.direct-nameserver-follow-policy")
+    if dns.get("proxy-server-nameserver-policy") \
+            and not _dns_entries(dns.get("proxy-server-nameserver")):
+        _add(sink, "mihomo/proxy-server-policy-useless",
+             "dns.proxy-server-nameserver-policy")
+    if dns.get("use-hosts") is False and hosts:
+        _add(sink, "mihomo/use-hosts-off-with-hosts", "dns.use-hosts")
+
+
+def _dns_fragment_check(sink: _Sink, ctx: _MihomoCtx, server: str,
+                        path: str) -> None:
+    if "#" not in server or ctx.suppress_undefined:
+        return
+    fragment = server.split("#", 1)[1].split("&")[0].strip()
+    if fragment and fragment.upper() != "RULES" \
+            and fragment not in ctx.known:
+        _add(sink, "mihomo/dns-fragment-proxy-undefined", path,
+             f"DNS server '{server}' is pinned to '{fragment}'.")
+
+
+def _mihomo_tun_sniffer(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    tun = _dict_or_none(cfg.get("tun"))
+    if tun is not None:
+        _run_specs(sink, "tun", tun, "tun.")
+        dns = _dict_or_none(cfg.get("dns")) or {}
+        if tun.get("enable") is True and tun.get("auto-route") is not True:
+            sink.add(Severity.WARN, "mihomo/tun-no-auto-route",
+                     "TUN is enabled but auto-route is off: traffic will not "
+                     "enter the tunnel unless you added routes yourself.",
+                     "tun.auto-route",
+                     "Set auto-route: true, or confirm your manual routes.")
+        if tun.get("enable") is True and tun.get("strict-route") is not True:
+            sink.add(Severity.INFO, "mihomo/tun-no-strict-route",
+                     "TUN strict-route is off: on some systems traffic can "
+                     "escape the tunnel (DNS leaks in particular).",
+                     "tun.strict-route",
+                     "Set strict-route: true unless it breaks your network.")
+        if tun.get("auto-redirect") is True \
+                and tun.get("auto-route") is not True:
+            _add(sink, "mihomo/tun-auto-redirect-without-auto-route",
+                 "tun.auto-redirect")
+        if tun.get("strict-route") is True \
+                and tun.get("auto-route") is not True \
+                and tun.get("enable") is True:
+            _add(sink, "mihomo/tun-strict-route-without-auto-route",
+                 "tun.strict-route")
+        if tun.get("enable") is True and dns.get("enable") is True \
+                and str(dns.get("enhanced-mode", "")).lower() == "fake-ip" \
+                and not tun.get("dns-hijack") \
+                and not tun.get("dns-mode"):
+            _add(sink, "mihomo/tun-no-dns-hijack", "tun.dns-hijack")
+        if tun.get("dns-hijack") and dns.get("enable") is False:
+            _add(sink, "mihomo/tun-dns-hijack-dns-disabled", "tun.dns-hijack")
+        mtu = tun.get("mtu")
+        if isinstance(mtu, int) and not isinstance(mtu, bool) and mtu != 0 \
+                and (mtu < 576 or mtu > 9000):
+            _add(sink, "mihomo/tun-mtu-absurd", "tun.mtu",
+                 f"Current mtu is {mtu}.")
+        if tun.get("include-interface") and tun.get("exclude-interface"):
+            _add(sink, "mihomo/tun-interface-include-exclude",
+                 "tun.include-interface")
+        if tun.get("endpoint-independent-nat") is True:
+            _add(sink, "mihomo/tun-endpoint-independent-nat",
+                 "tun.endpoint-independent-nat")
+    sniffer = _dict_or_none(cfg.get("sniffer"))
+    if sniffer is not None:
+        _run_specs(sink, "sniffer", sniffer, "sniffer.")
+        sniff = _dict_or_none(sniffer.get("sniff"))
+        if sniffer.get("enable") is True and not sniff:
+            _add(sink, "mihomo/sniffer-no-sniff", "sniffer.sniff")
+        if sniff:
+            for proto, opts in sniff.items():
+                if str(proto).upper() not in ("HTTP", "TLS", "QUIC"):
+                    _add(sink, "mihomo/sniffer-unknown-protocol",
+                         f"sniffer.sniff.{proto}", f"Protocol '{proto}'.")
                     continue
-            except ValueError:
-                pass
-            sink.add(Severity.WARN, "mihomo/dns-plaintext",
-                     f"DNS server '{server}' in {key} is plaintext: "
-                     "queries are visible to the network unless they are "
-                     "sent through a proxy (add #PROXY-NAME).",
-                     f"dns.{key}[{i}]",
-                     "Use https:// (DoH) or tls:// (DoT), or append "
-                     "#<proxy group> to send it through the proxy.")
+                if isinstance(opts, dict) and opts.get("ports") is not None:
+                    ports = opts["ports"]
+                    items = ports if isinstance(ports, list) else [ports]
+                    for item in items:
+                        if not _format_ok("port-range", item):
+                            _add(sink, "mihomo/sniffer-ports-invalid",
+                                 f"sniffer.sniff.{proto}.ports",
+                                 f"Port entry {item!r}.")
+                            break
+        force = {str(v) for v in _list_or_empty(sniffer.get("force-domain"))}
+        skip = {str(v) for v in _list_or_empty(sniffer.get("skip-domain"))}
+        for domain in sorted(force & skip):
+            _add(sink, "mihomo/sniffer-force-skip-overlap",
+                 "sniffer.force-domain", f"Domain '{domain}'.")
 
 
-def _mihomo_groups_rules(sink: _Sink, cfg: dict) -> None:
-    proxies = _dicts(cfg.get("proxies"))
-    groups = _dicts(cfg.get("proxy-groups"))
-    names: set[str] = set()
-    for i, proxy in enumerate(proxies):
-        name = _scalar_str(proxy.get("name"))
-        if name is None:
+def _mihomo_misc_sections(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    profile = _dict_or_none(cfg.get("profile"))
+    _run_specs(sink, "profile", profile, "profile.")
+    dns = _dict_or_none(cfg.get("dns")) or {}
+    if profile and profile.get("store-fake-ip") is True \
+            and str(dns.get("enhanced-mode", "")).lower() != "fake-ip":
+        _add(sink, "mihomo/profile-store-fake-ip-no-fake-ip",
+             "profile.store-fake-ip")
+    experimental = _dict_or_none(cfg.get("experimental"))
+    _run_specs(sink, "experimental", experimental, "experimental.")
+    if experimental and experimental.get("fingerprints"):
+        _add(sink, "mihomo/experimental-fingerprints-deprecated",
+             "experimental.fingerprints")
+    ntp = _dict_or_none(cfg.get("ntp"))
+    _run_specs(sink, "ntp", ntp, "ntp.")
+    if ntp:
+        if ntp.get("write-to-system") is True:
+            _add(sink, "mihomo/ntp-write-to-system", "ntp.write-to-system")
+        if ntp.get("enable") is True and not ntp.get("server"):
+            _add(sink, "mihomo/ntp-no-server", "ntp.server")
+        dialer = _scalar_str(ntp.get("dialer-proxy"))
+        if dialer and dialer not in ctx.known \
+                and not ctx.suppress_undefined:
+            _add(sink, "mihomo/ntp-dialer-proxy-undefined",
+                 "ntp.dialer-proxy", f"dialer-proxy '{dialer}'.")
+    iptables = _dict_or_none(cfg.get("iptables"))
+    _run_specs(sink, "iptables", iptables, "iptables.")
+    if iptables and iptables.get("enable") is True:
+        if not cfg.get("tproxy-port") and not cfg.get("redir-port"):
+            _add(sink, "mihomo/iptables-no-transparent-port", "iptables")
+        tun = _dict_or_none(cfg.get("tun")) or {}
+        if tun.get("enable") is True:
+            _add(sink, "mihomo/iptables-and-tun", "iptables")
+
+
+_PROXY_NETWORKS = {
+    "vmess": {"tcp", "ws", "http", "h2", "grpc", "mkcp", "mekya", ""},
+    "vless": {"tcp", "ws", "http", "h2", "grpc", "xhttp", ""},
+    "trojan": {"tcp", "ws", "grpc", "http", "h2", ""},
+}
+_NO_SERVER_TYPES = {"direct", "reject", "pass", "dns", "rematch",
+                    "compatible"}
+_PASSWORD_TYPES = {"ss", "ssr", "trojan", "hysteria2", "tuic", "anytls"}
+
+
+def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
+    seen: dict[str, int] = {}
+    dialer_edges: dict[str, str] = {}
+    for i, proxy in enumerate(ctx.proxies):
+        path = f"proxies[{i}]"
+        if _is_anchor_ref(proxy):
             continue
-        if name in names:
-            sink.add(Severity.ERROR, "mihomo/duplicate-name",
-                     f"Duplicate proxy name '{name}'.", f"proxies[{i}]",
-                     "Names must be unique; rules and groups refer to them.")
-        names.add(name)
-    group_names: set[str] = set()
-    for group in groups:
-        name = _scalar_str(group.get("name"))
+        if not isinstance(proxy, dict):
+            _add(sink, "mihomo/proxy-not-mapping", path,
+                 f"proxies[{i}] is written as {_type_name(proxy)}.")
+            continue
+        _run_specs(sink, "proxy", proxy, f"{path}.")
+        name = _name_of(proxy)
         if name is not None:
-            group_names.add(name)
-    known = names | group_names | _BUILTIN_TARGETS
-    for i, group in enumerate(groups):
-        members = group.get("proxies")
+            if name in seen:
+                sink.add(Severity.ERROR, "mihomo/duplicate-name",
+                         f"Duplicate proxy name '{name}'.", path,
+                         "Names must be unique; rules and groups refer "
+                         "to them.")
+            seen[name] = i
+            if name in ctx.group_names:
+                _add(sink, "mihomo/proxy-name-collision", path,
+                     f"'{name}' is both a proxy and a proxy-group.")
+        ptype = str(proxy.get("type", "")).lower()
+        if ptype and ptype not in PROXY_TYPES:
+            _add(sink, "mihomo/proxy-type-unknown", f"{path}.type",
+                 f"Type '{proxy.get('type')}'.")
+        if f"proxy-{ptype}" in _SPECS_BY_SECTION:
+            _run_specs(sink, f"proxy-{ptype}", proxy, f"{path}.")
+        label = f"Node '{name or i}' ({ptype or 'unknown type'})"
+        if ptype and ptype not in _NO_SERVER_TYPES:
+            if not proxy.get("server") and not proxy.get("peers"):
+                _add(sink, "mihomo/proxy-server-missing", f"{path}.server",
+                     f"{label} has no server.")
+            port_missing = proxy.get("port") is None
+            if ptype == "hysteria2" and proxy.get("ports"):
+                port_missing = False
+            if ptype == "mieru" and proxy.get("port-range"):
+                port_missing = False
+            if ptype == "wireguard" and proxy.get("peers"):
+                port_missing = False
+            if port_missing:
+                _add(sink, "mihomo/proxy-port-missing", f"{path}.port",
+                     f"{label} has no port.")
+        if proxy.get("skip-cert-verify") is True:
+            _add(sink, "mihomo/proxy-skip-cert-verify",
+                 f"{path}.skip-cert-verify", f"{label}.")
+        dialer = _scalar_str(proxy.get("dialer-proxy"))
+        if dialer:
+            if name and dialer == name:
+                _add(sink, "mihomo/proxy-dialer-proxy-self",
+                     f"{path}.dialer-proxy", f"{label}.")
+            elif dialer not in ctx.known and not ctx.suppress_undefined:
+                _add(sink, "mihomo/proxy-dialer-proxy-undefined",
+                     f"{path}.dialer-proxy",
+                     f"{label} dials through '{dialer}'.")
+            if name:
+                dialer_edges[name] = dialer
+        password = proxy.get("password")
+        if ptype in _PASSWORD_TYPES and isinstance(password, str) \
+                and password and _weak_secret(password):
+            _add(sink, "mihomo/proxy-password-weak", f"{path}.password",
+                 f"{label} password is short or a placeholder.")
+        if ptype == "snell" and isinstance(proxy.get("psk"), str) \
+                and proxy["psk"] and _weak_secret(proxy["psk"]):
+            _add(sink, "mihomo/proxy-password-weak", f"{path}.psk",
+                 f"{label} psk is short or a placeholder.")
+        network = str(proxy.get("network", "")).lower()
+        if ptype in _PROXY_NETWORKS and network not in _PROXY_NETWORKS[ptype]:
+            _add(sink, "mihomo/proxy-network-unknown", f"{path}.network",
+                 f"{label} uses network '{proxy.get('network')}'.")
+        if network == "ws" and ptype in _PROXY_NETWORKS \
+                and not proxy.get("ws-opts"):
+            _add(sink, "mihomo/proxy-ws-opts-missing", f"{path}.ws-opts",
+                 f"{label} uses ws transport.")
+        if network == "grpc" and ptype in _PROXY_NETWORKS:
+            grpc = _dict_or_none(proxy.get("grpc-opts")) or {}
+            if not grpc.get("grpc-service-name"):
+                _add(sink, "mihomo/proxy-grpc-service-missing",
+                     f"{path}.grpc-opts", f"{label} uses grpc transport.")
+        ws = _dict_or_none(proxy.get("ws-opts"))
+        if ws is not None:
+            _run_specs(sink, "proxy-ws-opts", ws, f"{path}.ws-opts.")
+            ws_path = ws.get("path")
+            if isinstance(ws_path, str) and ws_path \
+                    and not ws_path.startswith("/"):
+                _add(sink, "mihomo/proxy-ws-path-invalid",
+                     f"{path}.ws-opts.path", f"{label} path {ws_path!r}.")
+        grpc = _dict_or_none(proxy.get("grpc-opts"))
+        if grpc is not None:
+            _run_specs(sink, "proxy-grpc-opts", grpc, f"{path}.grpc-opts.")
+        reality = _dict_or_none(proxy.get("reality-opts"))
+        if reality is not None:
+            _run_specs(sink, "proxy-reality-opts", reality,
+                       f"{path}.reality-opts.")
+            pub = reality.get("public-key")
+            if isinstance(pub, str) and pub and not re.fullmatch(
+                    r"[A-Za-z0-9_-]{43}", pub.strip()):
+                _add(sink, "mihomo/proxy-reality-public-key-malformed",
+                     f"{path}.reality-opts.public-key", f"{label}.")
+            short_id = reality.get("short-id")
+            if isinstance(short_id, (str, int)) and str(short_id) != "":
+                sid = str(short_id)
+                if len(sid) > 16 or len(sid) % 2 \
+                        or not re.fullmatch(r"[0-9A-Fa-f]+", sid):
+                    _add(sink, "mihomo/proxy-reality-short-id-malformed",
+                         f"{path}.reality-opts.short-id",
+                         f"{label} short-id {sid!r}.")
+            if proxy.get("tls") is not True:
+                _add(sink, "mihomo/proxy-reality-without-tls",
+                     f"{path}.reality-opts", f"{label}.")
+        _mihomo_proxy_type_semantics(sink, proxy, ptype, path, label)
+    # dialer-proxy cycles
+    for start in dialer_edges:
+        seen_path: list[str] = []
+        node = start
+        while node in dialer_edges and node not in seen_path:
+            seen_path.append(node)
+            node = dialer_edges[node]
+        if node == start and len(seen_path) > 1:
+            _add(sink, "mihomo/proxy-dialer-cycle", "proxies",
+                 "Chain: " + " -> ".join(seen_path + [start]) + ".")
+            break
+
+
+def _mihomo_proxy_type_semantics(sink: _Sink, proxy: dict, ptype: str,
+                                 path: str, label: str) -> None:
+    if ptype == "ss":
+        cipher = str(proxy.get("cipher", "")).lower()
+        if cipher and cipher not in SS_CIPHERS:
+            _add(sink, "mihomo/proxy-ss-cipher-unknown", f"{path}.cipher",
+                 f"{label} cipher '{proxy.get('cipher')}'.")
+        elif cipher == "none":
+            _add(sink, "mihomo/proxy-ss-cipher-none", f"{path}.cipher",
+                 f"{label}.")
+        elif cipher in SS_STREAM_CIPHERS:
+            _add(sink, "mihomo/proxy-ss-cipher-stream", f"{path}.cipher",
+                 f"{label} cipher '{cipher}'.")
+        if cipher.startswith("2022-blake3"):
+            password = proxy.get("password")
+            need = 16 if "aes-128" in cipher else 32
+            ok = False
+            if isinstance(password, str):
+                # multi-user keys are colon-separated; check the last part
+                candidate = password.split(":")[-1]
+                try:
+                    import base64 as _b64
+                    ok = len(_b64.b64decode(candidate, validate=False)) == need
+                except Exception:  # noqa: BLE001
+                    ok = False
+            if password and not ok:
+                _add(sink, "mihomo/proxy-ss-2022-key-length",
+                     f"{path}.password",
+                     f"{label} cipher {cipher} needs a {need}-byte key.")
+        if proxy.get("plugin") and not proxy.get("plugin-opts"):
+            _add(sink, "mihomo/proxy-ss-plugin-opts-missing",
+                 f"{path}.plugin-opts", f"{label}.")
+    elif ptype == "ssr":
+        cipher = str(proxy.get("cipher", "")).lower()
+        if cipher and cipher not in SSR_CIPHERS:
+            _add(sink, "mihomo/proxy-ssr-cipher-unknown", f"{path}.cipher",
+                 f"{label} cipher '{proxy.get('cipher')}'.")
+    elif ptype == "vmess":
+        alter = proxy.get("alterId")
+        if isinstance(alter, int) and alter != 0:
+            _add(sink, "mihomo/proxy-vmess-alterid-nonzero",
+                 f"{path}.alterId", f"{label} alterId is {alter}.")
+        if str(proxy.get("cipher", "")).lower() in ("none", "zero"):
+            _add(sink, "mihomo/proxy-vmess-cipher-none", f"{path}.cipher",
+                 f"{label}.")
+    elif ptype == "vless":
+        if str(proxy.get("flow", "")).lower() == "xtls-rprx-vision":
+            if proxy.get("tls") is not True and not proxy.get("reality-opts"):
+                _add(sink, "mihomo/proxy-vless-flow-without-tls",
+                     f"{path}.flow", f"{label}.")
+            network = str(proxy.get("network", "")).lower()
+            if network not in ("", "tcp"):
+                _add(sink, "mihomo/proxy-vless-flow-with-transport",
+                     f"{path}.flow", f"{label} network is '{network}'.")
+    elif ptype == "trojan":
+        if proxy.get("tls") is False:
+            _add(sink, "mihomo/proxy-trojan-tls-disabled", f"{path}.tls",
+                 f"{label}.")
+    elif ptype == "hysteria":
+        if not proxy.get("auth-str") and not proxy.get("auth"):
+            _add(sink, "mihomo/proxy-hysteria-auth-missing", path,
+                 f"{label}.")
+        if proxy.get("up") is None and proxy.get("down") is None:
+            _add(sink, "mihomo/proxy-hysteria-bandwidth-missing", path,
+                 f"{label}.")
+    elif ptype == "hysteria2":
+        if proxy.get("obfs") and not proxy.get("obfs-password"):
+            _add(sink, "mihomo/proxy-hysteria2-obfs-no-password",
+                 f"{path}.obfs-password", f"{label}.")
+        if proxy.get("obfs-password") and not proxy.get("obfs"):
+            _add(sink, "mihomo/proxy-hysteria2-obfs-password-unused",
+                 f"{path}.obfs-password", f"{label}.")
+    elif ptype == "tuic":
+        has_token = bool(proxy.get("token"))
+        has_v5 = bool(proxy.get("uuid") or proxy.get("password"))
+        if has_token and has_v5:
+            _add(sink, "mihomo/proxy-tuic-credentials-conflict", path,
+                 f"{label}.")
+        elif not has_token and not (proxy.get("uuid")
+                                    and proxy.get("password")):
+            _add(sink, "mihomo/proxy-tuic-credentials-missing", path,
+                 f"{label}.")
+        if proxy.get("reduce-rtt") is True:
+            _add(sink, "mihomo/proxy-tuic-reduce-rtt",
+                 f"{path}.reduce-rtt", f"{label}.")
+        if proxy.get("disable-sni") is True:
+            _add(sink, "mihomo/proxy-tuic-disable-sni",
+                 f"{path}.disable-sni", f"{label}.")
+    elif ptype == "wireguard":
+        if not proxy.get("peers"):
+            if not proxy.get("public-key"):
+                _add(sink, "mihomo/proxy-wireguard-public-key-missing",
+                     f"{path}.public-key", f"{label}.")
+            if not proxy.get("ip") and not proxy.get("ipv6"):
+                _add(sink, "mihomo/proxy-wireguard-ip-missing",
+                     f"{path}.ip", f"{label}.")
+        allowed = proxy.get("allowed-ips")
+        if isinstance(allowed, list) and not allowed:
+            _add(sink, "mihomo/proxy-wireguard-allowed-ips-empty",
+                 f"{path}.allowed-ips", f"{label}.")
+        reserved = proxy.get("reserved")
+        if reserved is not None:
+            ok = isinstance(reserved, list) and len(reserved) == 3 and all(
+                isinstance(v, int) and not isinstance(v, bool)
+                and 0 <= v <= 255 for v in reserved)
+            if not ok:
+                _add(sink, "mihomo/proxy-wireguard-reserved-invalid",
+                     f"{path}.reserved", f"{label} reserved {reserved!r}.")
+    elif ptype == "snell":
+        version = proxy.get("version")
+        if proxy.get("udp") is True and isinstance(version, int) \
+                and version < 3:
+            _add(sink, "mihomo/proxy-snell-udp-old-version",
+                 f"{path}.version", f"{label} version is {version}.")
+        obfs_opts = _dict_or_none(proxy.get("obfs-opts")) or {}
+        obfs_mode = str(obfs_opts.get("mode", "")).lower()
+        if obfs_mode and obfs_mode not in (
+                "http", "tls", "shadow-tls", "restls", "jls"):
+            _add(sink, "mihomo/proxy-snell-obfs-mode-unknown",
+                 f"{path}.obfs-opts.mode", f"{label} mode '{obfs_mode}'.")
+    elif ptype in ("socks5", "http"):
+        if bool(proxy.get("username")) != bool(proxy.get("password")):
+            _add(sink, "mihomo/proxy-username-password-pair", path,
+                 f"{label}.")
+    elif ptype == "ssh":
+        if not proxy.get("password") and not proxy.get("private-key"):
+            _add(sink, "mihomo/proxy-ssh-no-credential", path, f"{label}.")
+        if proxy.get("private-key-passphrase") \
+                and not proxy.get("private-key"):
+            _add(sink, "mihomo/proxy-ssh-passphrase-without-key",
+                 f"{path}.private-key-passphrase", f"{label}.")
+    elif ptype == "anytls":
+        if proxy.get("client-metadata"):
+            _add(sink, "mihomo/proxy-anytls-client-metadata",
+                 f"{path}.client-metadata", f"{label}.")
+
+
+def _mihomo_groups(sink: _Sink, ctx: _MihomoCtx) -> None:
+    seen: dict[str, int] = {}
+    edges: dict[str, list[str]] = {}
+    for i, group in enumerate(ctx.groups):
         path = f"proxy-groups[{i}]"
-        if not isinstance(members, list) or not members:
-            if not group.get("use"):
-                sink.add(Severity.ERROR, "mihomo/group-empty",
-                         f"Proxy group '{group.get('name')}' has no members "
-                         "and no provider (use:), so it can never connect.",
-                         path,
-                         "Add proxy names under proxies:, or a provider "
-                         "under use:.")
+        if _is_anchor_ref(group):
             continue
-        for member in members:
-            mname = _scalar_str(member)
-            if mname is not None and mname not in known:
+        if not isinstance(group, dict):
+            _add(sink, "mihomo/group-not-mapping", path,
+                 f"proxy-groups[{i}] is written as {_type_name(group)}.")
+            continue
+        _run_specs(sink, "group", group, f"{path}.")
+        name = _name_of(group)
+        if name is not None:
+            if name in seen:
+                _add(sink, "mihomo/group-duplicate-name", path,
+                     f"Group '{name}' repeats.")
+            seen[name] = i
+        gtype = str(group.get("type", "")).lower()
+        label = f"Group '{name or i}' ({gtype or 'unknown type'})"
+        if gtype == "relay":
+            _add(sink, "mihomo/group-relay-deprecated", f"{path}.type",
+                 f"{label}.")
+        members = group.get("proxies")
+        member_names = [m for m in _list_or_empty(members)
+                        if isinstance(m, str) and not _is_anchor_ref(m)]
+        use = [u for u in _list_or_empty(group.get("use"))
+               if isinstance(u, str)]
+        has_source = bool(member_names or use
+                          or group.get("include-all") is True
+                          or group.get("include-all-providers") is True
+                          or group.get("include-all-proxies") is True)
+        if not has_source:
+            sink.add(Severity.ERROR, "mihomo/group-empty",
+                     f"Proxy group '{group.get('name')}' has no members "
+                     "and no provider (use:), so it can never connect.",
+                     path,
+                     "Add proxy names under proxies:, or a provider "
+                     "under use:.")
+        for member in member_names:
+            if name and member == name:
+                _add(sink, "mihomo/group-self-reference", path,
+                     f"{label} lists itself.")
+            elif member not in ctx.known and not ctx.suppress_undefined:
                 sink.add(Severity.ERROR, "mihomo/group-member-undefined",
                          f"Proxy group '{group.get('name')}' lists "
-                         f"'{mname}', which is not a defined proxy or group.",
-                         path,
+                         f"'{member}', which is not a defined proxy or "
+                         "group.", path,
                          "Fix the name, or add that proxy.")
-    rules = cfg.get("rules")
-    if isinstance(rules, list) and rules:
-        has_match = False
-        for i, rule in enumerate(rules):
-            if not isinstance(rule, str):
-                continue
-            parts = [p.strip() for p in rule.split(",")]
-            if not parts:
-                continue
-            if parts[0].upper() == "MATCH":
-                has_match = True
-                target = parts[1] if len(parts) > 1 else ""
-            elif len(parts) >= 3:
-                target = parts[2]
-            else:
-                continue
-            if target and target not in known:
-                sink.add(Severity.ERROR, "mihomo/rule-target-undefined",
-                         f"Rule sends traffic to '{target}', which is not a "
-                         "defined proxy, group, DIRECT or REJECT.",
-                         f"rules[{i}]",
-                         "Fix the target name, or define that proxy/group.")
-        if not has_match:
-            sink.add(Severity.WARN, "mihomo/rules-no-match",
-                     "Rules have no final MATCH rule: traffic that matches "
-                     "nothing falls back to DIRECT, which can leak outside "
-                     "the proxy.", "rules",
-                     "End the rules with MATCH,<group> (or MATCH,DIRECT if "
-                     "that is really intended).")
+        if name:
+            edges[name] = [m for m in member_names
+                           if m in ctx.group_names and m != name]
+        for provider in use:
+            if provider not in ctx.proxy_providers:
+                _add(sink, "mihomo/group-use-undefined", f"{path}.use",
+                     f"{label} uses provider '{provider}'.")
+        if gtype in ("url-test", "fallback", "load-balance"):
+            if not group.get("url"):
+                _add(sink, "mihomo/group-health-url-missing",
+                     f"{path}.url", f"{label}.")
+            interval = group.get("interval")
+            if isinstance(interval, int) and not isinstance(interval, bool):
+                if interval <= 0:
+                    _add(sink, "mihomo/group-interval-invalid",
+                         f"{path}.interval",
+                         f"{label} interval is {interval}.")
+                elif interval < 30:
+                    _add(sink, "mihomo/group-interval-too-small",
+                         f"{path}.interval",
+                         f"{label} interval is {interval}s.")
+        tolerance = group.get("tolerance")
+        if tolerance is not None:
+            if isinstance(tolerance, int) \
+                    and not isinstance(tolerance, bool) \
+                    and (tolerance < 0 or tolerance > 1000):
+                _add(sink, "mihomo/group-tolerance-invalid",
+                     f"{path}.tolerance",
+                     f"{label} tolerance is {tolerance}.")
+            if gtype and gtype != "url-test":
+                _add(sink, "mihomo/group-tolerance-unused",
+                     f"{path}.tolerance", f"{label}.")
+        if group.get("strategy") and gtype and gtype != "load-balance":
+            _add(sink, "mihomo/group-strategy-unused", f"{path}.strategy",
+                 f"{label}.")
+        fallback = _scalar_str(group.get("empty-fallback"))
+        if fallback and fallback not in ctx.known \
+                and not ctx.suppress_undefined:
+            _add(sink, "mihomo/group-empty-fallback-undefined",
+                 f"{path}.empty-fallback",
+                 f"{label} empty-fallback is '{fallback}'.")
+        if (group.get("filter") or group.get("exclude-filter")) \
+                and not (use or group.get("include-all") is True
+                         or group.get("include-all-providers") is True
+                         or group.get("include-all-proxies") is True):
+            _add(sink, "mihomo/group-filter-without-source",
+                 f"{path}.filter", f"{label}.")
+        exclude_type = group.get("exclude-type")
+        if isinstance(exclude_type, str) and exclude_type:
+            for token in exclude_type.split("|"):
+                if token.strip().lower() not in PROXY_TYPES:
+                    _add(sink, "mihomo/group-exclude-type-unknown",
+                         f"{path}.exclude-type",
+                         f"{label} exclude-type '{token.strip()}'.")
+                    break
+    # group cycles (iterative DFS, bounded)
+    state: dict[str, int] = {}
+
+    def visit(node: str, stack: list[str]) -> bool:
+        state[node] = 1
+        stack.append(node)
+        for nxt in edges.get(node, ()):
+            if state.get(nxt) == 1:
+                _add(sink, "mihomo/group-cycle", "proxy-groups",
+                     "Chain: " + " -> ".join(stack + [nxt]) + ".")
+                return True
+            if state.get(nxt, 0) == 0 and visit(nxt, stack):
+                return True
+        stack.pop()
+        state[node] = 2
+        return False
+
+    for node in list(edges):
+        if state.get(node, 0) == 0 and visit(node, []):
+            break
 
 
-def _mihomo_tun(sink: _Sink, cfg: dict) -> None:
-    tun = cfg.get("tun")
-    if not isinstance(tun, dict):
+def _parse_rule(rule: str) -> tuple[str, str, str, list[str]] | None:
+    """Return (type, payload, target, options) or None if malformed."""
+    text = rule.strip()
+    if not text:
+        return None
+    rtype = text.split(",", 1)[0].strip().upper()
+    if rtype in ("AND", "OR", "NOT"):
+        m = re.match(r"^(AND|OR|NOT),\((.*)\),([^,]+)$", text, re.S)
+        if not m or not m.group(2).strip().startswith("(") \
+                or text.count("(") != text.count(")"):
+            return (rtype, "", "", ["__logical_malformed__"])
+        return (rtype, m.group(2), m.group(3).strip(), [])
+    if rtype == "SUB-RULE":
+        m = re.match(r"^SUB-RULE,\((.*)\),([^,]+)$", text, re.S)
+        if not m:
+            return (rtype, "", "", ["__logical_malformed__"])
+        return (rtype, m.group(1), m.group(2).strip(), [])
+    parts = [p.strip() for p in text.split(",")]
+    if rtype == "MATCH":
+        if len(parts) < 2 or not parts[1]:
+            return None
+        return (rtype, "", parts[1], parts[2:])
+    if len(parts) < 3:
+        return None
+    options: list[str] = []
+    if parts[-1].lower() in ("no-resolve", "src"):
+        options.append(parts.pop().lower())
+    if len(parts) < 3:
+        return None
+    target = parts[-1]
+    payload = ",".join(parts[1:-1])
+    return (rtype, payload, target, options)
+
+
+def _mihomo_rules(sink: _Sink, ctx: _MihomoCtx) -> None:
+    rules = ctx.cfg.get("rules")
+    if isinstance(rules, list):
+        if not rules:
+            _add(sink, "mihomo/rules-empty", "rules")
+        else:
+            _audit_rule_list(sink, ctx, rules, "rules", require_match=True)
+    for sub_name, sub in ctx.sub_rules.items():
+        if isinstance(sub, list):
+            _audit_rule_list(sink, ctx, sub, f"sub-rules.{sub_name}",
+                             require_match=False)
+
+
+def _audit_rule_list(sink: _Sink, ctx: _MihomoCtx, rules: list,
+                     prefix: str, require_match: bool) -> None:
+    seen: set[str] = set()
+    has_match = False
+    for i, rule in enumerate(rules):
+        path = f"{prefix}[{i}]"
+        if not isinstance(rule, str):
+            _add(sink, "mihomo/rule-not-string", path,
+                 f"Rule is written as {_type_name(rule)}.")
+            continue
+        if rule in seen:
+            _add(sink, "mihomo/rule-duplicate", path, f"Rule '{rule}'.")
+        seen.add(rule)
+        parsed = _parse_rule(rule)
+        if parsed is None:
+            _add(sink, "mihomo/rule-malformed", path, f"Rule '{rule}'.")
+            continue
+        rtype, payload, target, options = parsed
+        if options == ["__logical_malformed__"]:
+            _add(sink, "mihomo/rule-logical-malformed", path,
+                 f"Rule '{rule}'.")
+            continue
+        if rtype not in RULE_TYPES:
+            _add(sink, "mihomo/rule-type-unknown", path,
+                 f"Rule type '{rtype}' in '{rule}'.")
+            continue
+        if rtype == "MATCH":
+            has_match = True
+            if i != len(rules) - 1:
+                _add(sink, "mihomo/rule-match-not-last", path,
+                     f"MATCH is rule {i + 1} of {len(rules)}.")
+        # unknown trailing option: TYPE,payload,KNOWN-TARGET,option
+        parts = [p.strip() for p in rule.split(",")]
+        if rtype not in ("MATCH", "AND", "OR", "NOT", "SUB-RULE") \
+                and len(parts) >= 4 and target not in ctx.known \
+                and parts[-2] in ctx.known \
+                and re.fullmatch(r"[A-Za-z][A-Za-z-]*", target or ""):
+            _add(sink, "mihomo/rule-unknown-option", path,
+                 f"Option '{target}' in '{rule}'.")
+            target = parts[-2]
+            payload = ",".join(parts[1:-2])
+        for option in options:
+            if option not in ("no-resolve", "src"):
+                _add(sink, "mihomo/rule-unknown-option", path,
+                     f"Option '{option}' in '{rule}'.")
+            elif option == "no-resolve" and rtype in (
+                    "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD",
+                    "DOMAIN-REGEX", "GEOSITE", "MATCH", "PROCESS-NAME",
+                    "PROCESS-PATH", "NETWORK", "DST-PORT", "SRC-PORT"):
+                _add(sink, "mihomo/rule-no-resolve-useless", path,
+                     f"Rule '{rule}'.")
+        if rtype == "SUB-RULE":
+            if target not in ctx.sub_rules:
+                _add(sink, "mihomo/rule-sub-rule-undefined", path,
+                     f"Sub-rule '{target}'.")
+            continue
+        if target and target not in ctx.known \
+                and not ctx.suppress_undefined:
+            sink.add(Severity.ERROR, "mihomo/rule-target-undefined",
+                     f"Rule sends traffic to '{target}', which is not a "
+                     "defined proxy, group, DIRECT or REJECT.", path,
+                     "Fix the target name, or define that proxy/group.")
+        _audit_rule_payload(sink, ctx, rtype, payload, path, rule)
+    if require_match and rules and not has_match:
+        sink.add(Severity.WARN, "mihomo/rules-no-match",
+                 "Rules have no final MATCH rule: traffic that matches "
+                 "nothing falls back to DIRECT, which can leak outside "
+                 "the proxy.", "rules",
+                 "End the rules with MATCH,<group> (or MATCH,DIRECT if "
+                 "that is really intended).")
+
+
+def _audit_rule_payload(sink: _Sink, ctx: _MihomoCtx, rtype: str,
+                        payload: str, path: str, rule: str) -> None:
+    if rtype in ("DOMAIN", "DOMAIN-SUFFIX"):
+        if not payload or "://" in payload or "/" in payload \
+                or " " in payload or payload.startswith("*.") \
+                or (rtype == "DOMAIN-SUFFIX" and payload.startswith(".")):
+            _add(sink, "mihomo/rule-domain-payload-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype == "DOMAIN-KEYWORD":
+        if not payload or " " in payload:
+            _add(sink, "mihomo/rule-domain-payload-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype in ("DOMAIN-REGEX", "PROCESS-NAME-REGEX",
+                   "PROCESS-PATH-REGEX"):
+        try:
+            re.compile(payload)
+        except re.error:
+            _add(sink, "mihomo/rule-regex-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype in ("IP-CIDR", "IP-CIDR6", "IP-SUFFIX", "SRC-IP-CIDR",
+                   "SRC-IP-SUFFIX"):
+        try:
+            net = ipaddress.ip_network(payload, strict=False)
+            if rtype == "IP-CIDR6" and net.version != 6:
+                _add(sink, "mihomo/rule-cidr-family-mismatch", path,
+                     f"Rule '{rule}'.")
+            elif rtype in ("IP-CIDR", "SRC-IP-CIDR") and net.version != 4:
+                _add(sink, "mihomo/rule-cidr-family-mismatch", path,
+                     f"Rule '{rule}'.")
+        except ValueError:
+            _add(sink, "mihomo/rule-cidr-invalid", path, f"Rule '{rule}'.")
+    elif rtype in ("GEOIP", "SRC-GEOIP"):
+        if not re.fullmatch(r"[A-Za-z0-9_!.\-]+", payload or ""):
+            _add(sink, "mihomo/rule-geoip-payload-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype == "GEOSITE":
+        if not re.fullmatch(r"[A-Za-z0-9_!.\-@]+", payload or ""):
+            _add(sink, "mihomo/rule-geosite-payload-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype == "RULE-SET":
+        if payload not in ctx.rule_providers:
+            _add(sink, "mihomo/rule-set-undefined", path,
+                 f"Rule-set '{payload}'.")
+    elif rtype in ("DST-PORT", "SRC-PORT", "IN-PORT"):
+        ok = bool(payload) and all(
+            _format_ok("port-range", part)
+            for part in payload.replace("/", ",").split(","))
+        if not ok:
+            _add(sink, "mihomo/rule-port-invalid", path, f"Rule '{rule}'.")
+    elif rtype == "NETWORK":
+        if payload.lower() not in ("tcp", "udp"):
+            _add(sink, "mihomo/rule-network-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype in ("PROCESS-NAME", "PROCESS-PATH"):
+        if not payload:
+            _add(sink, "mihomo/rule-process-empty", path, f"Rule '{rule}'.")
+    elif rtype == "IN-NAME":
+        if payload not in ctx.listener_names \
+                and payload not in _BUILTIN_INBOUNDS:
+            _add(sink, "mihomo/rule-in-name-undefined", path,
+                 f"Listener '{payload}'.")
+    elif rtype == "UID":
+        if not payload.isdigit():
+            _add(sink, "mihomo/rule-uid-dscp-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype == "DSCP":
+        if not (payload.isdigit() and 0 <= int(payload) <= 63):
+            _add(sink, "mihomo/rule-uid-dscp-invalid", path,
+                 f"Rule '{rule}'.")
+    elif rtype in ("IP-ASN", "SRC-IP-ASN"):
+        if not payload.isdigit():
+            _add(sink, "mihomo/rule-asn-invalid", path, f"Rule '{rule}'.")
+
+
+_FORMAT_EXT = {".yaml": "yaml", ".yml": "yaml", ".text": "text",
+               ".list": "text", ".mrs": "mrs"}
+
+
+def _provider_conditionals(sink: _Sink, provider: dict, kind: str,
+                           prefix: str, path: str) -> None:
+    if _has_unresolved_merge(provider):
         return
-    if tun.get("enable") is True and tun.get("auto-route") is not True:
-        sink.add(Severity.WARN, "mihomo/tun-no-auto-route",
-                 "TUN is enabled but auto-route is off: traffic will not "
-                 "enter the tunnel unless you added routes yourself.",
-                 "tun.auto-route",
-                 "Set auto-route: true, or confirm your manual routes.")
-    if tun.get("enable") is True and tun.get("strict-route") is not True:
-        sink.add(Severity.INFO, "mihomo/tun-no-strict-route",
-                 "TUN strict-route is off: on some systems traffic can "
-                 "escape the tunnel (DNS leaks in particular).",
-                 "tun.strict-route",
-                 "Set strict-route: true unless it breaks your network.")
+    ptype = str(provider.get("type", "")).lower()
+    if ptype == "http" and not provider.get("url"):
+        _add(sink, f"mihomo/{prefix}-http-no-url", f"{path}.url",
+             f"{kind} at {path} is type http.")
+    if ptype == "file" and not provider.get("path"):
+        _add(sink, f"mihomo/{prefix}-file-no-path", f"{path}.path",
+             f"{kind} at {path} is type file.")
+    if ptype == "inline" and not provider.get("payload"):
+        _add(sink, f"mihomo/{prefix}-inline-no-payload", f"{path}.payload",
+             f"{kind} at {path} is type inline.")
+    interval = provider.get("interval")
+    if isinstance(interval, int) and not isinstance(interval, bool) \
+            and 0 < interval < 60:
+        _add(sink, f"mihomo/{prefix}-interval-too-small",
+             f"{path}.interval", f"{kind} at {path} interval {interval}s.")
+
+
+def _mihomo_providers(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    for name, provider in ctx.rule_providers.items():
+        path = f"rule-providers.{name}"
+        if not isinstance(provider, dict):
+            _add(sink, "mihomo/provider-not-mapping", path,
+                 f"Rule provider '{name}' is written as "
+                 f"{_type_name(provider)}.")
+            continue
+        _run_specs(sink, "rule-provider", provider, f"{path}.")
+        _provider_conditionals(sink, provider, "Rule provider",
+                               "rule-provider", path)
+        if str(provider.get("format", "")).lower() == "mrs" \
+                and str(provider.get("behavior", "")).lower() == "classical":
+            _add(sink, "mihomo/rule-provider-mrs-classical",
+                 f"{path}.behavior", f"Rule provider '{name}'.")
+        proxy = _scalar_str(provider.get("proxy"))
+        if proxy and proxy not in ctx.known:
+            _add(sink, "mihomo/rule-provider-proxy-undefined",
+                 f"{path}.proxy",
+                 f"Rule provider '{name}' downloads through '{proxy}'.")
+        fmt = str(provider.get("format", "yaml")).lower()
+        source = provider.get("path") or provider.get("url")
+        if isinstance(source, str) and fmt in ("yaml", "text", "mrs"):
+            clean = source.split("?")[0].lower()
+            for ext, expected in _FORMAT_EXT.items():
+                if clean.endswith(ext) and expected != fmt:
+                    _add(sink, "mihomo/rule-provider-path-format-mismatch",
+                         path,
+                         f"Rule provider '{name}': format {fmt} but "
+                         f"file ends {ext}.")
+    for name, provider in ctx.proxy_providers.items():
+        path = f"proxy-providers.{name}"
+        if not isinstance(provider, dict):
+            _add(sink, "mihomo/provider-not-mapping", path,
+                 f"Proxy provider '{name}' is written as "
+                 f"{_type_name(provider)}.")
+            continue
+        _run_specs(sink, "proxy-provider", provider, f"{path}.")
+        _provider_conditionals(sink, provider, "Proxy provider",
+                               "proxy-provider", path)
+        proxy = _scalar_str(provider.get("proxy"))
+        if proxy and proxy not in ctx.known:
+            _add(sink, "mihomo/proxy-provider-proxy-undefined",
+                 f"{path}.proxy",
+                 f"Proxy provider '{name}' downloads through '{proxy}'.")
+        health = _dict_or_none(provider.get("health-check"))
+        if health is not None:
+            _run_specs(sink, "provider-health-check", health,
+                       f"{path}.health-check.")
+            h_interval = health.get("interval")
+            if isinstance(h_interval, int) \
+                    and not isinstance(h_interval, bool) \
+                    and 0 < h_interval < 30:
+                _add(sink, "mihomo/provider-health-check-interval-too-small",
+                     f"{path}.health-check.interval",
+                     f"Proxy provider '{name}' checks every "
+                     f"{h_interval}s.")
+            if health.get("enable") is True and not health.get("url"):
+                _add(sink, "mihomo/provider-health-check-no-url",
+                     f"{path}.health-check.url",
+                     f"Proxy provider '{name}'.")
+    # unused providers (info)
+    used_proxy_providers: set[str] = set()
+    include_all = False
+    for group in ctx.groups:
+        if isinstance(group, dict):
+            used_proxy_providers.update(
+                u for u in _list_or_empty(group.get("use"))
+                if isinstance(u, str))
+            if group.get("include-all") is True \
+                    or group.get("include-all-providers") is True:
+                include_all = True
+    if not include_all:
+        for name in ctx.proxy_providers:
+            if name not in used_proxy_providers:
+                _add(sink, "mihomo/provider-unused",
+                     f"proxy-providers.{name}", f"Provider '{name}'.")
+    used_rule_providers: set[str] = set()
+    rule_lists = [cfg.get("rules")] + list(ctx.sub_rules.values())
+    for rules in rule_lists:
+        for rule in _list_or_empty(rules):
+            if isinstance(rule, str) and rule.upper().startswith("RULE-SET,"):
+                parsed = _parse_rule(rule)
+                if parsed:
+                    used_rule_providers.add(parsed[1])
+    dns = _dict_or_none(cfg.get("dns")) or {}
+    for key in ("nameserver-policy", "proxy-server-nameserver-policy"):
+        policy = _dict_or_none(dns.get(key)) or {}
+        for name in policy:
+            if isinstance(name, str) and name.startswith("rule-set:"):
+                used_rule_providers.update(
+                    p.strip() for p in name[len("rule-set:"):].split(","))
+    for name in ctx.rule_providers:
+        if name not in used_rule_providers:
+            _add(sink, "mihomo/provider-unused", f"rule-providers.{name}",
+                 f"Provider '{name}'.")
+
+
+def _valid_ports_value(value: Any) -> bool:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return 1 <= value <= 65535
+    if isinstance(value, str):
+        return all(_format_ok("port-range", part)
+                   for part in value.split(",") if part.strip())
+    return False
+
+
+def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
+    cfg = ctx.cfg
+    seen: set[str] = set()
+    top_auth = bool(cfg.get("authentication"))
+    for i, listener in enumerate(ctx.listeners):
+        path = f"listeners[{i}]"
+        if _is_anchor_ref(listener):
+            continue
+        if not isinstance(listener, dict):
+            _add(sink, "mihomo/listener-not-mapping", path,
+                 f"listeners[{i}] is written as {_type_name(listener)}.")
+            continue
+        _run_specs(sink, "listener", listener, f"{path}.")
+        name = _name_of(listener)
+        if name is not None:
+            if name in seen:
+                _add(sink, "mihomo/listener-duplicate-name", path,
+                     f"Listener '{name}' repeats.")
+            seen.add(name)
+        ltype = str(listener.get("type", "")).lower()
+        label = f"Listener '{name or i}' ({ltype or 'unknown type'})"
+        if ltype and ltype not in LISTENER_TYPES:
+            _add(sink, "mihomo/listener-type-unknown", f"{path}.type",
+                 f"{label}.")
+        if ltype != "tun":
+            if listener.get("port") is None:
+                _add(sink, "mihomo/listener-port-missing", f"{path}.port",
+                     f"{label}.")
+            elif not _valid_ports_value(listener.get("port")):
+                _add(sink, "mihomo/listener-port-invalid", f"{path}.port",
+                     f"{label} port {listener.get('port')!r}.")
+        if ltype in ("socks", "http", "mixed"):
+            listen = listener.get("listen")
+            public = True  # docs default listen is 0.0.0.0
+            if isinstance(listen, str) and listen:
+                public = _host_is_public(listen.strip("[]"))
+            if public and not listener.get("users") and not top_auth:
+                _add(sink, "mihomo/listener-public-no-auth", path,
+                     f"{label} has no users.")
+        rule = _scalar_str(listener.get("rule"))
+        if rule and rule not in ctx.sub_rules:
+            _add(sink, "mihomo/listener-rule-undefined", f"{path}.rule",
+                 f"{label} rule '{rule}'.")
+        proxy = _scalar_str(listener.get("proxy"))
+        if proxy and proxy not in ctx.known and not ctx.suppress_undefined:
+            _add(sink, "mihomo/listener-proxy-undefined", f"{path}.proxy",
+                 f"{label} proxy '{proxy}'.")
+        if bool(listener.get("certificate")) != bool(
+                listener.get("private-key")):
+            _add(sink, "mihomo/listener-cert-key-incomplete", path,
+                 f"{label}.")
+        users = listener.get("users")
+        if users is not None and not isinstance(users, (list, dict)):
+            _add(sink, "mihomo/listener-users-type", f"{path}.users",
+                 f"{label} users is written as {_type_name(users)}.")
+    for i, tunnel in enumerate(_list_or_empty(cfg.get("tunnels"))):
+        path = f"tunnels[{i}]"
+        if isinstance(tunnel, str):
+            parts = [p.strip() for p in tunnel.split(",")]
+            if len(parts) < 3:
+                _add(sink, "mihomo/tunnel-malformed", path,
+                     f"Tunnel '{tunnel}'.")
+                continue
+            network, address, target = parts[0], parts[1], parts[2]
+            for proto in network.split("/"):
+                if proto.lower() not in ("tcp", "udp"):
+                    _add(sink, "mihomo/tunnel-network-unknown", path,
+                         f"Network '{proto}'.")
+            if not _format_ok("hostport", address):
+                _add(sink, "mihomo/tunnel-address-invalid", path,
+                     f"Tunnel '{tunnel}'.")
+            if not _format_ok("hostport", target):
+                _add(sink, "mihomo/tunnel-target-invalid", path,
+                     f"Tunnel '{tunnel}'.")
+            host, _ = _host_port(address)
+            if _host_is_public(host.strip("[]")):
+                _add(sink, "mihomo/tunnel-address-public", path,
+                     f"Tunnel address {address}.")
+            if len(parts) > 3 and parts[3] and parts[3] not in ctx.known \
+                    and not ctx.suppress_undefined:
+                _add(sink, "mihomo/tunnel-proxy-undefined", path,
+                     f"Tunnel proxy '{parts[3]}'.")
+        elif isinstance(tunnel, dict):
+            _run_specs(sink, "tunnel", tunnel, f"{path}.")
+            if not tunnel.get("network"):
+                _add(sink, "mihomo/tunnel-network-missing",
+                     f"{path}.network", f"Tunnel {i}.")
+            else:
+                for proto in _list_or_empty(tunnel.get("network")):
+                    if str(proto).lower() not in ("tcp", "udp"):
+                        _add(sink, "mihomo/tunnel-network-unknown",
+                             f"{path}.network", f"Network '{proto}'.")
+            address = tunnel.get("address")
+            if isinstance(address, str) and address:
+                host, _ = _host_port(address)
+                if _host_is_public(host.strip("[]")):
+                    _add(sink, "mihomo/tunnel-address-public",
+                         f"{path}.address", f"Tunnel address {address}.")
+            proxy = _scalar_str(tunnel.get("proxy"))
+            if proxy and proxy not in ctx.known \
+                    and not ctx.suppress_undefined:
+                _add(sink, "mihomo/tunnel-proxy-undefined",
+                     f"{path}.proxy", f"Tunnel proxy '{proxy}'.")
+        else:
+            _add(sink, "mihomo/tunnel-malformed", path,
+                 f"Tunnel is written as {_type_name(tunnel)}.")
+
 
 # --------------------------------------------------------------------------- #
 # Shared helpers for v0.7.0 engines
@@ -964,6 +2422,8 @@ def audit_hysteria2(config: Any) -> list[Finding]:
         else:
             _hy2_server(sink, cfg)
         _hy2_common(sink, cfg)
+        from .others_fields import hy2_extra
+        _add_extra(sink, hy2_extra(cfg, is_client))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -1295,8 +2755,12 @@ def audit_tuic(config: Any) -> list[Finding]:
         relay = cfg.get("relay") if isinstance(cfg.get("relay"), dict) else None
         if relay is not None or "local" in cfg:
             _tuic_client(sink, cfg, relay or {})
+            is_client = True
         else:
             _tuic_server(sink, cfg)
+            is_client = False
+        from .others_fields import tuic_extra
+        _add_extra(sink, tuic_extra(cfg, is_client))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -1476,6 +2940,7 @@ def parse_wireguard_ini(text: str) -> dict:
         raise ValueError("WireGuard input too large")
     interface: dict[str, str] | None = None
     peers: list[dict[str, str]] = []
+    duplicates: list[str] = []
     current: dict[str, str] | None = None
     for raw in lines:
         line = raw.strip()
@@ -1505,11 +2970,18 @@ def parse_wireguard_ini(text: str) -> dict:
             value = re.split(r"\s[#;]\s", value)[0].strip()
         if key in current and key in ("Address", "AllowedIPs", "DNS"):
             current[key] = current[key] + ", " + value
+        elif key in current and key in ("PreUp", "PostUp", "PreDown",
+                                        "PostDown"):
+            current[key] = current[key] + "\n" + value
         else:
+            if key in current:
+                section = "Interface" if current is interface else "Peer"
+                duplicates.append(f"{section}.{key}")
             current[key] = value
     if interface is None:
         raise ValueError("missing [Interface] section")
-    return {"_wireguard": True, "Interface": interface, "Peer": peers}
+    return {"_wireguard": True, "Interface": interface, "Peer": peers,
+            "_duplicates": duplicates}
 
 
 def _wg_list(value: Any) -> list[str]:
@@ -1532,6 +3004,10 @@ def audit_wireguard(config: Any) -> list[Finding]:
     try:
         _wg_interface(sink, iface, peers)
         _wg_peers(sink, iface, peers)
+        from .others_fields import wg_extra
+        dups = config.get("_duplicates")
+        _add_extra(sink, wg_extra(
+            iface, peers, dups if isinstance(dups, list) else None))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
