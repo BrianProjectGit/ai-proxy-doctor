@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sing-box-doctor"
+version = "0.1.0"
+description = "Audit sing-box configs for DNS leaks, FakeIP mistakes, and dangerous defaults"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "sing-box-doctor contributors" }]
+keywords = ["sing-box", "dns", "fakeip", "proxy", "audit", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: Proxy Servers",
+    "Topic :: Security",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+sing-box-doctor = "sing_box_doctor.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/BrianProjectGit/sing-box-doctor"
+Repository = "https://github.com/BrianProjectGit/sing-box-doctor"
+Issues = "https://github.com/BrianProjectGit/sing-box-doctor/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
