@@ -10,7 +10,9 @@ checks, and the tool itself has grown from a checker into a small platform
 Already shipped: v0.1.0 (core DNS/FakeIP/route/exposure checks), v0.2.0
 (deep outbound/route/DNS/inbound checks, health score, filters), v0.3.0
 (Clash Mode cross-engine consistency, see
-[clash-mode-design.md](clash-mode-design.md)).
+[clash-mode-design.md](clash-mode-design.md)), v0.4.0 (Day 1: DNS deep
+II — rcode/dhcp/hosts, client_subnet, cache flags, rewrite_ttl; see
+[dns-deep-design.md](dns-deep-design.md)). Next: Day 2, v0.5.0 FakeIP deep.
 
 ## Operating rules (every day, no exceptions)
 

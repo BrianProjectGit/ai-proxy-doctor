@@ -48,10 +48,10 @@ sing-box-doctor: examples/bad-config.json
       → Bind to 127.0.0.1 and/or set a strong secret.
   ⚠ WARN  dns/https-svcb-not-rejected [dns.rules]
       No DNS rule rejects HTTPS/SVCB queries; browsers may resolve ECH/SVCB records outside your FakeIP/split-routing policy.
-Summary: 23 error(s), 20 warning(s), 10 info — score 0/100
+Summary: 26 error(s), 25 warning(s), 12 info — score 0/100
 ```
 
-A healthy config ([`examples/good-config.json`](examples/good-config.json)) reports `0 error(s), 0 warning(s)` with a health score of 98/100 and exits `0`. A coherent Clash Mode setup (Rule/Global/Direct with matching DNS rules) is in [`examples/clash-mode-config.json`](examples/clash-mode-config.json).
+A healthy config ([`examples/good-config.json`](examples/good-config.json)) reports `0 error(s), 0 warning(s)` with a health score of 98/100 and exits `0`. A coherent Clash Mode setup (Rule/Global/Direct with matching DNS rules) is in [`examples/clash-mode-config.json`](examples/clash-mode-config.json), and rcode/hosts/EDNS/cache settings done right are in [`examples/dns-deep-config.json`](examples/dns-deep-config.json) (0 errors, 0 warnings).
 
 ## Usage
 
@@ -100,6 +100,7 @@ Gate your dotfiles repo in CI:
 | DNS (deep) | Unknown `strategy`, FakeIP missing an address family, shared-cache and reverse-mapping suggestions, DNS tag shadowing an outbound tag, unreachable DNS rules |
 | Inbounds | Absurd TUN `mtu`, TUN without `address`, LAN-bound proxy inbounds without auth, tproxy/redirect firewall reminders |
 | Ops & secrets | `log.level: debug/trace` in production, cache file in a temp dir, Clash `default_mode: Global`, plaintext passwords/secrets, `private_key` in a client config |
+| DNS (deep II) | `rcode`/`dhcp`/`hosts` server misuse, `dns.final` pointing at a special-purpose server, `client_subnet` (EDNS) leaks — invalid, `/32`, private — `disable_cache`/`disable_expire` trade-offs, `independent_cache` placement, `cache_capacity` sanity, rule `rewrite_ttl` sanity, FakeIP rules without a short TTL, encrypted-DNS bootstrap-by-domain |
 | Clash Mode | Cross-engine consistency: modes collected from route + DNS rules (custom modes included) and checked as pairs — `default_mode` with no rules, casing mismatches, Global/Direct route without matching DNS rule (or vice versa), Direct DNS via proxy, Global DNS plaintext/direct (leak), Global route → direct, Direct route → proxy, mode rules shadowed/late, FakeIP + Direct conflicts, missing `external_controller` |
 
 Every finding has a stable code (e.g. `dns/plaintext`), a severity (`error` / `warn` / `info`), the JSON path, and a concrete fix hint.
@@ -130,7 +131,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap
 
-sing-box-doctor ships one version per day: a 30-day themed roadmap covering every area of sing-box (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration, packaging, and more) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md).
+sing-box-doctor ships one version per day: a 30-day themed roadmap covering every area of sing-box (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration, packaging, and more) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
 
 ## Contributing
 

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- DNS deep II checks (roadmap Day 1, design `docs/dns-deep-design.md`):
+  `rcode` servers (invalid response code, rcode as `dns.final`, useless
+  detour), `dhcp` servers (ISP-resolver leak, dhcp as final), `hosts`
+  servers (empty, non-IP predefined values), `dns.final` pointing at a
+  special-purpose server (fakeip/hosts/local), `client_subnet` EDNS
+  checks at dns/server/rule level (invalid, `/32`-too-specific,
+  private, present-as-info), cache flags (`disable_cache`,
+  `disable_expire`, both-set conflict), `independent_cache` placement
+  (single-server, misplaced on server/rule), `cache_capacity` sanity,
+  DNS-rule `rewrite_ttl` sanity (invalid/zero/>1h/on-reject) plus
+  FakeIP rules without a short TTL, encrypted-DNS bootstrap-by-domain,
+  `server_port` range, and unknown per-rule `strategy`.
+- `examples/dns-deep-config.json`: coherent rcode/hosts/ECS/cache
+  config (0 errors, 0 warnings); good/clash examples now set
+  `rewrite_ttl: 1` on their FakeIP rules; bad example extended with
+  DNS-deep mistakes (now 26 errors / 25 warnings / 12 info).
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

@@ -1,0 +1,190 @@
+{
+  "dns": {
+    "cache_capacity": 4096,
+    "final": "dns-remote",
+    "independent_cache": true,
+    "reverse_mapping": true,
+    "rules": [
+      {
+        "action": "reject",
+        "query_type": [
+          "HTTPS",
+          "SVCB"
+        ]
+      },
+      {
+        "domain_suffix": [
+          "ads.example"
+        ],
+        "server": "dns-block"
+      },
+      {
+        "domain": [
+          "localhost",
+          "router.lan"
+        ],
+        "server": "dns-hosts"
+      },
+      {
+        "action": "reject",
+        "query_type": [
+          "AAAA"
+        ],
+        "rule_set": [
+          "geosite-cn"
+        ]
+      },
+      {
+        "rule_set": [
+          "geosite-cn"
+        ],
+        "server": "dns-local"
+      },
+      {
+        "query_type": [
+          "A",
+          "AAAA"
+        ],
+        "rewrite_ttl": 1,
+        "server": "dns-fakeip"
+      }
+    ],
+    "servers": [
+      {
+        "client_subnet": "1.2.3.0/24",
+        "detour": "proxy",
+        "server": "1.1.1.1",
+        "tag": "dns-remote",
+        "type": "https"
+      },
+      {
+        "detour": "direct",
+        "server": "223.5.5.5",
+        "tag": "dns-local",
+        "type": "https"
+      },
+      {
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "2001:2::/48",
+        "tag": "dns-fakeip",
+        "type": "fakeip"
+      },
+      {
+        "rcode": "refused",
+        "tag": "dns-block",
+        "type": "rcode"
+      },
+      {
+        "predefined": {
+          "localhost": [
+            "127.0.0.1",
+            "::1"
+          ],
+          "router.lan": [
+            "192.168.1.1"
+          ]
+        },
+        "tag": "dns-hosts",
+        "type": "hosts"
+      }
+    ],
+    "strategy": "prefer_ipv4"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "store_fakeip": true
+    },
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "secret": "change-me"
+    }
+  },
+  "inbounds": [
+    {
+      "address": [
+        "172.19.0.1/30",
+        "fdfe:dcba:9876::1/126"
+      ],
+      "auto_route": true,
+      "stack": "mixed",
+      "strict_route": true,
+      "tag": "tun-in",
+      "type": "tun"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 2080,
+      "tag": "mixed-in",
+      "type": "mixed"
+    }
+  ],
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "outbounds": [
+    {
+      "flow": "xtls-rprx-vision",
+      "server": "example.com",
+      "server_port": 443,
+      "tag": "proxy",
+      "tls": {
+        "enabled": true,
+        "reality": {
+          "enabled": true,
+          "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "short_id": "0123456789abcdef"
+        },
+        "server_name": "www.example.com"
+      },
+      "type": "vless",
+      "uuid": "00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-local",
+    "final": "proxy",
+    "rule_set": [
+      {
+        "download_detour": "direct",
+        "format": "binary",
+        "tag": "geosite-cn",
+        "type": "remote",
+        "url": "https://example.com/geosite-cn.srs"
+      },
+      {
+        "download_detour": "direct",
+        "format": "binary",
+        "tag": "geoip-cn",
+        "type": "remote",
+        "url": "https://example.com/geoip-cn.srs"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct"
+      },
+      {
+        "outbound": "direct",
+        "rule_set": [
+          "geosite-cn",
+          "geoip-cn"
+        ]
+      }
+    ]
+  }
+}

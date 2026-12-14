@@ -1,5 +1,9 @@
 {
   "dns": {
+    "cache_capacity": 16,
+    "client_subnet": "1.2.3.4",
+    "disable_cache": true,
+    "disable_expire": true,
     "final": "dns-ghost",
     "rules": [
       {
@@ -16,6 +20,13 @@
       },
       {
         "clash_mode": "Direct",
+        "server": "dns-via-proxy"
+      },
+      {
+        "domain_suffix": [
+          "slow.example"
+        ],
+        "rewrite_ttl": 99999,
         "server": "dns-via-proxy"
       }
     ],
@@ -46,6 +57,25 @@
         "server": "1.1.1.1",
         "tag": "dns-via-proxy",
         "type": "https"
+      },
+      {
+        "detour": "proxy",
+        "rcode": "banana",
+        "tag": "dns-rcode",
+        "type": "rcode"
+      },
+      {
+        "tag": "dns-dhcp",
+        "type": "dhcp"
+      },
+      {
+        "predefined": {
+          "x.example": [
+            "not-an-ip"
+          ]
+        },
+        "tag": "dns-hosts",
+        "type": "hosts"
       }
     ],
     "strategy": "prefer_ipv4"

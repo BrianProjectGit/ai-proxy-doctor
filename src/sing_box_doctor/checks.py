@@ -194,6 +194,7 @@ def audit_config(config: Any) -> list[Finding]:
     _check_outbounds_v2(ctx, cfg, outbounds, route, dns)
     _check_route_v2(ctx, route, route_rules, rule_sets, outbound_tags)
     _check_dns_v2(ctx, dns, dns_servers, dns_rules, outbound_tags)
+    _check_dns_deep(ctx, dns, dns_servers, dns_rules, route)
     _check_inbounds_v2(ctx, inbounds)
     _check_experimental_log(ctx, cfg)
     _check_secrets(ctx, cfg)
@@ -1285,3 +1286,260 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                     hint="Add a dns.rules entry with clash_mode Direct pointing "
                          "at a real (non-FakeIP) direct resolver, before the "
                          "FakeIP catch-all rule.")
+
+
+# --------------------------------------------------------------------------- #
+# v0.4 checks: DNS deep II (rcode/dhcp/hosts, ECS, cache flags, rewrite_ttl)
+# Design: docs/dns-deep-design.md
+# --------------------------------------------------------------------------- #
+
+_RCODE_VALUES = {
+    "success", "format_error", "server_failure", "name_error",
+    "not_implemented", "refused",
+    "noerror", "formerr", "servfail", "nxdomain", "notimp",
+}
+_STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"}
+
+
+def _rcode_value(server: dict[str, Any]) -> str:
+    raw = server.get("rcode")
+    if raw:
+        return str(raw).strip().lower()
+    address = str(server.get("address", "")).lower()
+    if address.startswith("rcode://"):
+        return address[len("rcode://"):].strip().strip("/")
+    return ""
+
+
+def _check_client_subnet(ctx, value, path) -> None:
+    if value is None or value == "":
+        return
+    text = str(value).strip()
+    try:
+        network = ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        ctx.add(Severity.ERROR, "dns/client-subnet-invalid",
+                f"client_subnet '{text}' is not a valid IP address or prefix.",
+                path=path,
+                hint='Use a prefix such as "1.2.3.0/24", or remove client_subnet.')
+        return
+    if network.prefixlen == network.max_prefixlen:
+        ctx.add(Severity.WARN, "dns/client-subnet-too-specific",
+                f"client_subnet '{text}' is a single address; EDNS Client "
+                "Subnet will disclose that exact IP to every resolver/CDN.",
+                path=path,
+                hint="Widen it (e.g. /24 for IPv4, /48 for IPv6) or remove it; "
+                     "ECS is for CDN localisation, not identification.")
+    elif network.is_private or network.is_reserved or network.is_loopback:
+        ctx.add(Severity.WARN, "dns/client-subnet-private",
+                f"client_subnet '{text}' is private/reserved space; it leaks "
+                "your LAN addressing and cannot help CDN localisation.",
+                path=path,
+                hint="Use a public prefix near your egress, or remove client_subnet.")
+    else:
+        ctx.add(Severity.INFO, "dns/client-subnet-present",
+                f"client_subnet '{text}' is sent as EDNS Client Subnet; the "
+                "resolver and authoritative servers see this subnet on every query.",
+                path=path,
+                hint="Fine when CDN localisation matters more than hiding the subnet.")
+
+
+def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
+    by_tag = {str(s["tag"]): s for s in servers if s.get("tag")}
+    final = str(dns.get("final") or "")
+    final_kind = _dns_server_kind(by_tag[final]) if final in by_tag else ""
+
+    # -- cache flags ----------------------------------------------------- #
+    if dns.get("disable_cache") is True:
+        ctx.add(Severity.WARN, "dns/disable-cache",
+                "dns.disable_cache is on; every query goes to the network, "
+                "which is slower and exposes query timing/volume.",
+                path="dns.disable_cache",
+                hint="Leave caching on unless debugging; use per-rule disable_cache sparingly.")
+    if dns.get("disable_expire") is True:
+        ctx.add(Severity.WARN, "dns/disable-expire",
+                "dns.disable_expire is on; cached answers never expire, so "
+                "CDN failover and address changes are never picked up.",
+                path="dns.disable_expire",
+                hint="Turn it off; stale-forever answers also make poisoned entries permanent.")
+    if dns.get("disable_cache") is True and dns.get("disable_expire") is True:
+        ctx.add(Severity.INFO, "dns/cache-flags-conflict",
+                "disable_cache and disable_expire are both set; with no cache, "
+                "disable_expire has nothing to act on.",
+                path="dns",
+                hint="Keep at most one of the two flags.")
+    if dns.get("independent_cache") is True and len(servers) <= 1:
+        ctx.add(Severity.INFO, "dns/independent-cache-single-server",
+                "independent_cache is on but there is at most one DNS server; "
+                "there is no second cache to isolate from.",
+                path="dns.independent_cache")
+    capacity = dns.get("cache_capacity")
+    if capacity is not None:
+        if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity <= 0:
+            ctx.add(Severity.ERROR, "dns/cache-capacity-invalid",
+                    f"dns.cache_capacity '{capacity}' is not a positive integer.",
+                    path="dns.cache_capacity")
+        elif capacity < 128:
+            ctx.add(Severity.WARN, "dns/cache-capacity-tiny",
+                    f"dns.cache_capacity is {capacity}; the LRU cache will "
+                    "thrash and most lookups will miss.",
+                    path="dns.cache_capacity",
+                    hint="Use at least a few thousand, or leave it unset.")
+        elif capacity > 1_000_000:
+            ctx.add(Severity.INFO, "dns/cache-capacity-huge",
+                    f"dns.cache_capacity is {capacity}; each entry costs memory, "
+                    "which matters on iOS Network Extension limits.",
+                    path="dns.cache_capacity")
+
+    _check_client_subnet(ctx, dns.get("client_subnet"), "dns.client_subnet")
+
+    # -- final pointing at a special-purpose server ---------------------- #
+    if final_kind == "rcode":
+        ctx.add(Severity.WARN, "dns/rcode-as-final",
+                f"dns.final '{final}' is an rcode server; every unmatched "
+                "query is answered with that response code and nothing resolves.",
+                path="dns.final",
+                hint="Point dns.final at a real resolver; use rcode only in blocking rules.")
+    elif final_kind == "dhcp":
+        ctx.add(Severity.WARN, "dns/dhcp-as-final",
+                f"dns.final '{final}' is a dhcp server; unmatched queries go "
+                "to the ISP/LAN resolver in plaintext.",
+                path="dns.final",
+                hint="Point dns.final at an encrypted resolver.")
+    elif final_kind in {"fakeip", "hosts", "local"}:
+        ctx.add(Severity.WARN, "dns/final-special-server",
+                f"dns.final '{final}' is a {final_kind} server, which cannot "
+                "answer general queries (non-A/AAAA, unknown names).",
+                path="dns.final",
+                hint="Point dns.final at a real encrypted resolver and route "
+                     f"only the intended queries to '{final}'.")
+
+    # -- per-server ------------------------------------------------------- #
+    has_resolver = bool(route.get("default_domain_resolver"))
+    for index, server in enumerate(servers):
+        path = f"dns.servers[{index}]"
+        tag = server.get("tag", f"#{index}")
+        kind = _dns_server_kind(server)
+
+        if "independent_cache" in server:
+            ctx.add(Severity.INFO, "dns/independent-cache-misplaced",
+                    f"DNS server '{tag}' sets independent_cache; in sing-box "
+                    "this is a dns-level option, so a per-server value is "
+                    "likely ignored (and the option is deprecated upstream).",
+                    path=f"{path}.independent_cache",
+                    hint='Move it to the top level: "dns": {"independent_cache": true}.')
+        _check_client_subnet(ctx, server.get("client_subnet"), f"{path}.client_subnet")
+
+        port = server.get("server_port")
+        if port is not None and (not isinstance(port, int) or isinstance(port, bool)
+                                 or not 1 <= port <= 65535):
+            ctx.add(Severity.ERROR, "dns/server-port-invalid",
+                    f"DNS server '{tag}' server_port '{port}' is outside 1-65535.",
+                    path=f"{path}.server_port")
+
+        if kind == "rcode":
+            value = _rcode_value(server)
+            if value and value not in _RCODE_VALUES:
+                ctx.add(Severity.ERROR, "dns/rcode-invalid",
+                        f"DNS server '{tag}' rcode '{value}' is not a known "
+                        "response code; sing-box will reject or misread it.",
+                        path=path,
+                        hint="Use refused / name_error / server_failure / success "
+                             "(legacy) or REFUSED / NXDOMAIN / SERVFAIL / NOERROR.")
+            if server.get("detour"):
+                ctx.add(Severity.INFO, "dns/rcode-detour-useless",
+                        f"rcode server '{tag}' sets a detour, but it answers "
+                        "locally and never touches the network.",
+                        path=f"{path}.detour",
+                        hint="Remove the detour.")
+        elif kind == "dhcp":
+            ctx.add(Severity.WARN, "dns/dhcp-leak",
+                    f"DNS server '{tag}' uses DHCP-provided resolvers: plaintext "
+                    "queries to whatever the LAN/ISP hands out, changing per network.",
+                    path=path,
+                    hint="Only route trusted local names there; never use it for "
+                         "general or foreign resolution.")
+        elif kind == "hosts":
+            predefined = server.get("predefined")
+            if not server.get("path") and not predefined:
+                ctx.add(Severity.WARN, "dns/hosts-empty",
+                        f"hosts server '{tag}' has neither path nor predefined "
+                        "entries; it can only answer nothing.",
+                        path=path,
+                        hint='Add "predefined": {"localhost": ["127.0.0.1"]} or a hosts file path.')
+            if isinstance(predefined, dict):
+                for name, addrs in predefined.items():
+                    for addr in _as_list(addrs):
+                        if not _is_ip(str(addr)):
+                            ctx.add(Severity.ERROR, "dns/hosts-invalid-address",
+                                    f"hosts predefined '{name}' -> '{addr}' is "
+                                    "not an IP address.",
+                                    path=f"{path}.predefined",
+                                    hint="Predefined values must be literal IPs.")
+            if server.get("detour"):
+                ctx.add(Severity.INFO, "dns/rcode-detour-useless",
+                        f"hosts server '{tag}' sets a detour, but it answers "
+                        "locally and never touches the network.",
+                        path=f"{path}.detour",
+                        hint="Remove the detour.")
+
+        # Encrypted DNS named by domain needs a bootstrap resolver.
+        host = server.get("server")
+        if (kind in ENCRYPTED_DNS_TYPES and isinstance(host, str) and host
+                and not _is_ip(host) and host != "localhost"
+                and not server.get("domain_resolver") and not has_resolver):
+            ctx.add(Severity.WARN, "dns/server-bootstrap",
+                    f"Encrypted DNS server '{tag}' is named by domain '{host}' "
+                    "but no domain_resolver / route.default_domain_resolver "
+                    "resolves it; bootstrap can leak to the system resolver.",
+                    path=f"{path}.server",
+                    hint="Use the resolver IP, or set a domain_resolver for it.")
+
+    # -- per-rule ---------------------------------------------------------- #
+    fakeip_tags = {str(s.get("tag")) for s in servers if _dns_server_kind(s) == "fakeip"}
+    for index, rule in enumerate(rules):
+        path = f"dns.rules[{index}]"
+        if "independent_cache" in rule:
+            ctx.add(Severity.INFO, "dns/independent-cache-misplaced",
+                    "A DNS rule sets independent_cache; in sing-box this is a "
+                    "dns-level option, so a per-rule value is likely ignored.",
+                    path=f"{path}.independent_cache")
+        _check_client_subnet(ctx, rule.get("client_subnet"), f"{path}.client_subnet")
+
+        strategy = str(rule.get("strategy", "")).lower()
+        if strategy and strategy not in _STRATEGIES:
+            ctx.add(Severity.WARN, "dns/rule-strategy-unknown",
+                    f"DNS rule strategy '{strategy}' is not a known value.",
+                    path=f"{path}.strategy",
+                    hint="Use prefer_ipv4, prefer_ipv6, ipv4_only or ipv6_only.")
+
+        ttl = rule.get("rewrite_ttl")
+        if ttl is not None:
+            if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl < 0 or ttl > 86400:
+                ctx.add(Severity.ERROR, "dns/rewrite-ttl-invalid",
+                        f"DNS rule rewrite_ttl '{ttl}' is not an integer in 0-86400.",
+                        path=f"{path}.rewrite_ttl")
+            elif ttl == 0:
+                ctx.add(Severity.WARN, "dns/rewrite-ttl-zero",
+                        "DNS rule rewrite_ttl is 0; clients never cache the "
+                        "answer and re-query constantly.",
+                        path=f"{path}.rewrite_ttl",
+                        hint="Use a small TTL such as 1 for FakeIP rules instead of 0.")
+            elif ttl > 3600:
+                ctx.add(Severity.WARN, "dns/rewrite-ttl-too-large",
+                        f"DNS rule rewrite_ttl is {ttl}s (>1h); clients keep "
+                        "stale answers across network/mode changes.",
+                        path=f"{path}.rewrite_ttl",
+                        hint="Keep rewritten TTLs short (seconds to a few minutes).")
+            if _is_reject(rule):
+                ctx.add(Severity.INFO, "dns/rewrite-ttl-on-reject",
+                        "DNS rule sets rewrite_ttl on a reject action; there "
+                        "is no answer whose TTL could be rewritten.",
+                        path=f"{path}.rewrite_ttl")
+        if str(rule.get("server", "")) in fakeip_tags:
+            if ttl is None or (isinstance(ttl, int) and not isinstance(ttl, bool) and ttl > 60):
+                ctx.add(Severity.INFO, "dns/fakeip-ttl-long",
+                        "FakeIP DNS rule has no short rewrite_ttl; clients may "
+                        "cache fake addresses across mode/network switches.",
+                        path=path,
+                        hint='Add "rewrite_ttl": 1 to the FakeIP rule.')

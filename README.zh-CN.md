@@ -47,6 +47,7 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 | DNS（深入） | `strategy` 值不认识、FakeIP 缺一个地址族、独立缓存与反向映射建议、DNS tag 与 outbound tag 重名、不可达的 DNS 规则 |
 | 入站 | TUN `mtu` 荒谬、TUN 无 `address`、局域网代理入站无认证、tproxy/redirect 需要防火墙规则提醒 |
 | 运维与密钥 | 生产环境 `log.level: debug/trace`、缓存文件放临时目录、Clash `default_mode: Global`、明文密码/密钥、客户端配置里出现 `private_key` |
+| DNS（深入 II） | `rcode`/`dhcp`/`hosts` 服务器误用、`dns.final` 指向特殊用途服务器、`client_subnet`（EDNS）泄漏（不合法、`/32` 过细、私有网段）、`disable_cache`/`disable_expire` 取舍、`independent_cache` 放错位置、`cache_capacity` 合理性、规则 `rewrite_ttl` 合理性、FakeIP 规则缺短 TTL、加密 DNS 用域名导致的启动期泄漏 |
 | Clash 模式 | 跨引擎一致性：从路由与 DNS 规则中收集所有模式（含自定义模式）成对检查——`default_mode` 无规则、模式名大小写不一致、Global/Direct 路由无对应 DNS 规则（或反之）、Direct 的 DNS 经代理、Global 的 DNS 明文/直连泄漏、Global 路由指向 direct、Direct 路由指向代理、模式规则被遮蔽或位置太靠后、FakeIP 与 Direct 冲突、缺 `external_controller` |
 
 每条发现都有稳定的代码（如 `dns/plaintext`）、严重级别（`error` / `warn` / `info`）、JSON 路径和具体的修复建议。
@@ -76,7 +77,7 @@ usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
 
 ## 路线图
 
-sing-box-doctor 每天发布一个版本：30 天主题路线图覆盖 sing-box 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移、打包等），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)。
+sing-box-doctor 每天发布一个版本：30 天主题路线图覆盖 sing-box 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移、打包等），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)，rcode/hosts/EDNS/缓存的正确写法在 [examples/dns-deep-config.json](examples/dns-deep-config.json)（0 错误、0 警告），设计见 [docs/dns-deep-design.md](docs/dns-deep-design.md)。
 
 ## 贡献
 
