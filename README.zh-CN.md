@@ -43,7 +43,7 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 | 平台 | `enforceRoutes: true`、没开 `cache_file`（重启丢 FakeIP 映射和规则集缓存）、TUN 的 `auto_route`/`strict_route` 关闭 |
 | 卫生 | tag 重复、`tls.insecure: true`（等于主动关闭证书验证） |
 | 出站 | Reality/TLS 缺 `server_name`、VLESS/VMess UUID 格式错误或缺失、域名服务器无 `domain_resolver`（启动期 DNS 泄漏）、detour 循环、selector/urltest 空组或引用不存在成员、urltest 探测间隔小于 30 秒 |
-| 路由（深入） | 被 catch-all 规则遮蔽的不可达规则、`ip_cidr` 不合法、`domain_suffix` 误加前导点、`process_name` 平台限制、远程规则集无 `download_detour` 或更新过于频繁 |
+| 路由（深入） | 被 catch-all 规则遮蔽的不可达规则、`ip_cidr` 不合法、`process_name` 平台限制、远程规则集无 `download_detour` 或更新过于频繁 |
 | DNS（深入） | `strategy` 值不认识、FakeIP 缺一个地址族、独立缓存与反向映射建议、DNS tag 与 outbound tag 重名、不可达的 DNS 规则 |
 | 入站 | TUN `mtu` 荒谬、TUN 无 `address`、局域网代理入站无认证、tproxy/redirect 需要防火墙规则提醒 |
 | 运维与密钥 | 生产环境 `log.level: debug/trace`、缓存文件放临时目录、Clash `default_mode: Global`、明文密码/密钥、客户端配置里出现 `private_key` |

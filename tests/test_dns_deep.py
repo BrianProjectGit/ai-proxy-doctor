@@ -95,8 +95,8 @@ class DnsDeepTest(unittest.TestCase):
         self.assertIn("dns/independent-cache-misplaced", codes(audit_config(cfg)))
         cfg = self.base()
         cfg["dns"]["servers"] = cfg["dns"]["servers"][:1]
-        self.assertIn("dns/independent-cache-single-server",
-                      codes(audit_config(cfg)))
+        self.assertNotIn("dns/independent-cache-single-server",
+                         codes(audit_config(cfg)))
 
     def test_cache_capacity(self):
         for value, code in [(0, "dns/cache-capacity-invalid"),
@@ -109,7 +109,7 @@ class DnsDeepTest(unittest.TestCase):
 
     def test_rewrite_ttl_variants(self):
         for value, code in [(-1, "dns/rewrite-ttl-invalid"),
-                            (99999, "dns/rewrite-ttl-invalid"),
+                            (99999, "dns/rewrite-ttl-too-large"),
                             (0, "dns/rewrite-ttl-zero"),
                             (7200, "dns/rewrite-ttl-too-large")]:
             cfg = self.base()

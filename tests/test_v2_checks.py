@@ -74,14 +74,15 @@ class V2ChecksTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].path, "route.rules[2]")
 
-    def test_invalid_cidr_and_leading_dot(self):
+    def test_invalid_cidr_and_leading_dot_is_official_style(self):
         cfg = self.base()
         cfg["route"]["rules"].append(
             {"ip_cidr": ["999.0.0.0/8"], "domain_suffix": [".cn"], "outbound": "direct"}
         )
         found = codes(audit_config(cfg))
         self.assertIn("route/invalid-cidr", found)
-        self.assertIn("route/domain-suffix-leading-dot", found)
+        # ".cn" is the documented domain_suffix style; never flag it.
+        self.assertNotIn("route/domain-suffix-leading-dot", found)
 
     def test_process_rule_note(self):
         cfg = self.base()
@@ -104,7 +105,8 @@ class V2ChecksTest(unittest.TestCase):
         del cfg["dns"]["reverse_mapping"]
         found = codes(audit_config(cfg))
         self.assertIn("dns/unknown-strategy", found)
-        self.assertIn("dns/no-independent-cache", found)
+        # independent_cache deprecated in 1.14; must not be recommended.
+        self.assertNotIn("dns/no-independent-cache", found)
         self.assertIn("dns/no-reverse-mapping", found)
 
     def test_fakeip_missing_family(self):

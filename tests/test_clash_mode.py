@@ -54,7 +54,11 @@ class ClashModeTest(unittest.TestCase):
     # -- 1. default-mode-no-rules ---------------------------------------- #
     def test_default_mode_no_rules(self):
         cfg = load("good-config.json")
+        # "Rule" with no clash_mode rules is the normal selector-only
+        # setup and must stay quiet; a routing mode with no rules is not.
         cfg["experimental"]["clash_api"]["default_mode"] = "Rule"
+        self.assertNotIn("clash/default-mode-no-rules", codes(audit_config(cfg)))
+        cfg["experimental"]["clash_api"]["default_mode"] = "Global"
         self.assertIn("clash/default-mode-no-rules", codes(audit_config(cfg)))
 
     # -- 2. mode-name-case ------------------------------------------------ #

@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-14
+
+### Fixed
+
+- Crash-proofing: unhashable tags, deeply nested/cyclic configs
+  (iterative bounded walk), non-UTF-8 files, UTF-8 BOM, deeply nested
+  JSON, lone-surrogate strings in output, and broken pipes no longer
+  produce tracebacks; the CLI always exits 0/1/2 with a readable
+  message. Check groups are isolated (`config/check-failed`) and
+  findings are capped (`config/findings-truncated`). Seeded fuzz tests
+  added (`tests/test_fuzz.py`, 600 audit + 200 text mutations).
+- False positives (full review: `docs/false-positive-review.md`):
+  removed `route/domain-suffix-leading-dot` and
+  `dns/domain-suffix-leading-dot` (`.cn` is the documented official
+  style) and `dns/no-independent-cache` /
+  `dns/independent-cache-single-server` (`independent_cache` is
+  deprecated since sing-box 1.14). Plaintext DNS is now judged by path
+  (tunneled/local-stub = info, explicit direct to a public resolver =
+  error); `default_mode: Rule` without clash_mode rules, FakeIP as
+  `dns.final`, WireGuard `private_key`, TUN `mtu: 0`, group members
+  that are endpoints, and minimal server-side configs no longer
+  over-fire. Several opinionated warnings downgraded to info
+  (`route/no-final`, `route/final-direct`, `fakeip/missing-with-tun`,
+  `platform/enforce-routes` error→warn, and others — see review doc).
+- Catch-all detection: `invert: true` and newer match fields
+  (wifi_ssid, network_type, match_response, ...) are no longer misread
+  as catch-alls; `hijack-dns`/`bypass`/`predefined`/`respond` are
+  recognised as final actions per official rule-action docs.
+- `dns/cache-capacity-tiny` threshold corrected to the documented
+  <1024-ignored behaviour.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

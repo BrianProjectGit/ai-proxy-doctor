@@ -77,19 +77,70 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
     return [item for item in _as_list(value) if isinstance(item, dict)]
 
 
+def _scalar_str(value: Any) -> str | None:
+    """String form of a tag-like scalar, or None for containers/bools/null.
+
+    Malformed configs may put lists/dicts where a tag belongs; those must
+    never reach a set/dict key (unhashable) or be treated as a real tag.
+    """
+    if isinstance(value, str):
+        return value or None
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return str(value)
+    return None
+
+
 def _tags(items: Iterable[dict[str, Any]]) -> list[str]:
-    return [str(i["tag"]) for i in items if i.get("tag")]
+    return [t for i in items if (t := _scalar_str(i.get("tag"))) is not None]
+
+
+def _by_tag(items: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for item in items:
+        tag = _scalar_str(item.get("tag"))
+        if tag is not None and tag not in out:
+            out[tag] = item
+    return out
+
+
+def _clean(text: Any) -> str:
+    """Make arbitrary config-derived text safe to print/encode.
+
+    JSON can carry lone surrogates (\\ud800) which crash UTF-8 output.
+    """
+    return str(text).encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+_WALK_MAX_DEPTH = 64
+_WALK_MAX_NODES = 200_000
 
 
 def _walk(obj: Any, path: str = "") -> Iterable[tuple[str, Any]]:
-    """Yield (path, value) for every node in a nested structure."""
-    yield path, obj
-    if isinstance(obj, dict):
-        for key, value in obj.items():
-            yield from _walk(value, f"{path}.{key}" if path else str(key))
-    elif isinstance(obj, list):
-        for index, value in enumerate(obj):
-            yield from _walk(value, f"{path}[{index}]")
+    """Yield (path, value) for every node, iteratively and bounded.
+
+    Recursion would blow the stack on deeply nested (or cyclic, when the
+    library API is fed Python objects) configs; depth/node caps keep a
+    pathological config from hanging the audit. Real configs nest <10 deep.
+    """
+    stack: list[tuple[str, Any, int]] = [(path, obj, 0)]
+    seen = 0
+    while stack:
+        node_path, node, depth = stack.pop()
+        seen += 1
+        if seen > _WALK_MAX_NODES:
+            return
+        yield node_path, node
+        if depth >= _WALK_MAX_DEPTH:
+            continue
+        if isinstance(node, dict):
+            for key, value in reversed(list(node.items())):
+                child = f"{node_path}.{key}" if node_path else str(key)
+                stack.append((child, value, depth + 1))
+        elif isinstance(node, list):
+            for index in range(len(node) - 1, -1, -1):
+                stack.append((f"{node_path}[{index}]", node[index], depth + 1))
 
 
 def _dns_server_kind(server: dict[str, Any]) -> str:
@@ -135,10 +186,14 @@ def _is_reject(rule: dict[str, Any]) -> bool:
 # --------------------------------------------------------------------------- #
 
 
+_MAX_FINDINGS = 2000
+
+
 @dataclass
 class _Context:
     config: dict[str, Any]
     findings: list[Finding] = field(default_factory=list)
+    _truncated: bool = False
 
     def add(
         self,
@@ -148,7 +203,16 @@ class _Context:
         path: str = "",
         hint: str = "",
     ) -> None:
-        self.findings.append(Finding(severity, code, message, path, hint))
+        if len(self.findings) >= _MAX_FINDINGS:
+            if not self._truncated:
+                self._truncated = True
+                self.findings.append(Finding(
+                    Severity.INFO, "config/findings-truncated",
+                    f"More than {_MAX_FINDINGS} findings; the rest were "
+                    "omitted. Fix the reported issues and re-run."))
+            return
+        self.findings.append(Finding(
+            severity, code, _clean(message), _clean(path), _clean(hint)))
 
 
 def audit_config(config: Any) -> list[Finding]:
@@ -178,27 +242,44 @@ def audit_config(config: Any) -> list[Finding]:
     dns_tags = set(_tags(dns_servers))
     rule_set_tags = set(_tags(rule_sets))
 
-    _check_duplicate_tags(ctx, "inbounds", inbounds)
-    _check_duplicate_tags(ctx, "outbounds", outbounds)
-    _check_duplicate_tags(ctx, "dns.servers", dns_servers)
-    _check_duplicate_tags(ctx, "route.rule_set", rule_sets)
-
-    _check_dns_servers(ctx, dns_servers, outbound_tags)
-    _check_dns_policy(ctx, dns, dns_servers, dns_rules, dns_tags)
-    _check_fakeip(ctx, inbounds, dns_servers, dns_rules)
-    _check_route(ctx, route, route_rules, outbound_tags, rule_set_tags)
-    _check_dns_references(ctx, dns_rules, dns_tags, rule_set_tags)
-    _check_exposure(ctx, cfg, inbounds)
-    _check_platform_flags(ctx, cfg, inbounds)
-    _check_outbound_safety(ctx, outbounds)
-    _check_outbounds_v2(ctx, cfg, outbounds, route, dns)
-    _check_route_v2(ctx, route, route_rules, rule_sets, outbound_tags)
-    _check_dns_v2(ctx, dns, dns_servers, dns_rules, outbound_tags)
-    _check_dns_deep(ctx, dns, dns_servers, dns_rules, route)
-    _check_inbounds_v2(ctx, inbounds)
-    _check_experimental_log(ctx, cfg)
-    _check_secrets(ctx, cfg)
-    _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dns_servers)
+    # Each group is isolated: a shape one group cannot handle must degrade
+    # to a visible finding, never abort the whole audit with a traceback.
+    groups = [
+        lambda: _check_duplicate_tags(ctx, "inbounds", inbounds),
+        lambda: _check_duplicate_tags(ctx, "outbounds", outbounds),
+        lambda: _check_duplicate_tags(ctx, "dns.servers", dns_servers),
+        lambda: _check_duplicate_tags(ctx, "route.rule_set", rule_sets),
+        lambda: _check_dns_servers(ctx, dns_servers, outbound_tags, inbounds),
+        lambda: _check_dns_policy(ctx, dns, dns_servers, dns_rules, dns_tags),
+        lambda: _check_fakeip(ctx, inbounds, dns_servers, dns_rules, dns),
+        lambda: _check_route(ctx, route, route_rules, outbound_tags, rule_set_tags),
+        lambda: _check_dns_references(ctx, dns_rules, dns_tags, rule_set_tags),
+        lambda: _check_exposure(ctx, cfg, inbounds),
+        lambda: _check_platform_flags(ctx, cfg, inbounds),
+        lambda: _check_outbound_safety(ctx, outbounds),
+        lambda: _check_outbounds_v2(ctx, cfg, outbounds, endpoints, route, dns),
+        lambda: _check_route_v2(ctx, route, route_rules, rule_sets, outbound_tags),
+        lambda: _check_dns_v2(ctx, dns, dns_servers, dns_rules, outbound_tags),
+        lambda: _check_dns_deep(ctx, dns, dns_servers, dns_rules, route),
+        lambda: _check_inbounds_v2(ctx, inbounds),
+        lambda: _check_experimental_log(ctx, cfg),
+        lambda: _check_secrets(ctx, cfg),
+        lambda: _check_clash_mode(ctx, cfg, route_rules, dns_rules,
+                                  outbounds, endpoints, dns_servers, dns, route),
+    ]
+    for group in groups:
+        try:
+            group()
+        except Exception as exc:  # noqa: BLE001 - crash-proofing boundary
+            ctx.add(
+                Severity.ERROR,
+                "config/check-failed",
+                f"A check group could not process part of this config "
+                f"({type(exc).__name__}); that section is likely malformed "
+                "and was skipped.",
+                hint="Validate the config with `sing-box check`; "
+                     "please report this as a sing-box-doctor bug.",
+            )
 
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path))
@@ -214,8 +295,8 @@ def _check_duplicate_tags(
 ) -> None:
     seen: dict[str, int] = {}
     for index, item in enumerate(items):
-        tag = item.get("tag")
-        if not tag:
+        tag = _scalar_str(item.get("tag"))
+        if tag is None:
             continue
         if tag in seen:
             ctx.add(
@@ -230,14 +311,43 @@ def _check_duplicate_tags(
             seen[tag] = index
 
 
+def _server_host(server: dict[str, Any]) -> str:
+    host = server.get("server")
+    if isinstance(host, str) and host:
+        return host
+    address = str(server.get("address", ""))
+    for prefix in ("udp://", "tcp://", "tls://", "https://", "quic://", "h3://"):
+        if address.lower().startswith(prefix):
+            rest = address[len(prefix):]
+            return rest.split("/")[0].rsplit(":", 1)[0].strip("[]")
+    return address.strip("[]")
+
+
+def _is_private_host(host: str) -> bool:
+    if host in {"localhost", ""}:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host.endswith((".local", ".lan", ".home", ".internal"))
+    return ip.is_private or ip.is_loopback or ip.is_link_local
+
+
 def _check_dns_servers(
     ctx: _Context,
     servers: list[dict[str, Any]],
     outbound_tags: set[str],
+    inbounds: list[dict[str, Any]] | None = None,
 ) -> None:
     if not servers:
+        # A server-side or minimal config legitimately omits DNS; only a
+        # client capturing traffic (tun/mixed) risks a silent ISP fallback.
+        capturing = any(
+            str(i.get("type", "")).lower() in {"tun", "mixed"}
+            for i in (inbounds or [])
+        )
         ctx.add(
-            Severity.WARN,
+            Severity.WARN if capturing else Severity.INFO,
             "dns/no-servers",
             "No DNS servers defined; sing-box will fall back to system DNS.",
             path="dns.servers",
@@ -251,18 +361,36 @@ def _check_dns_servers(
         kind = _dns_server_kind(server)
         detour = server.get("detour")
 
+        private_host = _is_private_host(_server_host(server))
         if kind in PLAINTEXT_DNS_TYPES:
+            # Plaintext inside the proxy tunnel, or to a loopback/LAN stub
+            # resolver, is a legitimate pattern; plaintext to a public
+            # resolver on the direct path is the leak.
+            if private_host:
+                severity = Severity.INFO
+            elif detour is not None and str(detour) != "direct":
+                severity = Severity.INFO
+            elif detour is not None:  # explicit direct to a public resolver
+                severity = Severity.ERROR
+            else:  # follows routing; may or may not enter the tunnel
+                severity = Severity.WARN
             ctx.add(
-                Severity.ERROR,
+                severity,
                 "dns/plaintext",
                 f"DNS server '{tag}' uses plaintext {kind.upper()} DNS; "
-                "queries are visible to the network and easy to hijack.",
+                "on the direct path queries are visible to the network "
+                "and easy to hijack (inside the proxy tunnel or to a "
+                "local stub resolver this is fine).",
                 path=path,
-                hint="Use DoH (type https), DoT (type tls) or DoQ (type quic) instead.",
+                hint="Use DoH (type https), DoT (type tls) or DoQ (type quic), "
+                     "or detour this server via the proxy.",
             )
         elif kind == "local":
+            # Defining a local resolver is normal (local names, captive
+            # portals); it only leaks if general queries are routed to it,
+            # which dns/final-special-server and rule checks cover.
             ctx.add(
-                Severity.WARN,
+                Severity.INFO,
                 "dns/local-resolver",
                 f"DNS server '{tag}' uses the local/system resolver, which "
                 "usually means the ISP resolver and a DNS leak.",
@@ -295,7 +423,8 @@ def _check_dns_servers(
                     path=path,
                     hint="Fine for domestic resolvers; detour foreign resolvers via the proxy.",
                 )
-            elif kind in PLAINTEXT_DNS_TYPES and str(detour) == "direct":
+            elif kind in PLAINTEXT_DNS_TYPES and str(detour) == "direct" \
+                    and not private_host:
                 ctx.add(
                     Severity.ERROR,
                     "dns/plaintext-via-direct",
@@ -331,11 +460,14 @@ def _check_dns_policy(
 
     # HTTPS / SVCB: browsers use these for ECH and service discovery. If they
     # are answered by a normal resolver they can bypass FakeIP routing.
+    has_fakeip = any(_dns_server_kind(sv) == "fakeip" for sv in servers)
     https_handled = any(
         _rule_query_types(rule) & {"HTTPS", "SVCB"} and _is_reject(rule)
         for rule in rules
     )
-    if not https_handled:
+    # Without FakeIP, HTTPS/SVCB answers from the chosen resolver are the
+    # intended behaviour, not a bypass.
+    if has_fakeip and not https_handled:
         ctx.add(
             Severity.WARN,
             "dns/https-svcb-not-rejected",
@@ -349,7 +481,11 @@ def _check_dns_policy(
         any("AAAA" in _rule_query_types(rule) and _is_reject(rule) for rule in rules)
         or str(dns.get("strategy", "")).lower() == "ipv4_only"
     )
-    if not aaaa_handled:
+    fakeip_v6 = any(
+        _dns_server_kind(sv) == "fakeip" and sv.get("inet6_range")
+        for sv in servers
+    )
+    if has_fakeip and not fakeip_v6 and not aaaa_handled:
         ctx.add(
             Severity.INFO,
             "dns/aaaa-not-handled",
@@ -365,13 +501,15 @@ def _check_fakeip(
     inbounds: list[dict[str, Any]],
     servers: list[dict[str, Any]],
     dns_rules: list[dict[str, Any]],
+    dns: dict[str, Any] | None = None,
 ) -> None:
     has_tun = any(str(i.get("type", "")).lower() == "tun" for i in inbounds)
     fakeip_servers = [s for s in servers if _dns_server_kind(s) == "fakeip"]
 
     if has_tun and not fakeip_servers:
+        # Real-IP TUN is a legitimate design; this is a trade-off note.
         ctx.add(
-            Severity.WARN,
+            Severity.INFO,
             "fakeip/missing-with-tun",
             "TUN inbound present but no FakeIP DNS server; domain-based "
             "split routing will degrade to IP-based guessing.",
@@ -379,10 +517,20 @@ def _check_fakeip(
             hint='Add {"type": "fakeip", "inet4_range": "198.18.0.0/15"} and route A/AAAA to it.',
         )
 
-    if fakeip_servers and not any(
-        str(rule.get("server", "")) in {str(s.get("tag")) for s in fakeip_servers}
-        for rule in dns_rules
-    ):
+    fakeip_tags = {t for s in fakeip_servers
+                   if (t := _scalar_str(s.get("tag"))) is not None}
+    routed = _scalar_str((dns or {}).get("final")) in fakeip_tags
+    if not routed:
+        stack = list(dns_rules)
+        budget = 10_000
+        while stack and budget > 0:
+            budget -= 1
+            node = stack.pop()
+            if _scalar_str(node.get("server")) in fakeip_tags:
+                routed = True
+                break
+            stack.extend(_dicts(node.get("rules")))
+    if fakeip_servers and not routed:
         ctx.add(
             Severity.WARN,
             "fakeip/not-routed",
@@ -427,8 +575,10 @@ def _check_route(
 ) -> None:
     final = route.get("final")
     if not final:
+        # Documented default: the first outbound. Explicit is clearer,
+        # but relying on the default is not a defect.
         ctx.add(
-            Severity.WARN,
+            Severity.INFO,
             "route/no-final",
             "route.final is not set; unmatched traffic uses the first outbound.",
             path="route.final",
@@ -442,8 +592,9 @@ def _check_route(
             path="route.final",
         )
     elif str(final) == "direct":
+        # Direct-default with a proxy whitelist is a legitimate split.
         ctx.add(
-            Severity.WARN,
+            Severity.INFO,
             "route/final-direct",
             "route.final is 'direct': anything your rules miss bypasses the proxy.",
             path="route.final",
@@ -483,7 +634,13 @@ def _check_route(
             ):
                 cn_direct = True
 
-    if rules and not cn_direct:
+    mentions_cn = any(
+        "cn" in {str(g).lower() for g in _as_list(r.get("geosite"))}
+        or "cn" in {str(g).lower() for g in _as_list(r.get("geoip"))}
+        or any("cn" in str(ref).lower() for ref in _as_list(r.get("rule_set")))
+        for r in rules
+    )
+    if rules and mentions_cn and not cn_direct:
         ctx.add(
             Severity.INFO,
             "route/no-cn-direct",
@@ -579,18 +736,25 @@ def _check_platform_flags(
     for path, value in _walk(cfg):
         key = path.rsplit(".", 1)[-1].split("[")[0]
         if key in {"enforceRoutes", "enforce_routes"} and value is True:
+            # A legitimate iOS option (kill-switch-like route scoping);
+            # it only breaks configs that were tuned without it.
             ctx.add(
-                Severity.ERROR,
+                Severity.WARN,
                 "platform/enforce-routes",
-                "enforceRoutes is enabled; on iOS this can break all "
-                "connectivity with split-routing/FakeIP configs.",
+                "enforceRoutes is enabled; on iOS this changes route "
+                "scoping and can break split-routing/FakeIP configs that "
+                "were tuned with it off.",
                 path=path,
                 hint="Turn enforceRoutes off unless you have tested this exact config with it on.",
             )
 
     experimental = cfg.get("experimental") if isinstance(cfg.get("experimental"), dict) else {}
     cache = experimental.get("cache_file")
-    if not isinstance(cache, dict) or not cache.get("enabled", True):
+    dns_cfg = cfg.get("dns") if isinstance(cfg.get("dns"), dict) else {}
+    has_fakeip = any(
+        _dns_server_kind(sv) == "fakeip" for sv in _dicts(dns_cfg.get("servers"))
+    )
+    if has_fakeip and (not isinstance(cache, dict) or not cache.get("enabled", True)):
         ctx.add(
             Severity.INFO,
             "platform/no-cache-file",
@@ -604,10 +768,12 @@ def _check_platform_flags(
         if str(inbound.get("type", "")).lower() != "tun":
             continue
         if inbound.get("auto_route") is False:
+            # Manual routing / platform-provided routes are legitimate.
             ctx.add(
-                Severity.WARN,
+                Severity.INFO,
                 "tun/auto-route-off",
-                "TUN inbound has auto_route disabled; traffic may not enter the tunnel at all.",
+                "TUN inbound has auto_route disabled; make sure routes "
+                "into the tunnel are provided manually or by the platform.",
                 path=f"inbounds[{index}]",
             )
         if inbound.get("strict_route") is False:
@@ -660,12 +826,18 @@ def score_findings(findings: list[Finding]) -> int:
 
 def _parse_duration(value: Any) -> float | None:
     """Parse sing-box durations ('30s', '1m', '24h') or plain seconds."""
+    if isinstance(value, bool):
+        return None
     if isinstance(value, (int, float)):
-        return float(value)
+        result = float(value)
+        return result if result == result else None  # NaN guard
     if isinstance(value, str):
         match = _DURATION_RE.match(value.strip().lower())
         if match:
-            return float(match.group(1)) * _DURATION_MULT[match.group(2)]
+            try:
+                return float(match.group(1)) * _DURATION_MULT[match.group(2)]
+            except (ValueError, OverflowError):
+                return float("inf")
     return None
 
 
@@ -677,11 +849,13 @@ def _is_ip(value: str) -> bool:
         return False
 
 
-def _check_outbounds_v2(ctx, cfg, outbounds, route, dns) -> None:
+def _check_outbounds_v2(ctx, cfg, outbounds, endpoints, route, dns) -> None:
     # dns.final alone does not resolve outbound server domains at bootstrap;
     # only an explicit domain_resolver does.
     has_resolver = bool(route.get("default_domain_resolver"))
-    by_tag = {str(o["tag"]): o for o in outbounds if o.get("tag")}
+    # Group members / detours may legitimately reference endpoints
+    # (e.g. a WireGuard endpoint), not only outbounds.
+    by_tag = _by_tag(list(outbounds) + list(endpoints))
 
     for index, outbound in enumerate(outbounds):
         path = f"outbounds[{index}]"
@@ -696,7 +870,10 @@ def _check_outbounds_v2(ctx, cfg, outbounds, route, dns) -> None:
                     "the handshake has no camouflage SNI to present.",
                     path=f"{path}.tls.server_name",
                     hint="Set tls.server_name to the Reality dest site (e.g. www.example.com).")
-        elif otype in _TLS_TYPES and tls.get("enabled") and not tls.get("server_name"):
+        elif otype in _TLS_TYPES and tls.get("enabled") and not tls.get("server_name") \
+                and _is_ip(str(outbound.get("server", ""))):
+            # With a domain server address the SNI fallback is correct;
+            # only an IP server leaves the certificate name ambiguous.
             ctx.add(Severity.WARN, "outbound/tls-no-server-name",
                     f"Outbound '{tag}' enables TLS without tls.server_name; "
                     "sing-box falls back to the server address, which often mismatches the certificate.",
@@ -775,26 +952,49 @@ def _check_outbounds_v2(ctx, cfg, outbounds, route, dns) -> None:
             break
 
 
+# Every documented match item (route + DNS rules, incl. newer fields).
+# Missing one here would misread a scoped rule as a catch-all and flag
+# every rule below it as unreachable.
 _MATCH_FIELDS = {
-    "inbound", "ip_version", "network", "auth_user", "protocol", "domain",
-    "domain_suffix", "domain_keyword", "domain_regex", "source_ip_cidr",
-    "source_ip_is_private", "ip_cidr", "ip_is_private", "source_port",
-    "source_port_range", "port", "port_range", "process_name", "process_path",
-    "package_name", "user", "user_id", "clash_mode", "rule_set",
+    "inbound", "ip_version", "network", "auth_user", "auth", "protocol",
+    "domain", "domain_suffix", "domain_keyword", "domain_regex",
+    "domain_label_count", "source_geoip", "source_ip_cidr",
+    "source_ip_is_private", "ip_cidr", "ip_is_private", "ip_accept_any",
+    "source_port", "source_port_range", "port", "port_range",
+    "process_name", "process_path", "process_path_regex", "package_name",
+    "package_name_regex", "user", "user_id", "clash_mode", "rule_set",
     "rule_set_ip_cidr_match_source", "query_type", "geosite", "geoip",
+    "network_type", "network_is_expensive", "network_is_constrained",
+    "wifi_ssid", "wifi_bssid", "default_interface_address", "preferred_by",
+    "dns_server_address", "dns_search_domain", "search_domain_available",
+    "source_mac_address", "source_hostname", "match_response",
+    "response_rcode", "response_answer", "response_ns", "response_extra",
+    "outbound",  # DNS-rule outbound match item (not a target there)
 }
+# Note: "outbound" is a match field only in DNS rules; route rules use it
+# as the target. _is_catch_all handles that distinction via `dns` flag.
 
 
-def _is_catch_all(rule: dict) -> bool:
+_TERMINAL_ACTIONS = {
+    "", "route", "reject", "block", "bypass", "hijack-dns",
+    "predefined", "respond",
+}
+# Non-terminal: sniff, resolve, route-options, evaluate.
+
+
+def _is_catch_all(rule: dict, dns: bool = False) -> bool:
     if str(rule.get("type", "")).lower() == "logical":
         return False
-    if _MATCH_FIELDS & set(rule.keys()):
+    if rule.get("invert") is True:
+        return False  # inverted empty match matches nothing, not all
+    fields = _MATCH_FIELDS if dns else _MATCH_FIELDS - {"outbound"}
+    if fields & set(rule.keys()):
         return False
-    # Non-terminal actions (sniff, hijack-dns, resolve...) match everything
-    # but let evaluation continue; only routing/reject decisions shadow
-    # the rules below them.
+    # Final actions (route/reject/hijack-dns/bypass, DNS predefined/
+    # respond) shadow rules below; non-final actions let evaluation
+    # continue. Docs: configuration/route/rule_action, dns/rule_action.
     action = str(rule.get("action", "")).lower()
-    return action in {"", "route", "reject", "block"}
+    return action in _TERMINAL_ACTIONS
 
 
 def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
@@ -818,13 +1018,7 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
                     ctx.add(Severity.ERROR, "route/invalid-cidr",
                             f"Route rule {field_name} value '{cidr}' is not a valid CIDR.",
                             path=path)
-        for suffix in _as_list(rule.get("domain_suffix")):
-            if str(suffix).startswith("."):
-                ctx.add(Severity.WARN, "route/domain-suffix-leading-dot",
-                        f"domain_suffix '{suffix}' starts with a dot; sing-box "
-                        "suffixes are written without it and may never match as intended.",
-                        path=path,
-                        hint=f"Use '{str(suffix).lstrip('.')}' instead.")
+        # domain_suffix ".cn" is the documented official style; no check.
         if rule.get("process_name") or rule.get("process_path"):
             ctx.add(Severity.INFO, "route/process-rule-platform",
                     "process_name/process_path rules only work on desktop "
@@ -840,7 +1034,8 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
                         f"Remote rule-set '{tag}' has no url.", path=path)
             detour = rule_set.get("download_detour")
             if not detour:
-                ctx.add(Severity.WARN, "route/rule-set-no-download-detour",
+                # Download follows route rules by design; often intended.
+                ctx.add(Severity.INFO, "route/rule-set-no-download-detour",
                         f"Remote rule-set '{tag}' sets no download_detour; "
                         "the download follows route rules and may go direct or fail before the proxy is up.",
                         path=path,
@@ -851,7 +1046,7 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
                         path=path)
             interval = _parse_duration(rule_set.get("update_interval"))
             if interval is not None and interval < 3600:
-                ctx.add(Severity.WARN, "route/rule-set-update-too-frequent",
+                ctx.add(Severity.INFO, "route/rule-set-update-too-frequent",
                         f"Rule-set '{tag}' updates every {rule_set.get('update_interval')}; "
                         "hourly-or-faster downloads waste traffic and can trigger rate limits.",
                         path=path,
@@ -876,7 +1071,8 @@ def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
                     path="dns.servers",
                     hint='Add "inet6_range": "2001:2::/48" or reject AAAA deliberately.')
         if has6 and not has4 and strategy != "ipv6_only":
-            ctx.add(Severity.WARN, "fakeip/no-inet4-range",
+            # inet4_range may fall back to a default; unverified upstream.
+            ctx.add(Severity.INFO, "fakeip/no-inet4-range",
                     "FakeIP has inet6_range but no inet4_range; A queries cannot be faked.",
                     path="dns.servers",
                     hint='Add "inet4_range": "198.18.0.0/15".')
@@ -886,12 +1082,8 @@ def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
                     "the IPv6 range will never be used.",
                     path="dns.strategy")
 
-    if len(servers) > 1 and dns.get("independent_cache") is not True:
-        ctx.add(Severity.INFO, "dns/no-independent-cache",
-                "Multiple DNS servers share one cache; a domestic answer can "
-                "be served for a query that should have gone to the foreign resolver.",
-                path="dns.independent_cache",
-                hint='Set "independent_cache": true when split DNS matters.')
+    # independent_cache is deprecated since sing-box 1.14 (cache always
+    # keys by transport); recommending it would be wrong. No check.
     if fakeip and dns.get("reverse_mapping") is not True:
         ctx.add(Severity.INFO, "dns/no-reverse-mapping",
                 "FakeIP is in use but dns.reverse_mapping is off; logs and "
@@ -914,15 +1106,9 @@ def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
                     f"DNS rule {index} can never match: rule {catch_all_at} "
                     "above it already matches everything.",
                     path=f"dns.rules[{index}]")
-        elif _is_catch_all(rule):
+        elif _is_catch_all(rule, dns=True):
             catch_all_at = index
-        for suffix in _as_list(rule.get("domain_suffix")):
-            if str(suffix).startswith("."):
-                ctx.add(Severity.WARN, "dns/domain-suffix-leading-dot",
-                        f"DNS domain_suffix '{suffix}' starts with a dot; "
-                        "sing-box suffixes are written without it.",
-                        path=f"dns.rules[{index}]",
-                        hint=f"Use '{str(suffix).lstrip('.')}' instead.")
+        # domain_suffix ".cn" is the documented official style; no check.
 
 
 def _check_inbounds_v2(ctx, inbounds) -> None:
@@ -931,15 +1117,18 @@ def _check_inbounds_v2(ctx, inbounds) -> None:
         itype = str(inbound.get("type", "")).lower()
         if itype == "tun":
             mtu = inbound.get("mtu")
-            if isinstance(mtu, (int, float)) and (mtu < 576 or mtu > 9000):
+            # mtu 0/unset = platform auto (e.g. 4064 on Apple NE).
+            if isinstance(mtu, (int, float)) and not isinstance(mtu, bool) \
+                    and mtu == mtu and (0 < mtu < 576 or mtu > 65535):
                 ctx.add(Severity.WARN, "tun/mtu-absurd",
                         f"TUN mtu is {mtu}; values below 576 break IPv4 and "
-                        "above 9000 exceed jumbo frames on almost any path.",
+                        "above 65535 exceed the IP packet size limit.",
                         path=f"{path}.mtu",
                         hint="Leave mtu unset, or use 1400-1500 for typical tunnels.")
             if not inbound.get("address") and not inbound.get("inet4_address") \
                     and not inbound.get("inet6_address"):
-                ctx.add(Severity.WARN, "tun/no-address",
+                # Graphical clients / platform interfaces supply addresses.
+                ctx.add(Severity.INFO, "tun/no-address",
                         "TUN inbound sets no address; defaults vary by platform "
                         "and can collide with the LAN.",
                         path=path,
@@ -1005,9 +1194,12 @@ def _check_secrets(ctx, cfg) -> None:
         if key not in _SECRET_KEYS or not isinstance(value, str) or not value:
             continue
         if key == "private_key":
-            ctx.add(Severity.WARN, "security/private-key-in-config",
-                    "A private_key is present in this config; client configs "
-                    "should normally hold only public keys. Never share this file.",
+            # WireGuard endpoints and Reality servers legitimately hold
+            # private keys; the point is only: never share this file.
+            ctx.add(Severity.INFO, "security/private-key-in-config",
+                    "A private_key is present in this config (normal for "
+                    "WireGuard/Reality); treat the file as a credential "
+                    "and never share or commit it.",
                     path=path)
         elif path not in seen_paths:
             seen_paths.add(path)
@@ -1047,13 +1239,17 @@ def _collect_clash_rules(rules, base_path):
     found = []
     for index, rule in enumerate(rules):
         path = f"{base_path}[{index}]"
-        stack = [rule]
-        while stack:
-            node = stack.pop()
+        stack: list[tuple[dict, int]] = [(rule, 0)]
+        budget = 10_000
+        while stack and budget > 0:
+            budget -= 1
+            node, depth = stack.pop()
             for raw in _as_list(node.get("clash_mode")):
                 if isinstance(raw, str) and raw.strip():
                     found.append((index, path, rule, raw))
-            stack.extend(_dicts(node.get("rules")))
+            if depth < 64:
+                stack.extend((child, depth + 1)
+                             for child in _dicts(node.get("rules")))
     return found
 
 
@@ -1090,7 +1286,7 @@ def _dns_server_class(server, outbound_by_tag):
     return "other"  # encrypted, no detour: follows routing, ambiguous
 
 
-def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dns_servers):
+def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dns_servers, dns=None, route=None):
     experimental = cfg.get("experimental") if isinstance(cfg.get("experimental"), dict) else {}
     clash = experimental.get("clash_api") if isinstance(experimental.get("clash_api"), dict) else {}
     default_mode = clash.get("default_mode")
@@ -1100,10 +1296,10 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
     route_items = _collect_clash_rules(route_rules, "route.rules")
     dns_items = _collect_clash_rules(dns_rules, "dns.rules")
 
-    outbound_by_tag = {
-        str(o["tag"]): o for o in list(outbounds) + list(endpoints) if o.get("tag")
-    }
-    dns_by_tag = {str(s["tag"]): s for s in dns_servers if s.get("tag")}
+    outbound_by_tag = _by_tag(list(outbounds) + list(endpoints))
+    dns_by_tag = _by_tag(dns_servers)
+    dns = dns or {}
+    route = route or {}
 
     # mode (normalized) -> {"raws": set, "route": [items], "dns": [items]}
     modes: dict[str, dict[str, Any]] = {}
@@ -1122,8 +1318,11 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                 path="experimental.clash_api.default_mode",
                 hint="Default to Rule; Direct should be a deliberate, temporary choice.")
 
-    # 1. default-mode-no-rules
-    if default_raw and not modes:
+    # 1. default-mode-no-rules. default_mode "Rule" with no clash_mode
+    # rules is the normal dashboard/selector-only setup (official docs:
+    # default_mode has no direct effect), so only flag modes that were
+    # clearly meant to change routing.
+    if default_raw and default_norm != "rule" and not modes:
         ctx.add(Severity.WARN, "clash/default-mode-no-rules",
                 f"clash_api default_mode is '{default_raw}' but no route or DNS "
                 "rule contains a clash_mode item; the mode switch does nothing.",
@@ -1134,14 +1333,14 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
     # 2. mode-name-case
     for norm, entry in sorted(modes.items()):
         if len(entry["raws"]) > 1:
-            ctx.add(Severity.WARN, "clash/mode-name-case",
+            ctx.add(Severity.INFO, "clash/mode-name-case",
                     f"Mode '{norm}' is written with mixed casing "
                     f"({', '.join(sorted(entry['raws']))}); sing-box matches the "
                     "configured string, so some rules may never fire.",
                     path="route.rules",
                     hint="Use one casing everywhere, e.g. Rule / Global / Direct.")
     if default_raw and default_norm in modes and default_raw not in modes[default_norm]["raws"]:
-        ctx.add(Severity.WARN, "clash/mode-name-case",
+        ctx.add(Severity.INFO, "clash/mode-name-case",
                 f"default_mode '{default_raw}' casing differs from the clash_mode "
                 f"rule values ({', '.join(sorted(modes[default_norm]['raws']))}); "
                 "the initial mode may not match any rule.",
@@ -1175,8 +1374,22 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                     hint="Give every custom mode a route rule and a DNS rule "
                          "that agree on direction (proxy vs direct).")
 
+        # Finals can already give a mode coherent DNS/routing without an
+        # explicit clash_mode rule on the other engine.
+        final_server = dns_by_tag.get(_scalar_str(dns.get("final")) or "")
+        final_dns_class = _dns_server_class(final_server, outbound_by_tag)
+        final_route_class = _outbound_class(route.get("final"), outbound_by_tag)
+        dns_split = any(
+            (_MATCH_FIELDS - {"clash_mode"}) & set(r.keys()) for r in dns_rules
+        )
+        route_split = any(
+            (_MATCH_FIELDS - {"clash_mode", "outbound"}) & set(r.keys())
+            for r in route_rules
+        )
+
         # 3/4. route mode without matching DNS mode (Rule = fallthrough)
-        if has_route and not has_dns and norm == "global":
+        if has_route and not has_dns and norm == "global" and (
+                dns_split or final_dns_class not in {"proxy", "fakeip"}):
             ctx.add(Severity.WARN, "clash/global-route-no-dns",
                     "Route rules switch Global mode to the proxy but DNS has no "
                     "clash_mode=Global rule; in Global mode traffic goes via the "
@@ -1184,7 +1397,8 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                     path=entry["route"][0][1],
                     hint="Add a dns.rules entry with clash_mode Global pointing at "
                          "your proxied/remote resolver (or FakeIP).")
-        if has_route and not has_dns and norm == "direct":
+        if has_route and not has_dns and norm == "direct" and (
+                dns_split or final_dns_class != "direct"):
             ctx.add(Severity.WARN, "clash/direct-route-no-dns",
                     "Route rules switch Direct mode to direct but DNS has no "
                     "clash_mode=Direct rule; traffic goes direct while DNS still "
@@ -1195,7 +1409,11 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                          "your domestic/direct resolver, bypassing FakeIP.")
 
         # 5. DNS mode without matching route mode (Rule = fallthrough)
-        if has_dns and not has_route and norm != "rule":
+        route_already = not route_split and (
+            (norm == "global" and final_route_class == "proxy")
+            or (norm == "direct" and final_route_class == "direct")
+        )
+        if has_dns and not has_route and norm != "rule" and not route_already:
             ctx.add(Severity.WARN, "clash/dns-mode-no-route",
                     f"DNS rules switch mode '{label}' but route rules have no "
                     f"clash_mode={label} rule; DNS and traffic will disagree "
@@ -1204,9 +1422,12 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                     hint=f"Add a route.rules entry with clash_mode {label} whose "
                          "outbound direction matches the DNS server detour.")
 
-        # 8/9. route direction errors
+        # 8/9. route direction errors. A selector/urltest target is only
+        # a warning: its current selection may already be direct/proxy.
         for _index, path, rule, _raw in entry["route"]:
             cls = _outbound_class(rule.get("outbound"), outbound_by_tag)
+            target = outbound_by_tag.get(_scalar_str(rule.get("outbound")) or "", {})
+            is_group = str(target.get("type", "")).lower() in _GROUP_TYPES
             if norm == "global" and cls == "direct":
                 ctx.add(Severity.ERROR, "clash/global-route-direct",
                         "Global mode route rule points at a direct outbound; "
@@ -1214,9 +1435,11 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
                         path=path,
                         hint="Point clash_mode=Global at your proxy selector.")
             if norm == "direct" and cls == "proxy":
-                ctx.add(Severity.ERROR, "clash/direct-route-proxy",
+                ctx.add(Severity.WARN if is_group else Severity.ERROR,
+                        "clash/direct-route-proxy",
                         f"Direct mode route rule points at '{rule.get('outbound')}', "
-                        "a proxy/group outbound; 'Direct' traffic still goes via proxy.",
+                        "a proxy/group outbound; 'Direct' traffic still goes via proxy "
+                        "unless that group currently selects direct.",
                         path=path,
                         hint="Point clash_mode=Direct at the direct outbound.")
 
@@ -1224,15 +1447,23 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
         for _index, path, rule, _raw in entry["dns"]:
             server = dns_by_tag.get(str(rule.get("server", "")))
             cls = _dns_server_class(server, outbound_by_tag)
+            detour_target = outbound_by_tag.get(
+                _scalar_str((server or {}).get("detour")) or "", {})
+            detour_is_group = str(detour_target.get("type", "")).lower() in _GROUP_TYPES
             if norm == "direct" and cls == "proxy":
-                ctx.add(Severity.ERROR, "clash/direct-dns-via-proxy",
+                ctx.add(Severity.WARN if detour_is_group else Severity.ERROR,
+                        "clash/direct-dns-via-proxy",
                         f"Direct mode DNS rule uses server '{rule.get('server')}', "
                         "which is detoured via a proxy outbound; that contradicts Direct.",
                         path=path,
                         hint="Point clash_mode=Direct DNS at a direct-detoured "
                              "domestic resolver.")
             if norm == "global" and cls == "direct":
-                ctx.add(Severity.ERROR, "clash/global-dns-via-direct",
+                # Encrypted-but-direct (DoH via direct) only exposes the
+                # query to the chosen resolver; plaintext/local leaks.
+                kind = _dns_server_kind(server) if server else ""
+                ctx.add(Severity.WARN if kind in ENCRYPTED_DNS_TYPES else Severity.ERROR,
+                        "clash/global-dns-via-direct",
                         f"Global mode DNS rule uses server '{rule.get('server')}', "
                         "which is plaintext or detoured direct; DNS leaks outside "
                         "the proxy in Global mode.",
@@ -1244,7 +1475,10 @@ def _check_clash_mode(ctx, cfg, route_rules, dns_rules, outbounds, endpoints, dn
     catch_all_at = None
     broad_at = None
     for index, rule in enumerate(route_rules):
-        if _as_list(rule.get("clash_mode")):
+        pure_clash = bool(_as_list(rule.get("clash_mode"))) and not (
+            (_MATCH_FIELDS - {"clash_mode", "outbound"}) & set(rule.keys())
+        )
+        if pure_clash:
             if catch_all_at is not None:
                 ctx.add(Severity.WARN, "clash/mode-rule-shadowed",
                         f"clash_mode route rule {index} sits after catch-all rule "
@@ -1345,7 +1579,7 @@ def _check_client_subnet(ctx, value, path) -> None:
 
 
 def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
-    by_tag = {str(s["tag"]): s for s in servers if s.get("tag")}
+    by_tag = _by_tag(servers)
     final = str(dns.get("final") or "")
     final_kind = _dns_server_kind(by_tag[final]) if final in by_tag else ""
 
@@ -1368,23 +1602,19 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
                 "disable_expire has nothing to act on.",
                 path="dns",
                 hint="Keep at most one of the two flags.")
-    if dns.get("independent_cache") is True and len(servers) <= 1:
-        ctx.add(Severity.INFO, "dns/independent-cache-single-server",
-                "independent_cache is on but there is at most one DNS server; "
-                "there is no second cache to isolate from.",
-                path="dns.independent_cache")
     capacity = dns.get("cache_capacity")
     if capacity is not None:
         if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity <= 0:
             ctx.add(Severity.ERROR, "dns/cache-capacity-invalid",
                     f"dns.cache_capacity '{capacity}' is not a positive integer.",
                     path="dns.cache_capacity")
-        elif capacity < 128:
+        elif capacity < 1024:
+            # Official docs: values below 1024 are ignored.
             ctx.add(Severity.WARN, "dns/cache-capacity-tiny",
-                    f"dns.cache_capacity is {capacity}; the LRU cache will "
-                    "thrash and most lookups will miss.",
+                    f"dns.cache_capacity is {capacity}; values below 1024 "
+                    "are ignored by sing-box, so this setting does nothing.",
                     path="dns.cache_capacity",
-                    hint="Use at least a few thousand, or leave it unset.")
+                    hint="Use at least 1024, or leave it unset.")
         elif capacity > 1_000_000:
             ctx.add(Severity.INFO, "dns/cache-capacity-huge",
                     f"dns.cache_capacity is {capacity}; each entry costs memory, "
@@ -1407,7 +1637,9 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
                 path="dns.final",
                 hint="Point dns.final at an encrypted resolver.")
     elif final_kind in {"fakeip", "hosts", "local"}:
-        ctx.add(Severity.WARN, "dns/final-special-server",
+        # dns.final=fakeip is a deliberate pattern in some configs.
+        ctx.add(Severity.INFO if final_kind == "fakeip" else Severity.WARN,
+                "dns/final-special-server",
                 f"dns.final '{final}' is a {final_kind} server, which cannot "
                 "answer general queries (non-A/AAAA, unknown names).",
                 path="dns.final",
@@ -1424,10 +1656,10 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
         if "independent_cache" in server:
             ctx.add(Severity.INFO, "dns/independent-cache-misplaced",
                     f"DNS server '{tag}' sets independent_cache; in sing-box "
-                    "this is a dns-level option, so a per-server value is "
-                    "likely ignored (and the option is deprecated upstream).",
-                    path=f"{path}.independent_cache",
-                    hint='Move it to the top level: "dns": {"independent_cache": true}.')
+                    "this was a dns-level option (deprecated since 1.14, "
+                    "cache is always per-transport now), so a per-server "
+                    "value is ignored. Remove it.",
+                    path=f"{path}.independent_cache")
         _check_client_subnet(ctx, server.get("client_subnet"), f"{path}.client_subnet")
 
         port = server.get("server_port")
@@ -1439,7 +1671,8 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
 
         if kind == "rcode":
             value = _rcode_value(server)
-            if value and value not in _RCODE_VALUES:
+            numeric = value.isdigit() and 0 <= int(value) <= 15
+            if value and value not in _RCODE_VALUES and not numeric:
                 ctx.add(Severity.ERROR, "dns/rcode-invalid",
                         f"DNS server '{tag}' rcode '{value}' is not a known "
                         "response code; sing-box will reject or misread it.",
@@ -1453,7 +1686,9 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
                         path=f"{path}.detour",
                         hint="Remove the detour.")
         elif kind == "dhcp":
-            ctx.add(Severity.WARN, "dns/dhcp-leak",
+            # Defining it for local names is legitimate; final/catch-all
+            # use is covered by dns/dhcp-as-final.
+            ctx.add(Severity.INFO, "dns/dhcp-leak",
                     f"DNS server '{tag}' uses DHCP-provided resolvers: plaintext "
                     "queries to whatever the LAN/ISP hands out, changing per network.",
                     path=path,
@@ -1462,11 +1697,12 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
         elif kind == "hosts":
             predefined = server.get("predefined")
             if not server.get("path") and not predefined:
-                ctx.add(Severity.WARN, "dns/hosts-empty",
+                ctx.add(Severity.INFO, "dns/hosts-empty",
                         f"hosts server '{tag}' has neither path nor predefined "
-                        "entries; it can only answer nothing.",
+                        "entries; it falls back to the system hosts file.",
                         path=path,
-                        hint='Add "predefined": {"localhost": ["127.0.0.1"]} or a hosts file path.')
+                        hint='Add "predefined" entries or a hosts file path '
+                             "if that fallback is not intended.")
             if isinstance(predefined, dict):
                 for name, addrs in predefined.items():
                     for addr in _as_list(addrs):
@@ -1496,13 +1732,15 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
                     hint="Use the resolver IP, or set a domain_resolver for it.")
 
     # -- per-rule ---------------------------------------------------------- #
-    fakeip_tags = {str(s.get("tag")) for s in servers if _dns_server_kind(s) == "fakeip"}
+    fakeip_tags = {t for s in servers if _dns_server_kind(s) == "fakeip"
+                   and (t := _scalar_str(s.get("tag"))) is not None}
     for index, rule in enumerate(rules):
         path = f"dns.rules[{index}]"
         if "independent_cache" in rule:
             ctx.add(Severity.INFO, "dns/independent-cache-misplaced",
-                    "A DNS rule sets independent_cache; in sing-box this is a "
-                    "dns-level option, so a per-rule value is likely ignored.",
+                    "A DNS rule sets independent_cache; it was a dns-level "
+                    "option (deprecated since 1.14), so a per-rule value "
+                    "is ignored. Remove it.",
                     path=f"{path}.independent_cache")
         _check_client_subnet(ctx, rule.get("client_subnet"), f"{path}.client_subnet")
 
@@ -1515,9 +1753,9 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
 
         ttl = rule.get("rewrite_ttl")
         if ttl is not None:
-            if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl < 0 or ttl > 86400:
+            if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl < 0:
                 ctx.add(Severity.ERROR, "dns/rewrite-ttl-invalid",
-                        f"DNS rule rewrite_ttl '{ttl}' is not an integer in 0-86400.",
+                        f"DNS rule rewrite_ttl '{ttl}' is not a non-negative integer.",
                         path=f"{path}.rewrite_ttl")
             elif ttl == 0:
                 ctx.add(Severity.WARN, "dns/rewrite-ttl-zero",

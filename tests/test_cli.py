@@ -45,7 +45,8 @@ class CliTest(unittest.TestCase):
         # bad-config fails either way. Use a warnings-only config inline.
         import tempfile
 
-        cfg = {"dns": {"servers": [{"tag": "l", "type": "local"}]}}
+        cfg = {"dns": {"servers": [
+            {"tag": "p", "type": "udp", "server": "8.8.8.8"}]}}
         with tempfile.NamedTemporaryFile(
             "w", suffix=".json", delete=False
         ) as handle:

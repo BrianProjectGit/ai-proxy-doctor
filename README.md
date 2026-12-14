@@ -96,7 +96,7 @@ Gate your dotfiles repo in CI:
 | Platform | `enforceRoutes: true`, missing `cache_file` (FakeIP/rule-set cache lost on restart), TUN `auto_route`/`strict_route` off |
 | Hygiene | Duplicate tags, `tls.insecure: true` (MITM by configuration) |
 | Outbounds | Reality/TLS without `server_name`, malformed/missing VLESS/VMess UUID, domain server without `domain_resolver` (bootstrap DNS leak), detour cycles, empty selector/urltest groups, undefined group members, urltest probing faster than 30s |
-| Routing (deep) | Unreachable rules shadowed by a catch-all, invalid `ip_cidr`, `domain_suffix` leading-dot mistakes, `process_name` platform limits, remote rule-sets without `download_detour` or updating hourly-or-faster |
+| Routing (deep) | Unreachable rules shadowed by a catch-all, invalid `ip_cidr`, `process_name` platform limits, remote rule-sets without `download_detour` or updating hourly-or-faster |
 | DNS (deep) | Unknown `strategy`, FakeIP missing an address family, shared-cache and reverse-mapping suggestions, DNS tag shadowing an outbound tag, unreachable DNS rules |
 | Inbounds | Absurd TUN `mtu`, TUN without `address`, LAN-bound proxy inbounds without auth, tproxy/redirect firewall reminders |
 | Ops & secrets | `log.level: debug/trace` in production, cache file in a temp dir, Clash `default_mode: Global`, plaintext passwords/secrets, `private_key` in a client config |

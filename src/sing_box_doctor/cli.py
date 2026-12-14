@@ -95,12 +95,25 @@ def strip_json_comments(text: str) -> str:
 
 def _load_config(source: str) -> tuple[object, str | None]:
     try:
-        text = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+        if source == "-":
+            buffer = getattr(sys.stdin, "buffer", None)
+            raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
+        else:
+            raw = Path(source).read_bytes()
     except OSError as exc:
         return None, f"cannot read {source}: {exc.strerror or exc}"
     try:
+        # utf-8-sig: editors on Windows routinely prepend a BOM.
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        return None, f"cannot read {source}: not valid UTF-8 ({exc.reason} at byte {exc.start})"
+    try:
         return json.loads(strip_json_comments(text)), None
     except json.JSONDecodeError as exc:
+        return None, f"invalid JSON in {source}: {exc}"
+    except RecursionError:
+        return None, f"invalid JSON in {source}: nested too deeply"
+    except ValueError as exc:  # e.g. integer with >4300 digits
         return None, f"invalid JSON in {source}: {exc}"
 
 
@@ -132,6 +145,29 @@ def _print_text(source: str, findings: list[Finding], quiet: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Config-derived text may contain lone surrogates; never let output
+    # encoding crash the audit.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError, OSError):
+            pass
+    try:
+        result = _main(argv)
+        sys.stdout.flush()
+        return result
+    except BrokenPipeError:
+        # Downstream closed the pipe (e.g. `| head`); not an audit failure.
+        try:
+            import os
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except OSError:
+            pass
+        return 0
+
+
+def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config, error = _load_config(args.config)
     as_json = args.json or args.format == "json"
