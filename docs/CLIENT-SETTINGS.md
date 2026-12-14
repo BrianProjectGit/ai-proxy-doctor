@@ -1,0 +1,127 @@
+# 客户端与平台设置知识库
+
+> 配置文件只是一半。另一半在客户端应用和操作系统里：iOS 隧道开关、
+> Android 分应用、Windows TUN 服务模式、macOS 系统代理与 TUN 的区别、
+> 路由器透明代理的防火墙顺序。同一份配置在一个客户端防泄漏，
+> 在另一个客户端可能直接断网或裸奔。
+> 本文档是知识库的人类版；机器版在 `src/proxy_doctor/clients.py`，
+> 两者同步维护。证据等级：official=官方文档，community=社区实测，
+> inferred=平台机制推断。拿不准的只做 info 提醒，不做 error。
+
+## 总原则：配置能管的，写进配置
+
+**能在配置文件里设的，尽量在配置文件里设明**（显式优于客户端
+默认值）：生成器把 DNS 策略、路由 final、TUN 栈、缓存、模式、
+IPv6、嗅探等行为全部写进生成的配置，客户端改默认值也不会悄悄
+改变行为。doctor 用 `client/implicit-defaults` 标记「本可写明却
+靠默认值」的配置。**配置管不了的**（应用开关、系统设置、服务器
+设置）才进配套指南，且每项写清在哪设、设什么、为什么、设错后果，
+小白可照做。
+
+## 两类客户端，建模不同
+
+- **生成型**（sing-box 官方/MT、Streisand、Hiddify）：应用设置在运行
+  时生成/覆盖最终配置。典型：Hiddify 默认只取 sing-box 配置的
+  `outbounds`，DNS/路由/inbounds 由应用设置重建，除非开
+  `enable-full-config` [official]。只看导入文件必然漏检——必须把
+  「客户端 + 平台 + 应用设置」作为上下文。
+- **配置型**（Surge、Loon、Quantumult X、Shadowrocket）：隧道/DNS/
+  IPv6/MitM 开关基本在配置文件段里，静态检查覆盖率最高；但仍有
+  配置外变量：QX 的 Enhanced Compatibility 全局开关、Shadowrocket
+  的 Global Routing 三模式（Proxy/Direct 整体绕过规则）、Loon 插件
+  合并注入、Surge 新版把诊断设置移出 profile（旧键静默忽略）。
+
+## 捕获层与规则层（先分清）
+
+流量先被「捕获」进核心（系统代理 / TUN / VpnService / 路由器
+重定向），核心再按规则决定直连/代理/拒绝。配置写对但捕获层没开
+等于没生效；捕获层全开但规则直连也不等于全代理。
+
+| 捕获方式 | 覆盖 | 盲区 |
+|---|---|---|
+| 系统代理 | 认系统代理的应用，基本只有 TCP | 终端工具、游戏、UDP、忽略代理的应用、自带 DoH |
+| TUN/虚拟网卡 | 几乎全部 TCP/UDP | 被排除路由、IPv6 未纳入、其他 VPN 抢路由、加密 DNS |
+| Android 分应用 | 选中的应用 | 列表外应用完全直连 |
+| 路由器透明代理 | 整个局域网 | 路由器自身流量、DoH/DoT、IPv6、fwmark 回环 |
+
+## 客户端 × 平台矩阵
+
+| 客户端 | 平台 | 核心/格式 | 关键配置外设置 |
+|---|---|---|---|
+| sing-box MT | iOS | sing-box | Include All Networks、Always On、Tunnel 设置页；enforceRoutes 与无 route_address 的 TUN 组合可全断网 [community 实测] |
+| sing-box 官方 | iOS/Android/macOS/Windows/Linux | sing-box | 同上；Android 分应用覆盖 include_package；per-app 与 Always-on+Lockdown 冲突 [official] |
+| Streisand | iOS/macOS | Xray（证据冲突，按 Xray 处理） | 应用 DNS DoH/DoT/DoU（DoU 明文泄漏）、Routing 预设与订阅规则叠加 |
+| Shadowrocket | iOS | 自有 .conf | Global Routing 三模式整体绕过规则、IPv6 开关、MitM |
+| Quantumult X | iOS/macOS | 自有 .conf | Enhanced Compatibility 全局开关、MitM、DNS no-system |
+| Surge | iOS/macOS | 自有 profile | Enhanced Mode、include-all-networks（与 SSID suspend 组合全断网）、IPv6 双开关（ipv6 × ipv6-vif）、加密 DNS 默认直连发出 |
+| Loon | iOS | 自有 .conf | 插件合并注入、ip-mode × ipv6-vif 双开关、MitM CA 随配置分享 |
+| Hiddify | 全平台 | sing-box | enable-full-config（不开只取 outbounds）、服务模式、Allow LAN |
+| Clash Verge Rev | Windows/macOS/Linux | mihomo | TUN 与系统代理双开关、Service Mode、Merge/Script 覆盖订阅 |
+| FlClash | Android/桌面 | mihomo | TUN/VPN 模式、Android 分应用 |
+| v2rayN | Windows/Linux | Xray/sing-box | TUN（管理员）、路由预设重写配置、Allow LAN |
+| NekoBox | Android | sing-box/Xray | 分应用、常开 VPN + 无 VPN 阻断 |
+| OpenWrt | 路由器 | sing-box/mihomo/Xray | dnsmasq/53 重定向、IPv6 RA/NAT66、TPROXY 防火墙顺序 |
+
+逐项设置清单（每项：期望值、为什么、危险等级、证据等级）在
+`clients.py` 注册表里，`proxy-doctor guide --platform <平台>
+--client <客户端> 配置` 直接生成配套指南。
+
+## Apple 隧道底座（iOS 客户端共性）
+
+- `includeAllNetworks`：几乎所有流量强制进隧道；开启后
+  excludedRoutes 失效、enforceRoutes 被忽略；副作用含 AirDrop/
+  APNs/局域网不可达 [official]。
+- `enforceRoutes`：分流隧道下隧道路由优先于本地路由；与无
+  route_address 的 TUN 配置组合在 sing-box MT 上实测全断网
+  [community]。官方 Apple 客户端 UI 只暴露 Always On +
+  Include All Networks，enforceRoutes 等无独立开关 [official]——
+  指南按「知道它存在、默认不动」处理。
+- `excludeAPNs` / `excludeLocalNetworks` /
+  `excludeCellularServices` / `excludeDeviceCommunication`：
+  仅与 includeAllNetworks 组合有效 [official]。Surge 用正向命名
+  `include-*` 写进配置，极性相反，跨客户端映射注意翻转。
+- iOS 无真 per-app（需 MDM）；`process_name` 规则在 iOS 不生效。
+
+## 危险开关共性清单
+
+includeAllNetworks 副作用、MitM + 自签 CA 全局信任、LAN 共享无
+认证（allow-lan / Allow LAN）、加密 DNS 跳过证书验证或直连发出、
+IPv6 半开（双开关只开一个）、On Demand/SSID 触发裸奔、Android
+per-app 与 Lockdown 冲突、external-controller 监听 0.0.0.0 无
+secret、Merge/Script 远程脚本改配置、自动更新订阅的来源审查。
+
+## 版本化与同步机制（客户端也在更新）
+
+知识库不是写一次就完事，按下面机制持续同步：
+
+1. **版本化条目**：每个客户端条目记录 `verified_up_to`（已验证
+   版本上限）、`changelog_url`、`last_verified` 日期。用户用
+   `--client-version <版本>` 声明自己的版本；比已验证版本新时
+   doctor 发 `client/kb-stale` 提醒，指南顶部也标注验证版本与
+   changelog 链接。
+2. **Release 监控**：官方发布源清单在 `clients.RELEASE_FEEDS`
+   （sing-box/mihomo/Xray/Hysteria2/Clash Verge/FlClash/v2rayN/
+   NekoBox/Hiddify 的 GitHub releases）。每日进化任务检查新版：
+   diff changelog → 更新矩阵/检查/指南 → 回归样本 → 更新
+   `verified_up_to` 与 `last_verified`。App Store 客户端
+   （Shadowrocket/QX/Surge/Loon/Streisand）无可靠 feed，靠指南
+   更新时人工核商店版本，条目标记未版本化。
+3. **弃用处理**：字段/设置生命周期表 `clients.DEPRECATIONS`
+   （合法 → deprecated → removed，含替代字段）；检查按声明版本
+   判定（`client/deprecated-setting`），旧版本不误报。
+4. **诚实边界**：闭源客户端无官方文档时证据降级 community，
+   相关检查只做 warn/info；版本未知时不假设开关位置。
+
+## 用法
+
+```bash
+# 平台/客户端感知审计
+proxy-doctor check --platform ios --client sing-box-mt --client-version 1.14 config.json
+# 配套设置指南（中英）
+proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
+# 生成配置 + 配套指南一起出
+proxy-doctor generate --from "vless://..." --platform ios --client sing-box-mt -o config.json --guide-output guide.md
+```
+
+agent JSON 在声明 platform/client 时增加 `platform`、`client`、
+`client_guidance[]`（additive，schema 不变）。

@@ -68,6 +68,30 @@ def build_parser() -> argparse.ArgumentParser:
              "top-level keys)",
     )
     parser.add_argument(
+        "--platform",
+        choices=["ios", "android", "windows", "macos", "linux",
+                 "router", "desktop"],
+        default=None,
+        help="target platform: adds platform-aware client/* checks "
+             "and app/OS settings guidance (docs/CLIENT-SETTINGS.md)",
+    )
+    parser.add_argument(
+        "--client",
+        default=None,
+        metavar="NAME",
+        help="client app (sing-box-mt, sing-box, streisand, "
+             "shadowrocket, quantumult-x, surge, loon, hiddify, "
+             "clash-verge, flclash, v2rayn, nekobox, openwrt): adds "
+             "client-aware checks and settings guidance",
+    )
+    parser.add_argument(
+        "--client-version",
+        default=None,
+        metavar="VER",
+        help="your client version; warns when newer than the "
+             "verified client knowledge base (client/kb-stale)",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="emit findings as JSON (for CI / tooling)",
@@ -310,7 +334,9 @@ def _localized(finding: Finding, lang: str) -> tuple[str, str, str, str]:
 
 def agent_payload(source: str, findings: list[Finding], ok: bool,
                   lang: str = "en", error: str | None = None,
-                  core: str = "sing-box") -> dict:
+                  core: str = "sing-box",
+                  platform: str | None = None,
+                  client: str | None = None) -> dict:
     """Build the --format agent document. Pure function; unit-tested."""
     counts = _summary(findings)
     items = []
@@ -357,6 +383,13 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
         "summary": {**counts, "next_actions": next_actions},
         "findings": items,
     }
+    if platform or client:
+        from .clients import client_guidance, normalize_platform
+        payload["platform"] = normalize_platform(platform) \
+            if platform else None
+        payload["client"] = client
+        payload["client_guidance"] = client_guidance(
+            platform, client, lang)
     if error is not None:
         payload["error"] = error
     return payload
@@ -652,6 +685,9 @@ def _main(argv: list[str] | None = None) -> int:
     if effective and effective[0] == "explain":
         from .explain import explain_main
         return explain_main(effective[1:])
+    if effective and effective[0] == "guide":
+        from .clients import guide_main
+        return guide_main(effective[1:])
     if effective and effective[0] == "diff":
         from .diff import diff_main
         return diff_main(effective[1:])
@@ -688,6 +724,11 @@ def _main(argv: list[str] | None = None) -> int:
         return 2
 
     findings = audit_config(config, core=resolved_core)
+    if getattr(args, "platform", None) or getattr(args, "client", None):
+        from .clients import audit_client
+        findings = findings + audit_client(
+            config, resolved_core, args.platform, args.client,
+            getattr(args, 'client_version', None))
     rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     floor = rank[Severity(args.min_severity)]
     findings = [f for f in findings if rank[f.severity] <= floor]
@@ -710,7 +751,7 @@ def _main(argv: list[str] | None = None) -> int:
 
     if as_agent:
         print(json.dumps(
-            agent_payload(args.config, findings, ok=not failed, lang=lang, core=resolved_core),
+            agent_payload(args.config, findings, ok=not failed, lang=lang, core=resolved_core, platform=args.platform, client=args.client),
             ensure_ascii=False, indent=2))
     elif as_json:
         print(
@@ -722,6 +763,8 @@ def _main(argv: list[str] | None = None) -> int:
                     "score": score_findings(findings),
                     "sub_scores": _sub_scores(findings),
                     "summary": counts,
+                    **({"platform": args.platform, "client": args.client}
+                       if (args.platform or args.client) else {}),
                     "findings": [f.to_dict() for f in findings],
                 },
                 ensure_ascii=False,

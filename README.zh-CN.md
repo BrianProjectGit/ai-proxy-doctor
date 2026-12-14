@@ -17,7 +17,7 @@
 - 🕵️ **离线只读**：不联网、不改配置、不回显密钥
 - 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
 - 🧪 **适合 CI**：明确的退出码（0 通过 / 1 有错误 / 2 读不了）
-- 📱 **懂移动端**：能查出 iOS 的 `enforceRoutes` 等平台坑
+- 📱 **懂客户端与平台**：配置对不对取决于应用+系统设置——13 客户端 × 6 平台矩阵（sing-box MT、Streisand、Shadowrocket、Quantumult X、Surge、Loon、Hiddify、Clash Verge、FlClash、v2rayN、NekoBox、OpenWrt…），`--platform/--client/--client-version` 检查、配套设置指南（`proxy-doctor guide`）、版本化知识库与过期提醒。文档：[docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md)
 - 🛡️ **防泄漏 + 抗审查**：85 条语义检查（`leak/`+`censor/`：DNS/IPv6/UDP 泄漏路径、协议可指纹性、Reality/伪装质量）、独立的防泄漏分与抗审查分子评分、生成器加固档案（`--profile stealth|anti-leak`）。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) · [docs/ROADMAP-STEALTH.md](docs/ROADMAP-STEALTH.md)
 - 🧩 **新旧格式都认**：现代 `"type": "https"` 和旧版 `"address": "https://..."` DNS 写法都支持
 

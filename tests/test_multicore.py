@@ -35,7 +35,7 @@ class RenameCompatTest(unittest.TestCase):
 
     def test_version_is_0120(self):
         import proxy_doctor
-        self.assertEqual(proxy_doctor.__version__, "0.13.0")
+        self.assertEqual(proxy_doctor.__version__, "0.14.0")
 
 
 class DetectTest(unittest.TestCase):

@@ -20,6 +20,15 @@ this skill checks it. Treat `error` findings as failing tests.
 Not a substitute for the core's own schema check (`sing-box check`, `xray run -test`, `mihomo -t`) — run both
 when available. This tool validates intent, not just syntax.
 
+## Client/platform settings
+
+Config correctness also depends on app+OS toggles (iOS tunnel settings,
+Android per-app, TUN service mode...). When known, add
+`--platform ios|android|windows|macos|linux|router --client <name>`
+to the audit and give the user `proxy-doctor guide --platform ... --client ... config`
+as the companion checklist. `--client-version` warns when the client
+is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
+
 ## Workflow
 
 1. Run the audit in agent format:

@@ -11,8 +11,13 @@
 > `--fix=apply` (writes, .bak backup, re-audited; ambiguous fixes skipped).
 > Catches what schema checks cannot: DNS leaks, FakeIP collisions,
 > split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
-> management surfaces, and dangerous defaults. 215 checks, stable codes,
+> management surfaces, and dangerous defaults. 2,849 checks, stable codes,
 > English + Simplified Chinese explanations.
+
+> Client/platform dimension: 13 clients x 6 platforms matrix,
+> `--platform/--client/--client-version` aware checks, companion
+> setup guide (`proxy-doctor guide`), versioned knowledge base with
+> staleness warnings. Docs: docs/CLIENT-SETTINGS.md
 
 ## For AI agents
 

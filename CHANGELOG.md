@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+
+### Added
+
+- **Client/platform dimension**: config correctness depends on
+  app + OS settings, not just the file. 13 clients x 6 platforms
+  knowledge base (sing-box MT/official, Streisand, Shadowrocket,
+  Quantumult X, Surge, Loon, Hiddify, Clash Verge Rev, FlClash,
+  v2rayN, NekoBox, OpenWrt; iOS/Android/Windows/macOS/Linux/router)
+  with per-setting expected value, danger class, and evidence grade.
+  Docs: docs/CLIENT-SETTINGS.md （简体中文）.
+- **Platform/client-aware checks**: `check --platform ... --client
+  ... [--client-version X]` adds 16 `client/*` checks (iOS process
+  rules, route_address/enforceRoutes, clash_api/system-http-proxy
+  on iOS, desktop capture gaps, router DNS hijack, mismatches).
+  Total check codes: **2,849**. Agent JSON gains additive
+  `platform`/`client`/`client_guidance[]`.
+- **Companion setup guide**: `proxy-doctor guide --platform ios
+  --client sing-box-mt --lang zh config.json` prints the app/OS
+  checklist, config notes, verification steps, and symptom->cause
+  table; `generate --guide-output guide.md` emits it alongside a
+  generated config. Generator platforms expanded to
+  ios/android/windows/macos/linux/router (+desktop alias) and
+  `--client` aware.
+- **Versioned knowledge base + sync mechanism**: each client entry
+  records verified-up-to version, changelog URL, last-verified
+  date; `client/kb-stale` warns when the declared client version is
+  newer; deprecation lifecycle table drives version-aware
+  `client/deprecated-setting`; official release feeds listed for
+  daily-evolution watching (diff changelog -> update matrix/checks/
+  guide -> regression samples).
+
 ## [0.13.0] - 2026-12-15
 
 ### Added

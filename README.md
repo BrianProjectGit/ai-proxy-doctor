@@ -17,7 +17,7 @@ AI agents write configs now. They don't make typos — they invent fields that d
 - 🕵️ **Offline & read-only** — never touches the network, never rewrites your config, never echoes secrets
 - 👤 **Readable by humans too** — colored, beginner-friendly explanations in English and 简体中文， with copy-paste fix examples
 - 🧪 **CI-friendly** — meaningful exit codes (0 pass / 1 errors / 2 unreadable)
-- 📱 **Mobile-aware** — flags iOS `enforceRoutes` and other platform footguns
+- 📱 **Client/platform-aware** — config correctness depends on app + OS settings: 13 clients × 6 platforms matrix (sing-box MT, Streisand, Shadowrocket, Quantumult X, Surge, Loon, Hiddify, Clash Verge, FlClash, v2rayN, NekoBox, OpenWrt…), `--platform/--client/--client-version` checks, companion setup guide (`proxy-doctor guide`), versioned knowledge base with staleness warnings. Principle: everything settable in the config file is set there explicitly; the guide covers only truly external settings. Docs: [docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md) （简体中文）
 - 🛡️ **Anti-leak + anti-censorship** — 85 semantic `leak/`+`censor/` checks (DNS/IPv6/UDP leak paths, protocol fingerprintability, Reality/masquerade quality), separate leak-resistance & censorship-resistance sub-scores, hardened generator profiles (`--profile stealth|anti-leak`). Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) · [docs/ROADMAP-STEALTH.md](docs/ROADMAP-STEALTH.md) （简体中文）
 - 🧩 **Both config eras** — understands modern (`"type": "https"`) and legacy (`"address": "https://..."`) DNS server formats
 

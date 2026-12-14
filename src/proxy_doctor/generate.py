@@ -57,7 +57,12 @@ PROFILES = ("split", "global", "minimal", "acl4ssr",
 # strict DNS; anti-leak = split routing with the same hardening.
 HARDENED_PROFILES = ("stealth", "anti-leak")
 SERVER_CORES = ("sing-box", "xray", "hysteria2")
-PLATFORMS = ("ios", "android", "desktop")
+PLATFORMS = ("ios", "android", "desktop", "windows", "macos",
+             "linux", "router")
+# Builder-internal platform classes: desktop GUIs share the mixed
+# inbound template; router shares the TUN template (dns-hijack).
+_PLATFORM_CLASS = {"windows": "desktop", "macos": "desktop",
+                   "linux": "desktop", "router": "android"}
 LINK_SCHEMES = ("vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "tuic")
 
 _MAX_LINK_LEN = 8192
@@ -1998,7 +2003,7 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
                           "server": "dns-fakeip", "rewrite_ttl": 1})
     dns: dict[str, Any] = {
         "servers": dns_servers, "rules": dns_rules, "final": "dns-remote",
-        "strategy": "prefer_ipv4", "independent_cache": True,
+        "strategy": "prefer_ipv4",
     }
     if fakeip:
         dns["reverse_mapping"] = True
@@ -2038,11 +2043,11 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
         "dns": dns, "inbounds": inbounds, "outbounds": outbounds,
         "route": route,
     }
-    if fakeip:
-        # No clash_api on any platform: nothing to expose, and on iOS the
-        # controller is a liability. cache_file keeps FakeIP stable.
-        config["experimental"] = {
-            "cache_file": {"enabled": True, "store_fakeip": True}}
+    # Explicit over client defaults: state cache behaviour in the
+    # file so a client default change cannot silently alter it.
+    config["experimental"] = {
+        "cache_file": {"enabled": True, "store_fakeip": bool(fakeip),
+                       "store_dns": True}}
     return config
 
 
@@ -2187,6 +2192,15 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         "mode": "global" if profile == "global" else "rule",  # stealth: rule+MATCH
         "log-level": "info",
         "ipv6": True,
+        "unified-delay": True,
+        "tcp-concurrent": True,
+        "find-process-mode": "off",
+        "profile": {"store-selected": True, "store-fake-ip": True},
+        "sniffer": {"enable": True,
+                    "sniff": {"HTTP": {"ports": [80, 8080]},
+                              "TLS": {"ports": [443, 8443]}},
+                    "force-dns-mapping": True,
+                    "parse-pure-ip": True},
         "dns": dns,
     }
     if profile != "minimal" and platform != "desktop":
@@ -2514,7 +2528,12 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
         })
     dns_servers.append("https://1.1.1.1/dns-query")
     config: dict[str, Any] = {
-        "log": {"loglevel": "warning"},
+        "log": {"loglevel": "warning", "access": "none",
+                "error": "none", "dnsLog": False},
+        "policy": {"levels": {"0": {"handshake": 4,
+                                     "connIdle": 300,
+                                     "uplinkOnly": 2,
+                                     "downlinkOnly": 5}}},
         "inbounds": inbounds,
         "outbounds": outbounds,
         "routing": routing,
@@ -2560,7 +2579,8 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
             "structure; Xray has no proxy groups -- use --profile "
             "split for Xray")
     _validate_nodes(nodes, core)
-    return _BUILDERS[core](nodes, _unique_names(nodes), profile, platform)
+    return _BUILDERS[core](nodes, _unique_names(nodes), profile,
+                           _PLATFORM_CLASS.get(platform, platform))
 
 
 def render_config(config: dict[str, Any], core: str) -> str:
@@ -2572,7 +2592,8 @@ def render_config(config: dict[str, Any], core: str) -> str:
 
 def generate_and_verify(nodes: list[Node], core: str = "sing-box",
                         profile: str = "split",
-                        platform: str = "desktop") -> tuple[str, list[Finding]]:
+                        platform: str = "desktop",
+                        client: str | None = None) -> tuple[str, list[Finding]]:
     """Generate, audit with the doctor, and return (text, findings).
 
     Raises AuditFailed when the audit reports any error: a generated
@@ -2592,6 +2613,11 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
         findings = audit_config(parsed, core=core)
     else:
         findings = audit_config(config, core=core)
+    if client or platform not in ("desktop",):
+        from .clients import audit_client
+        findings = findings + audit_client(
+            config, core,
+            None if platform == "desktop" else platform, client)
     if any(f.severity is Severity.ERROR for f in findings):
         raise AuditFailed(findings)
     return render_config(config, core), findings
@@ -3033,6 +3059,15 @@ def build_generate_server_parser() -> argparse.ArgumentParser:
     parser.add_argument("--client-output", metavar="FILE",
                         help="write the client share link to FILE "
                              "(mode 0600, atomic, .bak kept)")
+    parser.add_argument("--client", default=None, metavar="NAME",
+                        help="client app (sing-box-mt, clash-verge, "
+                             "v2rayn, nekobox, hiddify, ...): "
+                             "platform/client-aware audit + guide")
+    parser.add_argument("--guide-output", metavar="FILE",
+                        help="also write the companion app/OS setup "
+                             "guide (checklist) to FILE")
+    parser.add_argument("--lang", choices=["en", "zh", "auto"],
+                        default="auto", help="guide language")
     parser.add_argument("-o", "--output", metavar="FILE",
                         help="write the server config to FILE "
                              "(mode 0600, atomic, .bak kept)")
@@ -3142,6 +3177,15 @@ def build_generate_parser() -> argparse.ArgumentParser:
                              "mihomo/sing-box only (default split)")
     parser.add_argument("--platform", choices=PLATFORMS, default="desktop",
                         help="target platform (default desktop)")
+    parser.add_argument("--client", default=None, metavar="NAME",
+                        help="client app (sing-box-mt, clash-verge, "
+                             "v2rayn, nekobox, hiddify, ...): "
+                             "platform/client-aware audit + guide")
+    parser.add_argument("--guide-output", metavar="FILE",
+                        help="also write the companion app/OS setup "
+                             "guide (checklist) to FILE")
+    parser.add_argument("--lang", choices=["en", "zh", "auto"],
+                        default="auto", help="guide language")
     parser.add_argument("-o", "--output", metavar="FILE",
                         help="write the config to FILE (mode 0600, "
                              "atomic rename, .bak of previous kept) "
@@ -3166,7 +3210,7 @@ def generate_main(argv: list[str] | None = None) -> int:
     try:
         nodes = load_nodes(args.source)
         text, findings = generate_and_verify(nodes, args.core, args.profile,
-                                             args.platform)
+                                             args.platform, args.client)
     except AuditFailed as exc:
         print(f"proxy-doctor generate: {exc}", file=sys.stderr)
         for finding in exc.findings:
@@ -3187,6 +3231,19 @@ def generate_main(argv: list[str] | None = None) -> int:
             return 2
     else:
         sys.stdout.write(text)
+    if args.guide_output:
+        from .cli import resolve_lang
+        from .clients import render_guide
+        guide = render_guide(
+            generate_config(nodes, args.core, args.profile,
+                            args.platform),
+            args.core,
+            None if args.platform == "desktop" else args.platform,
+            args.client, resolve_lang(args.lang),
+            source=args.output or "<generated>")
+        Path(args.guide_output).write_text(guide, encoding="utf-8")
+        print(f"proxy-doctor generate: guide={args.guide_output}",
+              file=sys.stderr)
     counts = {sev: sum(1 for f in findings if f.severity is sev)
               for sev in Severity}
     summary = (f"proxy-doctor generate: core={args.core} "
