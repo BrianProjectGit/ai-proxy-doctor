@@ -34,6 +34,8 @@ Run after creating or editing any sing-box/mihomo/Xray/Hysteria2/TUIC/WireGuard 
     proxy-doctor --format agent config.json
     # no install, from a clone:
     PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
+    # install from GitHub (NOT PyPI: that name is an unrelated project):
+    # pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
 
 Fix loop: read summary.next_actions in priority order, apply fixes,
 re-run until summary.errors == 0 (max 5 iterations, then ask the user).

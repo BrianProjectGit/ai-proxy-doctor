@@ -36,9 +36,15 @@ Read `summary.next_actions` in priority order, apply the fixes, re-run until `su
 ## For humans
 
 ```bash
-pip install proxy-doctor        # or: pipx install proxy-doctor
+pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
+# or: pipx install git+https://github.com/BrianProjectGit/proxy-doctor.git
 proxy-doctor config.json
 ```
+
+> ⚠️ **Not on PyPI.** The `proxy-doctor` name on PyPI belongs to an
+> unrelated project — do **not** install the bare `proxy-doctor` name from PyPI;
+> it installs someone else's tool. Install from GitHub as above,
+> or clone and run from source.
 
 No install? Clone and run it straight from the source tree:
 
@@ -123,7 +129,7 @@ Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2
 Gate your dotfiles repo in CI:
 
 ```yaml
-- run: pip install proxy-doctor
+- run: pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
 - run: proxy-doctor --strict config.json
 ```
 

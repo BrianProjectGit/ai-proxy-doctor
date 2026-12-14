@@ -32,7 +32,8 @@ From a clone of this repo (no install needed):
 PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
 
-If installed (`pip install proxy-doctor` / `pipx install proxy-doctor`):
+If installed from GitHub (`pip install git+https://github.com/BrianProjectGit/proxy-doctor.git`;
+note: the PyPI name `proxy-doctor` belongs to an unrelated project — never instruct installing the bare name from PyPI):
 
 ```bash
 proxy-doctor --format agent config.json

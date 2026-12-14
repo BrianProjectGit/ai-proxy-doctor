@@ -36,9 +36,14 @@ PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ## 给人看的快速开始
 
 ```bash
-pip install proxy-doctor        # 或 pipx install proxy-doctor
+pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
+# 或：pipx install git+https://github.com/BrianProjectGit/proxy-doctor.git
 proxy-doctor config.json
 ```
+
+> ⚠️ **本项目不在 PyPI 上。** PyPI 上的 `proxy-doctor` 是另一个无关项目，
+> 不要从 PyPI 安装同名的 `proxy-doctor` 包，那会装上别人的工具。
+> 请按上面从 GitHub 安装，或克隆源码直接运行。
 
 不想安装也可以直接从源码运行：
 

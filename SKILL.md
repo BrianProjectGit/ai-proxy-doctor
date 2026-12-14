@@ -37,6 +37,8 @@ is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
    proxy-doctor --format agent config.json
    # from a clone without installing:
    PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
+   # install from GitHub (NOT PyPI: that name is an unrelated project):
+   # pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
    ```
 
 2. If `ok` is true, report the `score` and stop.
