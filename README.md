@@ -1,4 +1,4 @@
-# proxy-doctor 🩺
+# ai-proxy-doctor 🩺
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -8,24 +8,24 @@
 
 **The deterministic verifier for AI-generated proxy configs — sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, and V2Ray (8 cores).**
 
-AI agents write configs now. They don't make typos — they invent fields that don't exist, use last version's syntax, and pair DNS rules with route rules that contradict each other, confidently. The core's own check (`sing-box check`, `xray run -test`, `mihomo -t`) only tells you the config *parses*. proxy-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
+AI agents write configs now. They don't make typos — they invent fields that don't exist, use last version's syntax, and pair DNS rules with route rules that contradict each other, confidently. The core's own check (`sing-box check`, `xray run -test`, `mihomo -t`) only tells you the config *parses*. ai-proxy-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
 
-- 🤖 **Built for AI agents** — stable versioned JSON (`--format agent`), prioritized `next_actions`, [AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md) + [llms.txt](llms.txt), and a zero-dependency MCP server (`proxy-doctor mcp`)
+- 🤖 **Built for AI agents** — stable versioned JSON (`--format agent`), prioritized `next_actions`, [AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md) + [llms.txt](llms.txt), and a zero-dependency MCP server (`ai-proxy-doctor mcp`)
 - 🔒 **Zero dependencies** — pure Python 3.10+ standard library
 - 🕵️ **Static audit is offline & read-only** — the default check never touches the network, never rewrites your config, and never echoes secrets (findings are redacted and terminal-escape sanitized). Writing/network modes (`--fix=apply`, `generate`, `live`, subscription fetch) are explicit opt-ins, described below
 - 👤 **Readable by humans too** — colored, beginner-friendly explanations in English and 简体中文， with copy-paste fix examples
 - 🧪 **CI-friendly** — exit codes 0 pass / 1 errors / 2 unreadable or bad options
-- 📱 **Client/platform-aware** — 42 clients, 99 client×platform guide combinations, evidence-graded (see honesty note below), `--platform/--client/--client-version` checks, companion setup guide (`proxy-doctor guide`). Docs: [docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md) （简体中文）
+- 📱 **Client/platform-aware** — 42 clients, 99 client×platform guide combinations, evidence-graded (see honesty note below), `--platform/--client/--client-version` checks, companion setup guide (`ai-proxy-doctor guide`). Docs: [docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md) （简体中文）
 - 🛡️ **Anti-leak + anti-censorship** — 85 semantic `leak/`+`censor/` checks, separate leak/censorship sub-scores, hardened generator profiles (`--profile stealth|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) （简体中文）
 
-## Install — for humans
+## Install — For humans
 
-The PyPI distribution name is **`ai-proxy-doctor`** (the CLI command and import package stay `proxy-doctor` / `proxy_doctor`). It is **not published yet**; until it is, install from GitHub:
+The PyPI distribution and CLI command are **`ai-proxy-doctor`** (the import package stays `proxy_doctor`; `python -m proxy_doctor` also works). It is **not published yet**; until it is, install from GitHub:
 
 ```bash
 pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
 # or: pipx install git+https://github.com/BrianProjectGit/proxy-doctor.git
-proxy-doctor config.json
+ai-proxy-doctor config.json
 ```
 
 Once published this becomes `pip install ai-proxy-doctor`.
@@ -48,7 +48,7 @@ PYTHONPATH=src python3 -m proxy_doctor config.json
 After creating or editing any proxy config (core auto-detected, or force with `--core`), before applying it:
 
 ```bash
-proxy-doctor --format agent config.json
+ai-proxy-doctor --format agent config.json
 # no install, from a clone:
 PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
@@ -60,7 +60,7 @@ Read `summary.next_actions` in priority order, apply the fixes, re-run until `su
 Against the deliberately broken [`examples/bad-config.json`](examples/bad-config.json) (25 errors, 20 warnings, 31 info, score 0/100):
 
 ```text
-proxy-doctor: examples/bad-config.json
+ai-proxy-doctor: examples/bad-config.json
   ✗ ERROR Unencrypted DNS goes out directly (leak)  (dns/plaintext-via-direct)
     Where: dns.servers[0]
     Problem: Plaintext DNS server 'dns-plain' goes out via 'direct': classic DNS leak.
@@ -72,24 +72,24 @@ A healthy config ([`examples/good-config.json`](examples/good-config.json)) repo
 ## Commands
 
 ```bash
-proxy-doctor config.json                      # static audit (default; "check" optional)
-proxy-doctor --format agent config.json       # stable JSON for agents
-proxy-doctor --lang zh config.json            # 简体中文 explanations
-proxy-doctor --platform ios --client sing-box-mt config.json
-proxy-doctor check --fix config.json          # dry-run diff of safe mechanical fixes
-proxy-doctor check --fix=apply config.json    # apply them (.bak kept, re-audited first)
-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
-proxy-doctor convert config.json --to mihomo -o config.yaml
-proxy-doctor explain config.json              # plain-language summary, no secrets
-proxy-doctor diff old.json new.json           # semantic diff (exit 0 same / 1 diff / 2 bad)
-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
-proxy-doctor live config.json --egress        # opt-in network probes, disclosure first
-proxy-doctor mcp                              # MCP server on stdio
-cat config.json | proxy-doctor --format agent -
+ai-proxy-doctor config.json                      # static audit (default; "check" optional)
+ai-proxy-doctor --format agent config.json       # stable JSON for agents
+ai-proxy-doctor --lang zh config.json            # 简体中文 explanations
+ai-proxy-doctor --platform ios --client sing-box-mt config.json
+ai-proxy-doctor check --fix config.json          # dry-run diff of safe mechanical fixes
+ai-proxy-doctor check --fix=apply config.json    # apply them (.bak kept, re-audited first)
+ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
+ai-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+ai-proxy-doctor convert config.json --to mihomo -o config.yaml
+ai-proxy-doctor explain config.json              # plain-language summary, no secrets
+ai-proxy-doctor diff old.json new.json           # semantic diff (exit 0 same / 1 diff / 2 bad)
+ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
+ai-proxy-doctor live config.json --egress        # opt-in network probes, disclosure first
+ai-proxy-doctor mcp                              # MCP server on stdio
+cat config.json | ai-proxy-doctor --format agent -
 ```
 
-**Generator** (`generate`/`generate-server`/`convert`): builds sing-box/mihomo/Xray configs from share links, subscriptions, Surge/Quantumult X/Loon node lines, or Clash YAML; profiles `split|global|minimal|acl4ssr|stealth|anti-leak`. Output is emitted only if it passes proxy-doctor's own audit with 0 errors — that is a self-check against this tool's rules, not validation by the core binary (run `live` or the core's own check for that). Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept); guide output refuses to overwrite a config. Server generation creates fresh private keys — never quote them.
+**Generator** (`generate`/`generate-server`/`convert`): builds sing-box/mihomo/Xray configs from share links, subscriptions, Surge/Quantumult X/Loon node lines, or Clash YAML; profiles `split|global|minimal|acl4ssr|stealth|anti-leak`. Output is emitted only if it passes ai-proxy-doctor's own audit with 0 errors — that is a self-check against this tool's rules, not validation by the core binary (run `live` or the core's own check for that). Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept); guide output refuses to overwrite a config. Server generation creates fresh private keys — never quote them.
 
 **Live** (`live`, opt-in only): core-binary validation, node reachability, egress IP, DNS and FakeIP probes. Before any probe it prints exactly what will leave the machine and asks for confirmation (`--yes` skips the prompt but not the disclosure). Default egress endpoint is Cloudflare `https://1.1.1.1/cdn-cgi/trace` (fallback `https://cloudflare.com/cdn-cgi/trace`); FakeIP spot-check domains default to `www.gov.cn` / `en.wikipedia.org`; reference DoH is Cloudflare/Quad9; third-party leak-test sites are never used. Details: [docs/live-verification.md](docs/live-verification.md) · [docs/LIVE-PRIVACY.md](docs/LIVE-PRIVACY.md) （简体中文）.
 
@@ -101,7 +101,7 @@ Gate your dotfiles repo in CI:
 
 ```yaml
 - run: pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
-- run: proxy-doctor --strict config.json
+- run: ai-proxy-doctor --strict config.json
 ```
 
 ## How many checks? (honest counting)
@@ -117,7 +117,7 @@ That headline needs its denominator: **824 of the 2,853 codes are generated fiel
 ## FAQ
 
 **Does it replace `sing-box check` / `xray run -test` / `mihomo -t`?**
-No — run both. The core validates schema; proxy-doctor validates *intent*. A config can parse perfectly and still leak DNS.
+No — run both. The core validates schema; ai-proxy-doctor validates *intent*. A config can parse perfectly and still leak DNS.
 
 **Will it upload my config anywhere?**
 The static audit never touches the network. `generate --from https://…` fetches the subscription URL you give it, and `live` sends only its disclosed probes after consent. Config contents, UUIDs, passwords and keys are never sent by any mode.
@@ -139,7 +139,7 @@ Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP ser
 
 ## Contributing
 
-New checks are welcome — especially real-world leak patterns. See [CONTRIBUTING.md](CONTRIBUTING.md). If proxy-doctor caught a leak in your config, a ⭐ helps others find it before their ISP does.
+New checks are welcome — especially real-world leak patterns. See [CONTRIBUTING.md](CONTRIBUTING.md). If ai-proxy-doctor caught a leak in your config, a ⭐ helps others find it before their ISP does.
 
 ## License
 

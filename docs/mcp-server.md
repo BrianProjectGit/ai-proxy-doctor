@@ -1,4 +1,4 @@
-# MCP server (`proxy-doctor mcp`)
+# MCP server (`ai-proxy-doctor mcp`)
 
 Zero-dependency [Model Context Protocol](https://modelcontextprotocol.io)
 server over stdio: newline-delimited JSON-RPC 2.0, nothing but protocol
@@ -15,7 +15,7 @@ not found, -32602 invalid params) and never crash the server.
 ```json
 {
   "mcpServers": {
-    "proxy-doctor": { "command": "proxy-doctor", "args": ["mcp"] }
+    "ai-proxy-doctor": { "command": "ai-proxy-doctor", "args": ["mcp"] }
   }
 }
 ```

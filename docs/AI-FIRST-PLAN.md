@@ -1,4 +1,4 @@
-# proxy-doctor AI-first 转型计划
+# ai-proxy-doctor AI-first 转型计划
 
 > 状态：P1 已在 v0.5.0 落地（2026-12-14 批准）。本文是后续阶段的依据，
 > 与 [EVOLUTION.md](EVOLUTION.md) 的每日路线图配合使用：路线图排顺序，
@@ -11,7 +11,7 @@
 地编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则的
 模式配错，还自信满满。
 
-AI 生成的东西，必须由一个**不是 AI 的东西**来验证。proxy-doctor
+AI 生成的东西，必须由一个**不是 AI 的东西**来验证。ai-proxy-doctor
 就是那个东西：
 
 - **确定性**：同一份配置跑一百次，结果完全一样。规则写死在代码里，
@@ -21,9 +21,9 @@ AI 生成的东西，必须由一个**不是 AI 的东西**来验证。proxy-doc
   AI 拿到就能自己修，不需要人翻译。
 
 类比：没人会说"都有 AI 写代码了，还要测试干什么"。AI 写得越快，
-测试越重要。proxy-doctor 就是 AI 写代理配置时的测试环节。
+测试越重要。ai-proxy-doctor 就是 AI 写代理配置时的测试环节。
 
-> v0.6.0 更新：项目更名为 proxy-doctor 并扩展到多核心
+> v0.6.0 更新：项目更名为 ai-proxy-doctor 并扩展到多核心
 > （sing-box / mihomo / Xray），见 [MULTI-CORE-PLAN.md](MULTI-CORE-PLAN.md)。
 > v0.7.0 更新：新增 Hysteria2 / TUIC / WireGuard 三个引擎（共 215 条
 > 检查）；下一个主要阶段是配置生成器——从分享链接/订阅按模板生成

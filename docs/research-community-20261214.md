@@ -499,3 +499,45 @@
 
 - 主表条目：Xray 16 + Hysteria2 14 + TUIC 12 + WireGuard 14 = **56 条**（另有每节补充候选若干）。
 - Reddit 实测：Arctic Shift 仅 r/selfhosted 成功（WireGuard 20 条、Hysteria 2 条），其余版块关键词搜索超时；ReddAPI 因 `REDDAPI_KEY` 未设置未用。
+
+## Reddit 全站搜索补充（ReddAPI，2026-12-15）
+
+方法与限制（如实记录）：使用 ReddAPI 连接器客户端共 30 次请求（search-posts 24 次、search-comments 5 次、版块 hot 1 次），本月额度由 61 降至 31。`search-posts` 端点返回结果与查询基本无关（疑似忽略 query 返回热门帖，如 "sing-box dns leak" 返回 r/mildlyinfuriating 等），且客户端输出截断 12000 字符导致 JSON 不完整；`search-comments` 结果相关性较好。以下仅收录可核实的真实帖子/评论，不编造。与上文 121 条去重后新增要点如下：
+
+### R1. Reality 借用 TLS 与服务器 IP 地理/归属不一致引来主动探测
+- 症状：Reality 节点被主动探测、很快被封。
+- 根因：借用的 SNI/证书站点与 VPS IP 段归属明显不符（如在 Amazon IP 段上呈现 Apple 的 TLS），审查方启发式识别"愚蠢配置"。
+- 来源：https://www.reddit.com/r/chinalife/comments/1y01y9i/ （search-comments "reality vless" 命中评论）
+- 候选检查：`censor/reality-dest-ip-mismatch`（info/warn，静态只能提示 dest 域名与已知云厂商 IP 段的合理性，需 live 辅助）。
+
+### R2. 机场暗中将特定服务分流至机房随机 IPv6 出口
+- 症状：标称家宽节点，Google 等服务实际走机房随机 IPv6，出口不一致、账号风控。
+- 根因：服务端分流规则与宣传不符；客户端配置层面表现为 IPv6 出口与 IPv4 出口归属不一致。
+- 来源：https://www.reddit.com/r/dumbclub/comments/1ykc3d6/
+- 候选检查：live 侧 `live/egress-v4-v6-mismatch`（v4/v6 出口归属对比）；静态 `leak/ipv6-exit-uncontrolled`。
+
+### R3. Hysteria2（UDP/QUIC 类）比 Reality+TCP 更易被封
+- 症状：Hy2 性能好但封锁概率更高；xray+reality+xhttp 长期未封。
+- 根因：UDP 流量特征与 QUIC 指纹在部分审查环境更显眼。
+- 来源：https://www.reddit.com/r/chinalife/comments/1y01y9i/ 同帖评论串（search-comments "hysteria2" 命中）
+- 候选检查：`censor/udp-protocol-block-risk`（info，抗审查子评分校准依据）。
+
+### R4. 普通线路 IP（非优化线路）很快被封，协议再好也救不了
+- 症状：日本普通 VPS IP 迅速被 GFW 封锁；需 CN2 GIA/CMIN2 等优化线路或换 IP。
+- 根因：IP 段声誉/线路质量是独立变量，配置正确不等于可用。
+- 来源：https://www.reddit.com/r/VPS/comments/1t0s6ty/
+- 候选检查：文档提示类；live 侧节点连通性与 IP 声誉提示，不做静态 error。
+
+### R5. WireGuard/OpenVPN 明文协议在俄罗斯等环境已被 DPI 识别封锁
+- 症状：标准 WG/OpenVPN 脚本（如 PiVPN）不可用；需 vless+tcp/grpc/xhttp/ws+reality/tls 或 hysteria 类混淆。
+- 根因：协议握手指纹固定，DPI 直接识别；另有"16KB kill"类基于流量体积的阻断。
+- 来源：https://www.reddit.com/r/ru_linux/comments/1wa4f2t/ 、https://www.reddit.com/r/KafkaFPS/comments/1y8a9nx/
+- 候选检查：`censor/wireguard-plain-fingerprint`（warn/info，已有方向，补充社区证据与 16KB 阻断说明）。
+
+### R6. 可枚举入口点导致整批封锁
+- 症状：商业 VPN 的 Stealth 协议在中国被完全封锁，讨论建议 Xray VLESS+REALITY/XHTTP 与不可枚举入口。
+- 根因：入口 IP/域名可被批量枚举时，协议混淆失效。
+- 来源：search-posts "xray vless tls" 命中帖（r/ProtonVPN 技术反馈帖，标题 "Technical Feedback: Why Stealth is completely blocked in mainland China"）
+- 候选检查：文档/生成器提示类（自建节点 vs 商业入口的风险差异），不做静态 error。
+
+统计：本节新增 6 条（R1–R6），其中可直接转静态检查 3 条（R1/R3/R5）、live 检查 2 条（R2/R4）、文档提示 1 条（R6）。

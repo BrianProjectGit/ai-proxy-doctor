@@ -855,7 +855,7 @@ def audit_shadowsocks(config: Any) -> list[Finding]:
             f"Part of this config could not be checked "
             f"({type(exc).__name__}); that section was skipped.", "",
             "Validate with ss-local/ss-server; please report this as a "
-            "proxy-doctor bug."))
+            "ai-proxy-doctor bug."))
         order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
         return _enrich(sorted(findings,
                               key=lambda f: (order[f.severity], f.code,
@@ -1129,7 +1129,7 @@ def audit_v2ray(config: Any) -> list[Finding]:
             f"Part of this config could not be checked "
             f"({type(exc).__name__}); that section was skipped.", "",
             "Validate with `v2ray test`; please report this as a "
-            "proxy-doctor bug."))
+            "ai-proxy-doctor bug."))
         shared = []
     else:
         findings = _finish(e.rows)

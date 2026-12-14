@@ -1,4 +1,4 @@
-# Contributing to proxy-doctor
+# Contributing to ai-proxy-doctor
 
 Thanks for helping people leak less DNS. 🎉
 

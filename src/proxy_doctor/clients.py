@@ -1168,9 +1168,9 @@ _def("client/settings-reminder", "info",
      "配置之外的应用/系统设置决定剩下的事",
      "This audit reads the config file only. Client toggles "
      "(tunnel mode, per-app, DNS, IPv6) can override it; run "
-     "`proxy-doctor guide` for the checklist.",
+     "`ai-proxy-doctor guide` for the checklist.",
      "本审计只读配置文件。客户端开关（隧道模式、分应用、DNS、IPv6）"
-     "能覆盖它；跑 `proxy-doctor guide` 看清单。",
+     "能覆盖它；跑 `ai-proxy-doctor guide` 看清单。",
      "Follow the guide checklist, then verify with `live`.",
      "照指南清单设置，再用 `live` 实测。")
 
@@ -1553,19 +1553,19 @@ def render_guide(config: Any = None, core: str = "sing-box",
     lines.append("## " + ("验证（设置完必做）" if zh
                           else "Verify (always, after setup)"))
     steps_zh = [
-        "1. 静态审计：`proxy-doctor check --platform "
+        "1. 静态审计：`ai-proxy-doctor check --platform "
         f"{plat or '<平台>'} --client {client or '<客户端>'} 配置文件`，0 error。",
-        "2. 实测：`proxy-doctor live 配置文件 --egress`，确认出口 IP "
+        "2. 实测：`ai-proxy-doctor live 配置文件 --egress`，确认出口 IP "
         "是节点、DNS 解析器不在本地运营商。",
         "3. 断开测试：关掉隧道确认流量行为符合预期（常开+阻断时应断网，"
         "不是悄悄直连）。",
         "4. 换网络再测一次（Wi-Fi ↔ 移动网络），IPv6 行为可能不同。",
     ]
     steps_en = [
-        "1. Static audit: `proxy-doctor check --platform "
+        "1. Static audit: `ai-proxy-doctor check --platform "
         f"{plat or '<platform>'} --client {client or '<client>'} "
         "config`, 0 errors.",
-        "2. Live test: `proxy-doctor live config --egress`; egress IP "
+        "2. Live test: `ai-proxy-doctor live config --egress`; egress IP "
         "must be the node's, DNS resolver must not be your ISP.",
         "3. Kill-switch test: stop the tunnel and confirm traffic "
         "blocks (always-on + block) instead of silently going direct.",
@@ -1594,7 +1594,7 @@ def guide_main(argv: list[str] | None = None) -> int:
     from pathlib import Path
 
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor guide",
+        prog="ai-proxy-doctor guide",
         description="Print the companion app/OS setup checklist for "
                     "a config on a platform/client (settings outside "
                     "the config file that decide correctness).")
@@ -1624,7 +1624,7 @@ def guide_main(argv: list[str] | None = None) -> int:
     if args.config:
         config, error, core = _load_config(args.config, args.core)
         if error:
-            print(f"proxy-doctor guide: {error}", file=sys.stderr)
+            print(f"ai-proxy-doctor guide: {error}", file=sys.stderr)
             return 2
     if core == "auto":
         core = "sing-box"
@@ -1637,9 +1637,9 @@ def guide_main(argv: list[str] | None = None) -> int:
         try:
             write_guide_text(args.output, text, [args.config])
         except (ValueError, OSError) as exc:
-            print(f"proxy-doctor guide: {exc}", file=sys.stderr)
+            print(f"ai-proxy-doctor guide: {exc}", file=sys.stderr)
             return 2
-        print(f"proxy-doctor guide: wrote {args.output}",
+        print(f"ai-proxy-doctor guide: wrote {args.output}",
               file=sys.stderr)
     else:
         sys.stdout.write(text)

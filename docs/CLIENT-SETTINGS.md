@@ -91,7 +91,7 @@ AnXray（仓库 404）、V2Box 设置、HomeProxy 设置（无官方手册）、
 Clash for Android。宁缺毋滥，不凑数。
 
 逐项设置清单（每项：期望值、为什么、危险等级、证据等级）在
-`clients.py` 注册表里，`proxy-doctor guide --platform <平台>
+`clients.py` 注册表里，`ai-proxy-doctor guide --platform <平台>
 --client <客户端> 配置` 直接生成配套指南。
 
 ## Apple 隧道底座（iOS 客户端共性）
@@ -144,11 +144,11 @@ secret、Merge/Script 远程脚本改配置、自动更新订阅的来源审查�
 
 ```bash
 # 平台/客户端感知审计
-proxy-doctor check --platform ios --client sing-box-mt --client-version 1.14 config.json
+ai-proxy-doctor check --platform ios --client sing-box-mt --client-version 1.14 config.json
 # 配套设置指南（中英）
-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
+ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
 # 生成配置 + 配套指南一起出
-proxy-doctor generate --from "vless://..." --platform ios --client sing-box-mt -o config.json --guide-output guide.md
+ai-proxy-doctor generate --from "vless://..." --platform ios --client sing-box-mt -o config.json --guide-output guide.md
 ```
 
 agent JSON 在声明 platform/client 时增加 `platform`、`client`、

@@ -1,6 +1,6 @@
 """Cross-core conversion: sing-box <-> mihomo <-> Xray via the Node model.
 
-``proxy-doctor convert config --to mihomo`` extracts every proxy node
+``ai-proxy-doctor convert config --to mihomo`` extracts every proxy node
 (vless/vmess/trojan/ss/hysteria2/tuic) from a sing-box, mihomo or Xray
 config into the unified :class:`~proxy_doctor.generate.Node` model,
 regenerates a config for the target core with the generator's verified
@@ -309,12 +309,12 @@ def convert_text(text: str, target: str, source_core: str = "auto",
 
 
 # --------------------------------------------------------------------------- #
-# CLI: proxy-doctor convert config --to <core> [...]
+# CLI: ai-proxy-doctor convert config --to <core> [...]
 # --------------------------------------------------------------------------- #
 
 def build_convert_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor convert",
+        prog="ai-proxy-doctor convert",
         description=(
             "Convert a sing-box/mihomo/Xray config to another core via "
             "the unified node model (vless/vmess/trojan/ss/hysteria2/"
@@ -356,11 +356,11 @@ def convert_main(argv: list[str] | None = None) -> int:
             raw = Path(args.config).read_bytes()
         text = raw.decode("utf-8-sig")
     except OSError as exc:
-        print(f"proxy-doctor convert: cannot read {args.config}: "
+        print(f"ai-proxy-doctor convert: cannot read {args.config}: "
               f"{exc.strerror or exc}", file=sys.stderr)
         return 2
     except UnicodeDecodeError as exc:
-        print(f"proxy-doctor convert: cannot read {args.config}: not "
+        print(f"ai-proxy-doctor convert: cannot read {args.config}: not "
               f"valid UTF-8 ({exc.reason} at byte {exc.start})",
               file=sys.stderr)
         return 2
@@ -374,13 +374,13 @@ def convert_main(argv: list[str] | None = None) -> int:
             print(json.dumps({"ok": False, "error": str(exc)},
                              ensure_ascii=False))
         else:
-            print(f"proxy-doctor convert: {exc}", file=sys.stderr)
+            print(f"ai-proxy-doctor convert: {exc}", file=sys.stderr)
         return 1
     if args.output:
         try:
             _write_output(args.output, result.text)
         except OSError as exc:
-            print(f"proxy-doctor convert: cannot write output "
+            print(f"ai-proxy-doctor convert: cannot write output "
                   f"({exc.strerror or exc})", file=sys.stderr)
             return 2
     if args.format == "json":
@@ -392,7 +392,7 @@ def convert_main(argv: list[str] | None = None) -> int:
         if not args.output:
             sys.stdout.write(result.text)
         summary = result.summary()
-        print(f"proxy-doctor convert: {result.source_core} -> "
+        print(f"ai-proxy-doctor convert: {result.source_core} -> "
               f"{result.target_core} profile={result.profile} "
               f"platform={result.platform} "
               f"nodes={len(result.nodes)} score={result.score}/100 "

@@ -378,7 +378,7 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
                 f"({type(exc).__name__}); that section is likely malformed "
                 "and was skipped.",
                 hint="Validate the config with `sing-box check`; "
-                     "please report this as a proxy-doctor bug.",
+                     "please report this as a ai-proxy-doctor bug.",
             )
 
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}

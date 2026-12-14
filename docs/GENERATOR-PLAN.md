@@ -1,4 +1,4 @@
-# proxy-doctor 配置生成器计划
+# ai-proxy-doctor 配置生成器计划
 
 > 状态：**已实现**（生成器 v1：分享链接/订阅 → sing-box/mihomo/Xray，
 > split/global/minimal；v2：acl4ssr profile、原子写入、Surge/Quantumult X/
@@ -6,7 +6,7 @@
 
 ## 为什么做生成器
 
-proxy-doctor 现在是验证器：AI 写配置，doctor 确定性检查。下一步补上
+ai-proxy-doctor 现在是验证器：AI 写配置，doctor 确定性检查。下一步补上
 另一半——**从节点信息直接生成配置**。理由：
 
 - 用户手里通常只有一条分享链接或一个订阅地址，不是一份完整配置。
@@ -100,22 +100,22 @@ proxy-doctor 现在是验证器：AI 写配置，doctor 确定性检查。下一
 
 ```bash
 # 从分享链接生成 sing-box 分流配置（iOS）
-proxy-doctor generate --from 'vless://...' --core sing-box \
+ai-proxy-doctor generate --from 'vless://...' --core sing-box \
     --profile split --platform ios -o config.json
 
 # 从订阅生成 mihomo 配置，全部节点进一个自动测速组
-proxy-doctor generate --from https://example.com/sub --core mihomo \
+ai-proxy-doctor generate --from https://example.com/sub --core mihomo \
     --profile split --platform desktop -o config.yaml
 
 # 从本地文件（链接列表 / Clash YAML / sing-box JSON）
-proxy-doctor generate --from nodes.txt --core sing-box --profile tun
+ai-proxy-doctor generate --from nodes.txt --core sing-box --profile tun
 
 # 只看生成结果评分、不写文件
-proxy-doctor generate --from 'hysteria2://...' --core sing-box \
+ai-proxy-doctor generate --from 'hysteria2://...' --core sing-box \
     --profile minimal --dry-run
 ```
 
-- `generate` 是子命令；现有 audit 用法（`proxy-doctor config.json`）
+- `generate` 是子命令；现有 audit 用法（`ai-proxy-doctor config.json`）
   完全不变，向后兼容。
 - `--format agent` 同样适用于 generate：输出 JSON 含生成路径、
   doctor 评分、findings；配置本体只写文件或经 `--stdout` 输出，

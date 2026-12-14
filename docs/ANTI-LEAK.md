@@ -1,6 +1,6 @@
 # 防泄漏（Anti-Leak）
 
-proxy-doctor 的防泄漏检查回答一个问题：**这个配置的形态，是否允许流量
+ai-proxy-doctor 的防泄漏检查回答一个问题：**这个配置的形态，是否允许流量
 绕过你打算的路径**——DNS 查询、IPv6、UDP、直连规则、时间同步等。
 检查代码以 `leak/` 为前缀（另有历史代码如 `dns/plaintext`、
 `dns/client-subnet-*`、`fakeip/*` 同属这一类，子评分会一并计入）。
@@ -31,7 +31,7 @@ proxy-doctor 的防泄漏检查回答一个问题：**这个配置的形态，�
 
 静态分析能证明：**配置允许泄漏**（路径存在）。它不能证明：
 你的网络此刻真的在泄漏、运营商是否劫持、系统/浏览器是否绕过核心、
-节点出口是否与本地同 NAT。要拿网络证据，用 `proxy-doctor live`
+节点出口是否与本地同 NAT。要拿网络证据，用 `ai-proxy-doctor live`
 （可选、需确认、披露在先）：权威域名 DNS 法是金标准，出口 IP 对比
 与 FakeIP 抽查为辅。见 [LIVE-PRIVACY.md](LIVE-PRIVACY.md) 与
 [live-verification.md](live-verification.md)。

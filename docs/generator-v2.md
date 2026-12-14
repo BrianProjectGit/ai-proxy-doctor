@@ -12,9 +12,9 @@ password).
 ## 1. `acl4ssr` profile (mihomo + sing-box)
 
 ```bash
-proxy-doctor generate --from nodes.txt --core mihomo \
+ai-proxy-doctor generate --from nodes.txt --core mihomo \
     --profile acl4ssr --platform desktop -o config.yaml
-proxy-doctor generate --from nodes.txt --core sing-box \
+ai-proxy-doctor generate --from nodes.txt --core sing-box \
     --profile acl4ssr --platform ios -o config.json
 ```
 
@@ -120,12 +120,12 @@ one node to a share link; do not expect silent guessing.
 
 ```bash
 # sing-box or Xray VLESS+Reality server
-proxy-doctor generate-server --core sing-box --dest www.microsoft.com \
+ai-proxy-doctor generate-server --core sing-box --dest www.microsoft.com \
     --server-address vpn.example.com --client-link -o server.json
-proxy-doctor generate-server --core xray --users 3 -o server.json
+ai-proxy-doctor generate-server --core xray --users 3 -o server.json
 
 # Hysteria2 server (ACME or cert files)
-proxy-doctor generate-server --core hysteria2 \
+ai-proxy-doctor generate-server --core hysteria2 \
     --domain vpn.example.com --email admin@example.com \
     --masquerade-url https://example.com \
     --server-address vpn.example.com --client-output client.txt \

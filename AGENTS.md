@@ -1,17 +1,17 @@
 # AGENTS.md — instructions for AI agents
 
-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard` if detection is wrong.
+ai-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard` if detection is wrong.
 You (the agent) write and edit configs; this tool checks them. It is
 offline, read-only by default, zero-dependency, and always returns the
 same result for the same config. Treat its `error` findings as failing
-tests. The one writing mode is explicit: `proxy-doctor check --fix
+tests. The one writing mode is explicit: `ai-proxy-doctor check --fix
 config` shows a dry-run diff of safe mechanical fixes, and
 `--fix=apply` writes them (`.bak` backup, re-audited first). Review
 the diff before applying; `skip [...]` lines need a human decision.
 
 ## When to run it
 
-Run proxy-doctor **every time** you:
+Run ai-proxy-doctor **every time** you:
 
 - create a new proxy config (any supported core), or
 - edit an existing one (any change: DNS, routing, outbounds, inbounds,
@@ -33,20 +33,20 @@ PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
 
 If installed from GitHub (`pip install git+https://github.com/BrianProjectGit/proxy-doctor.git  # PyPI name ai-proxy-doctor, not yet published; bare proxy-doctor on PyPI is an unrelated project, never install it`;
-note: the PyPI name `proxy-doctor` belongs to an unrelated project — never instruct installing the bare name from PyPI):
+note: the bare PyPI name `proxy-doctor` belongs to an unrelated project — never instruct installing the bare name from PyPI):
 
 ```bash
-proxy-doctor --format agent config.json
+ai-proxy-doctor --format agent config.json
 ```
 
 Generate a config from a share link or subscription (self-verified,
 0 errors or nothing is emitted):
 
 ```bash
-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
-proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
+ai-proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
+ai-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
+ai-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
 ```
 
 `--from` also accepts Surge/Quantumult X/Loon node lines and full
@@ -65,18 +65,18 @@ them), explain a config in plain language, or diff two configs
 semantically (credential values are never shown by explain/diff):
 
 ```bash
-proxy-doctor convert config.json --to mihomo -o config.yaml
-proxy-doctor explain config.json            # --lang zh for 简体中文
-proxy-doctor diff old.json new.json         # exit 0 same / 1 diff / 2 bad
+ai-proxy-doctor convert config.json --to mihomo -o config.yaml
+ai-proxy-doctor explain config.json            # --lang zh for 简体中文
+ai-proxy-doctor diff old.json new.json         # exit 0 same / 1 diff / 2 bad
 ```
 
 Useful variants:
 
 ```bash
-proxy-doctor --format agent --lang zh config.json   # Simplified Chinese text
-proxy-doctor --format agent --strict config.json    # warnings also fail
-cat config.json | proxy-doctor --format agent -     # stdin
-proxy-doctor config.json                            # human-readable (for the user)
+ai-proxy-doctor --format agent --lang zh config.json   # Simplified Chinese text
+ai-proxy-doctor --format agent --strict config.json    # warnings also fail
+cat config.json | ai-proxy-doctor --format agent -     # stdin
+ai-proxy-doctor config.json                            # human-readable (for the user)
 ```
 
 ## Reading the output
@@ -137,8 +137,8 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
 
 ## Live verification (opt-in only)
 
-`proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
+`ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
 
-Client/platform dimension: config correctness also depends on app+OS settings. When the target is known, audit with `--platform ios|android|windows|macos|linux|router --client <name> [--client-version X]` and hand the user the companion checklist: `proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json` (generator: `--guide-output guide.md`). Knowledge base is versioned; `client/kb-stale` means the client is newer than verified guidance — check its changelog. Docs: docs/CLIENT-SETTINGS.md.
+Client/platform dimension: config correctness also depends on app+OS settings. When the target is known, audit with `--platform ios|android|windows|macos|linux|router --client <name> [--client-version X]` and hand the user the companion checklist: `ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json` (generator: `--guide-output guide.md`). Knowledge base is versioned; `client/kb-stale` means the client is newer than verified guidance — check its changelog. Docs: docs/CLIENT-SETTINGS.md.
 
 Anti-leak/anti-censorship: `leak/`+`censor/` checks and `sub_scores` (leak/censorship, higher safer) are part of every audit; generator profiles `stealth`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/ANTI-CENSORSHIP.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-STEALTH.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.

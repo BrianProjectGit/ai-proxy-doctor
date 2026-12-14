@@ -8,7 +8,7 @@ Sources (ideas / denominator only -- schema files are NOT bundled here):
 
 Field names, types, enums and required flags are facts about a config
 format; this script extracts those facts at run time from a schema the
-user fetches themselves and compares them with proxy-doctor's own field
+user fetches themselves and compares them with ai-proxy-doctor's own field
 inventories.  No upstream schema file or code is copied into this repo.
 
 Usage:
@@ -46,7 +46,7 @@ from pathlib import Path
 def load_schema(source: str) -> dict:
     if re.match(r"https?://", source):
         req = urllib.request.Request(
-            source, headers={"User-Agent": "proxy-doctor-derive/1"})
+            source, headers={"User-Agent": "ai-proxy-doctor-derive/1"})
         with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310
             return json.loads(resp.read().decode("utf-8"))
     return json.loads(Path(source).read_text(encoding="utf-8"))
@@ -251,7 +251,7 @@ def main(argv=None) -> int:
     parser.add_argument("--core", choices=("sing-box", "mihomo"),
                         required=True)
     parser.add_argument("--repo", default=".",
-                        help="proxy-doctor repo root (default: .)")
+                        help="ai-proxy-doctor repo root (default: .)")
     parser.add_argument("--format", choices=("text", "json", "markdown"),
                         default="text")
     parser.add_argument("--emit-registry", action="store_true",

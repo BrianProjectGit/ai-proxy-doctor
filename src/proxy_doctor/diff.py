@@ -1,6 +1,6 @@
 """Semantic diff: what changed between two configs, not text diff.
 
-``proxy-doctor diff a b`` compares the secret-free semantic summaries
+``ai-proxy-doctor diff a b`` compares the secret-free semantic summaries
 from :mod:`proxy_doctor.explain`: nodes/groups/inbounds added, removed
 or changed field-by-field; routing/DNS rules added, removed or merely
 reordered (order is meaning in a rule list, so a pure reorder is
@@ -323,12 +323,12 @@ def render_diff(diff: dict[str, Any], lang: str = "en") -> str:
 
 
 # --------------------------------------------------------------------------- #
-# CLI: proxy-doctor diff a b [--lang] [--format]  (0 same / 1 diff / 2 bad)
+# CLI: ai-proxy-doctor diff a b [--lang] [--format]  (0 same / 1 diff / 2 bad)
 # --------------------------------------------------------------------------- #
 
 def build_diff_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor diff",
+        prog="ai-proxy-doctor diff",
         description="Semantic diff of two proxy configs: nodes, "
                     "groups, inbounds, routing/DNS rules and modes. "
                     "Formatting and key order are ignored; credential "
@@ -354,7 +354,7 @@ def diff_main(argv: list[str] | None = None) -> int:
 
     args = build_diff_parser().parse_args(argv)
     if args.before == "-" and args.after == "-":
-        print("proxy-doctor diff: only one config can come from stdin",
+        print("ai-proxy-doctor diff: only one config can come from stdin",
               file=sys.stderr)
         return 2
     before, error, core_before = read_config_arg(args.before, args.core)
@@ -365,7 +365,7 @@ def diff_main(argv: list[str] | None = None) -> int:
             print(json.dumps({"ok": False, "error": error},
                              ensure_ascii=False))
         else:
-            print(f"proxy-doctor diff: {error}", file=sys.stderr)
+            print(f"ai-proxy-doctor diff: {error}", file=sys.stderr)
         return 2
     diff = diff_configs(before, after, core_before=core_before,
                         core_after=core_after)

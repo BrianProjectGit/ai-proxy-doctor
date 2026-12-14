@@ -1,9 +1,9 @@
 """Explain mode: what does this config actually do, in plain language?
 
-``proxy-doctor explain config [--lang en|zh]`` summarises a config's
+``ai-proxy-doctor explain config [--lang en|zh]`` summarises a config's
 nodes, groups, inbounds, routing, DNS and modes without auditing it
 (use the default check for problems). The same secret-free semantic
-summary (:func:`summarize_config`) backs ``proxy-doctor diff``.
+summary (:func:`summarize_config`) backs ``ai-proxy-doctor diff``.
 
 Secrets discipline: node credentials (uuid/password/keys) are never
 shown. The summary carries only a short SHA-256 fingerprint of the
@@ -701,16 +701,16 @@ def render_explanation(summary: dict[str, Any], lang: str = "en") -> str:
 
 
 # --------------------------------------------------------------------------- #
-# CLI: proxy-doctor explain config [--core] [--lang] [--format]
+# CLI: ai-proxy-doctor explain config [--core] [--lang] [--format]
 # --------------------------------------------------------------------------- #
 
 def build_explain_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor explain",
+        prog="ai-proxy-doctor explain",
         description="Explain in plain language what a proxy config "
                     "does: nodes, groups, inbounds, routing, DNS and "
                     "modes. Credentials are never shown. This is not "
-                    "an audit; run `proxy-doctor config` for problems.")
+                    "an audit; run `ai-proxy-doctor config` for problems.")
     parser.add_argument("config", help="config path, or - for stdin")
     parser.add_argument(
         "--core", default="auto",
@@ -757,7 +757,7 @@ def explain_main(argv: list[str] | None = None) -> int:
             print(json.dumps({"ok": False, "error": error},
                              ensure_ascii=False))
         else:
-            print(f"proxy-doctor explain: {error}", file=sys.stderr)
+            print(f"ai-proxy-doctor explain: {error}", file=sys.stderr)
         return 2
     summary = summarize_config(config, core=resolved)
     if args.format == "json":

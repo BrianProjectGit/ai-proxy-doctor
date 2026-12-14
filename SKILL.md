@@ -1,9 +1,9 @@
 ---
-name: proxy-doctor
+name: ai-proxy-doctor
 description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard) deterministically — DNS leaks, FakeIP mistakes, split-routing errors, mode inconsistency, dangerous defaults. Use after creating, editing, or converting any such config, and before applying or handing it to the user.
 ---
 
-# proxy-doctor
+# ai-proxy-doctor
 
 Deterministic, offline, read-only-by-default verifier for proxy core configs (sing-box/Xray/TUIC JSON, mihomo/Hysteria2 YAML, WireGuard .conf; core auto-detected, `--core` to force).
 Zero dependencies (Python 3.10+ standard library). You write the config;
@@ -25,7 +25,7 @@ when available. This tool validates intent, not just syntax.
 Config correctness also depends on app+OS toggles (iOS tunnel settings,
 Android per-app, TUN service mode...). When known, add
 `--platform ios|android|windows|macos|linux|router --client <name>`
-to the audit and give the user `proxy-doctor guide --platform ... --client ... config`
+to the audit and give the user `ai-proxy-doctor guide --platform ... --client ... config`
 as the companion checklist. `--client-version` warns when the client
 is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
 
@@ -34,7 +34,7 @@ is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
 1. Run the audit in agent format:
 
    ```bash
-   proxy-doctor --format agent config.json
+   ai-proxy-doctor --format agent config.json
    # from a clone without installing:
    PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
    # install from GitHub (NOT PyPI: that name is an unrelated project):
@@ -49,21 +49,21 @@ is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
    Still failing: stop, show remaining findings, ask the user.
 5. Report: final score, changes made, anything left and why.
 
-Also: `proxy-doctor convert config --to sing-box|mihomo|xray` converts
+Also: `ai-proxy-doctor convert config --to sing-box|mihomo|xray` converts
 between cores via the unified node model (nodes preserved, routing/DNS
 regenerated from the verified template; report its skipped/warning
-lines), `proxy-doctor explain config` summarises what a config does in
-plain language (en/zh, no secrets), and `proxy-doctor diff a b` shows
+lines), `ai-proxy-doctor explain config` summarises what a config does in
+plain language (en/zh, no secrets), and `ai-proxy-doctor diff a b` shows
 the semantic difference (exit 0 same / 1 diff / 2 unreadable).
 
 Exit codes: `0` pass, `1` errors (warnings too with `--strict`),
 `2` unreadable/invalid JSON (output still parses; fix JSON first).
 Add `--lang zh` for Simplified Chinese finding text.
 
-Generating instead of hand-writing: `proxy-doctor generate --from
+Generating instead of hand-writing: `ai-proxy-doctor generate --from
 <link|subscription|node-lines> --core sing-box|mihomo|xray
 --profile split|global|minimal|acl4ssr -o config` and
-`proxy-doctor generate-server --core sing-box|xray|hysteria2 -o
+`ai-proxy-doctor generate-server --core sing-box|xray|hysteria2 -o
 server-config` emit only configs that pass the audit with 0 errors
 (atomic writes, mode 0600, `.bak` kept). Server configs contain
 private keys — never quote them. See docs/generator-v2.md.
@@ -84,6 +84,6 @@ Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)
 
 ## Live verification (opt-in only)
 
-`proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
+`ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
 
 Anti-leak/anti-censorship checks (`leak/`/`censor/`) and sub-scores are included; use `--profile stealth|anti-leak` for hardened generation. See docs/ANTI-LEAK.md and docs/ANTI-CENSORSHIP.md.

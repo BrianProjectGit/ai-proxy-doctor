@@ -1,4 +1,4 @@
-"""Safe auto-fix for proxy-doctor findings (``--fix``).
+"""Safe auto-fix for ai-proxy-doctor findings (``--fix``).
 
 Only mechanical, unambiguous fixes are implemented, each tied to an
 existing check code: a fixer runs only when its finding is present

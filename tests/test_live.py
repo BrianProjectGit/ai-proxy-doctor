@@ -699,13 +699,13 @@ class ConsentAndCliTest(unittest.TestCase):
             code = cli_main(["live", str(self.cfg), "--yes", "--lang", "en",
                              "--skip", "binary,node,dns,fakeip"])
         self.assertEqual(code, 0)
-        self.assertIn("proxy-doctor live:", out.getvalue())
+        self.assertIn("ai-proxy-doctor live:", out.getvalue())
 
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = cli_main(["--live", str(self.cfg)])
         self.assertEqual(code, 2)
-        self.assertIn("proxy-doctor live", err.getvalue())
+        self.assertIn("ai-proxy-doctor live", err.getvalue())
 
     def test_internal_error_becomes_finding(self):
         def explode(node, timeout):

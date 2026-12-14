@@ -1,6 +1,6 @@
 """Multi-core support: core detection, Xray checks, mihomo checks.
 
-proxy-doctor audits configs for several proxy cores with one engine per
+ai-proxy-doctor audits configs for several proxy cores with one engine per
 core and a shared Finding/output layer:
 
 * sing-box  -- checks.py (the original engine)
@@ -11,7 +11,7 @@ core and a shared Finding/output layer:
 * wireguard -- this module (INI .conf; wg-quick)
 * shadowsocks / v2ray -- shadowsocks.py (JSON)
 
-Mihomo configs are YAML and proxy-doctor is zero-dependency, so this
+Mihomo configs are YAML and ai-proxy-doctor is zero-dependency, so this
 module carries a deliberately small YAML subset parser: indentation
 maps/lists, scalars, quoted strings, flow lists/maps, comments. It is
 not a general YAML implementation (no anchors, tags, or multi-line
@@ -523,7 +523,7 @@ def audit_xray(config: Any) -> list[Finding]:
                  f"Part of this config could not be checked "
                  f"({type(exc).__name__}); that section was skipped.",
                  hint="Validate with `xray run -test`; please report this "
-                      "as a proxy-doctor bug.")
+                      "as a ai-proxy-doctor bug.")
     return _finish(sink)
 
 
@@ -1052,7 +1052,7 @@ def audit_mihomo(config: Any) -> list[Finding]:
                      f"Part of this config could not be checked "
                      f"({type(exc).__name__}); that section was skipped.",
                      hint="Validate with `mihomo -t`; please report this "
-                          "as a proxy-doctor bug.")
+                          "as a ai-proxy-doctor bug.")
     return _finish(sink)
 
 
@@ -2692,7 +2692,7 @@ def audit_hysteria2(config: Any) -> list[Finding]:
                  f"Part of this config could not be checked "
                  f"({type(exc).__name__}); that section was skipped.",
                  hint="Validate with `hysteria server/client` config check; "
-                      "please report this as a proxy-doctor bug.")
+                      "please report this as a ai-proxy-doctor bug.")
     return _finish(sink)
 
 
@@ -3033,7 +3033,7 @@ def audit_tuic(config: Any) -> list[Finding]:
                  f"Part of this config could not be checked "
                  f"({type(exc).__name__}); that section was skipped.",
                  hint="Validate against the TUIC client/server config "
-                      "reference; please report this as a proxy-doctor bug.")
+                      "reference; please report this as a ai-proxy-doctor bug.")
     return _finish(sink)
 
 
@@ -3287,7 +3287,7 @@ def audit_wireguard(config: Any) -> list[Finding]:
                  f"Part of this config could not be checked "
                  f"({type(exc).__name__}); that section was skipped.",
                  hint="Validate with `wg-quick strip`; please report this "
-                      "as a proxy-doctor bug.")
+                      "as a ai-proxy-doctor bug.")
     return _finish(sink)
 
 

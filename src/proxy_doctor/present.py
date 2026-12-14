@@ -262,7 +262,7 @@ ZH: dict[str, tuple[str, str, str]] = {
     "clash/mode-rule-late": ("模式规则排得太靠后", "clash_mode 规则前面有大范围规则（比如 geosite/geoip 分流），那部分流量在轮到模式开关之前就已经被决定了，切 Global/Direct 也管不到它们。", "把 clash_mode 规则挪到分流规则前面，靠近 route.rules 顶部。"),
     "clash/mode-rule-shadowed": ("模式规则永远轮不到", "clash_mode 规则前面有一条匹配全部流量的规则，所有流量先被它截走，模式开关切了也没用。", "把 clash_mode 规则挪到那条全匹配规则前面，靠近 route.rules 顶部。"),
     "clash/unknown-mode": ("自定义模式名", "这个模式名不是 Rule/Global/Direct，是你自己起的。自定义模式需要路由规则和 DNS 规则成对出现、方向一致，不然切过去会乱。", "给每个自定义模式都配一条路由规则和一条 DNS 规则，方向（代理还是直连）要一致。"),
-    "config/check-failed": ("有一部分配置没能检查", "这一段配置的写法太异常，检查程序跳过了它，其他部分照常检查了。", "先用 sing-box check 验证这份配置；如果配置本身没问题，这可能是 proxy-doctor 的 bug，欢迎反馈。"),
+    "config/check-failed": ("有一部分配置没能检查", "这一段配置的写法太异常，检查程序跳过了它，其他部分照常检查了。", "先用 sing-box check 验证这份配置；如果配置本身没问题，这可能是 ai-proxy-doctor 的 bug，欢迎反馈。"),
     "config/findings-truncated": ("问题太多，列不完", "发现的问题超过了上限，后面的先省略了。", "先把已经列出的问题改掉，再重新跑一次。"),
     "config/not-object": ("配置不是一个 JSON 对象", "文件最外层不是一个 { } 对象，sing-box 读不了这样的配置。", "确保整个文件是一个 JSON 对象，配置项都写在最外层的大括号里面。"),
     "dns/cache-capacity-huge": ("DNS 缓存开得太大了", "cache_capacity 非常大，每条缓存都要占内存，在 iPhone 上内存限制很严，容易被系统杀掉。", "改小一点，或者删掉这一行用默认值。"),

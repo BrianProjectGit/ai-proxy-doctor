@@ -35,7 +35,7 @@ class RenameCompatTest(unittest.TestCase):
 
     def test_version_is_0120(self):
         import proxy_doctor
-        self.assertEqual(proxy_doctor.__version__, "0.15.6")
+        self.assertEqual(proxy_doctor.__version__, "0.16.0")
 
 
 class DetectTest(unittest.TestCase):
@@ -157,7 +157,7 @@ class MihomoTest(unittest.TestCase):
     def test_yaml_example_clean_via_cli(self):
         code, out, _ = run(str(EXAMPLES / "mihomo-config.yaml"))
         self.assertEqual(code, 0)
-        self.assertIn("proxy-doctor:", out)
+        self.assertIn("ai-proxy-doctor:", out)
         self.assertIn("score 100/100", out)
 
     def test_yaml_parser_shapes(self):
@@ -207,7 +207,7 @@ class CliCoreTest(unittest.TestCase):
                            str(EXAMPLES / "xray-config.json"))
         payload = json.loads(out)
         self.assertEqual(payload["core"], "xray")
-        self.assertEqual(payload["tool"]["name"], "proxy-doctor")
+        self.assertEqual(payload["tool"]["name"], "ai-proxy-doctor")
         self.assertEqual(code, 0)
 
     def test_explicit_core_override(self):

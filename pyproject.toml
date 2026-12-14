@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-proxy-doctor"
-version = "0.15.6"
+version = "0.16.0"
 description = "Deterministic verifier for AI-generated proxy configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray): DNS leaks, FakeIP, split routing, mode consistency"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "proxy-doctor contributors" }]
+authors = [{ name = "ai-proxy-doctor contributors" }]
 keywords = ["sing-box", "mihomo", "clash", "xray", "hysteria2", "tuic", "wireguard", "shadowsocks", "v2ray", "dns", "fakeip", "proxy", "audit", "cli", "ai-agent", "llm", "verification"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -26,8 +26,7 @@ dependencies = []
 test = ["pytest>=7"]
 
 [project.scripts]
-proxy-doctor = "proxy_doctor.cli:main"
-sing-box-doctor = "proxy_doctor.cli:main"
+ai-proxy-doctor = "proxy_doctor.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/BrianProjectGit/proxy-doctor"

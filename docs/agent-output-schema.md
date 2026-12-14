@@ -3,7 +3,7 @@
 The stable, versioned JSON contract for AI agents. Produced by:
 
 ```bash
-proxy-doctor --format agent [--lang en|zh] [--strict] config.json
+ai-proxy-doctor --format agent [--lang en|zh] [--strict] config.json
 ```
 
 Guarantees:
@@ -23,7 +23,7 @@ Guarantees:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `schema_version` | string | Schema version, currently `"1.0"` |
-| `tool.name` | string | Always `"proxy-doctor"` |
+| `tool.name` | string | Always `"ai-proxy-doctor"` |
 | `tool.version` | string | Tool version, e.g. `"0.5.0"` |
 | `ok` | bool | True when no errors (and no warnings under `--strict`) |
 | `source` | string | Config path as given (`"-"` for stdin) |
@@ -84,7 +84,7 @@ released):
 {
   "schema_version": "1.0",
   "core": "sing-box | mihomo | xray (detected or --core)",
-  "tool": { "name": "proxy-doctor", "version": "0.5.0" },
+  "tool": { "name": "ai-proxy-doctor", "version": "0.5.0" },
   "ok": false,
   "source": "examples/bad-config.json",
   "score": 70,

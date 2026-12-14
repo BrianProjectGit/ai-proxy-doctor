@@ -1,4 +1,4 @@
-"""Opt-in LIVE verification for proxy configs (``proxy-doctor live``).
+"""Opt-in LIVE verification for proxy configs (``ai-proxy-doctor live``).
 
 The static audit (the default command) is offline and deterministic:
 it infers problems from config logic alone.  This module is the
@@ -86,7 +86,7 @@ DEFAULT_FOREIGN_DOMAIN = "en.wikipedia.org"
 
 LIVE_SECTIONS = ("binary", "node", "egress", "dns", "fakeip")
 
-_USER_AGENT = f"proxy-doctor/{__version__} live-check"
+_USER_AGENT = f"ai-proxy-doctor/{__version__} live-check"
 _MAX_BODY = 128 * 1024
 _MAX_BINARY_OUTPUT = 1500
 
@@ -278,7 +278,7 @@ class LiveReport:
         return {
             "schema_version": "1.0",
             "mode": "live",
-            "tool": {"name": "proxy-doctor", "version": __version__},
+            "tool": {"name": "ai-proxy-doctor", "version": __version__},
             "core": self.core,
             "ok": self.ok,
             "source": self.source,
@@ -965,9 +965,9 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
     lines.append(_t(
         lang,
         "No config contents, UUIDs, passwords or keys are sent by "
-        "proxy-doctor in any probe, and no credentials are used "
+        "ai-proxy-doctor in any probe, and no credentials are used "
         "(local proxy inbounds requiring auth are skipped).",
-        "proxy-doctor 的任何探测都不会发送配置内容、UUID、密码或密钥，"
+        "ai-proxy-doctor 的任何探测都不会发送配置内容、UUID、密码或密钥，"
         "也不会使用任何凭据（需要认证的本地代理入站会被跳过）。"))
     if "binary" not in o.skip:
         spec = _BINARY_SPECS.get(plan.core, ([], None))
@@ -998,10 +998,10 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
                 lang,
                 f"- Local only: run `{' '.join(argv or [])}` using "
                 f"{which_en} (that binary is an external program; "
-                "proxy-doctor sends it nothing over the network, but "
+                "ai-proxy-doctor sends it nothing over the network, but "
                 "cannot control what it itself does).",
                 f"- 仅本地：使用{which_zh}运行 `{' '.join(argv or [])}`"
-                "（该二进制是外部程序；proxy-doctor 不向它发送任何网络"
+                "（该二进制是外部程序；ai-proxy-doctor 不向它发送任何网络"
                 "数据，但无法控制它自身的行为）。"))
     if "node" not in o.skip:
         for node in plan.nodes:
@@ -1230,11 +1230,11 @@ def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
             f"No validate-only mode for {plan.core}",
             f"{plan.core} 没有只验证不运行的模式",
             f"{plan.core} binaries start a client/server instead of "
-            "validating and exiting, so proxy-doctor does not run one. "
+            "validating and exiting, so ai-proxy-doctor does not run one. "
             "Static checks plus the node/egress/DNS probes are the "
             "evidence available here.",
             f"{plan.core} 的二进制会启动客户端/服务端而不是验证后退出，"
-            "因此 proxy-doctor 不运行它。这里的证据来自静态检查和"
+            "因此 ai-proxy-doctor 不运行它。这里的证据来自静态检查和"
             "节点/出口/DNS 探测。",
             hint_en="Start the core yourself and use the egress/DNS "
                     "probes against its local inbound.",
@@ -1543,9 +1543,9 @@ def _check_egress(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
             "Local proxy inbound requires auth; skipped",
             "本地代理入站需要认证；已跳过",
             f"Inbound {proxy.host}:{proxy.port} requires "
-            "authentication and proxy-doctor does not send "
+            "authentication and ai-proxy-doctor does not send "
             "credentials, so the via-proxy egress was not fetched.",
-            f"入站 {proxy.host}:{proxy.port} 需要认证，而 proxy-doctor "
+            f"入站 {proxy.host}:{proxy.port} 需要认证，而 ai-proxy-doctor "
             "不发送凭据，因此没有查经代理的出口。",
             path=proxy.path))
     else:
@@ -1717,13 +1717,13 @@ def _check_dns(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
             "The evidence is in your authoritative server's logs: "
             "the source IP that asked for the config-path name is "
             "the resolver the core actually used; if it is your "
-            "ISP/system resolver, DNS is leaking. proxy-doctor "
+            "ISP/system resolver, DNS is leaking. ai-proxy-doctor "
             "cannot see those logs and does not guess.",
             f"已通过配置 DNS 路径发送 '{names['config_path']}'，"
             f"通过系统解析器发送 '{names['system']}'。证据在你的权威"
             "服务器日志中：查询配置路径域名的来源 IP 就是核心实际"
             "使用的解析器；若它是你的 ISP/系统解析器，说明 DNS 在泄漏。"
-            "proxy-doctor 看不到那些日志，也不会猜测。",
+            "ai-proxy-doctor 看不到那些日志，也不会猜测。",
             hint_en="Compare the two source IPs in the authoritative "
                     "logs; they should differ, and the config-path "
                     "one should be your configured resolver's egress.",
@@ -2040,10 +2040,10 @@ def run_live(plan: LivePlan, deps: LiveDeps | None = None) -> LiveReport:
                 "实时检查意外失败",
                 f"The {section} live check raised "
                 f"{type(exc).__name__}: {exc}. This is a "
-                "proxy-doctor bug or an environment problem, not "
+                "ai-proxy-doctor bug or an environment problem, not "
                 "evidence about the config.",
                 f"{section} 实时检查抛出 {type(exc).__name__}：{exc}。"
-                "这是 proxy-doctor 的 bug 或环境问题，"
+                "这是 ai-proxy-doctor 的 bug 或环境问题，"
                 "不是关于配置的证据。")],
                 {"error": f"{type(exc).__name__}: {exc}"}))
     return LiveReport(core=plan.core, source=plan.source,
@@ -2490,7 +2490,7 @@ def _system_resolve(name: str, timeout: float) -> list[str]:
             outcome["error"] = exc
 
     thread = threading.Thread(target=work, daemon=True,
-                              name="proxy-doctor-system-resolve")
+                              name="ai-proxy-doctor-system-resolve")
     thread.start()
     thread.join(timeout)
     if thread.is_alive():
@@ -2502,12 +2502,12 @@ def _system_resolve(name: str, timeout: float) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# CLI: proxy-doctor live config [options]
+# CLI: ai-proxy-doctor live config [options]
 # --------------------------------------------------------------------------- #
 
 def build_live_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor live",
+        prog="ai-proxy-doctor live",
         description=(
             "Opt-in LIVE verification: network evidence, not config "
             "inference. Runs the core binary's validate-only mode if "
@@ -2594,8 +2594,8 @@ def _print_live_text(report: LiveReport, lang: str) -> None:
                "summary": "总结", "errors": "个错误",
                "warnings": "个警告", "info": "个提示"},
     }[lang]
-    print(_t(lang, f"proxy-doctor live: {report.source} [{report.core}]",
-             f"proxy-doctor 实时检查：{report.source} [{report.core}]"))
+    print(_t(lang, f"ai-proxy-doctor live: {report.source} [{report.core}]",
+             f"ai-proxy-doctor 实时检查：{report.source} [{report.core}]"))
     for check in report.checks:
         print(f"[{check.id}] {check.status}")
         for finding in check.findings:
@@ -2617,7 +2617,7 @@ def live_main(argv: list[str] | None = None,
               deps: LiveDeps | None = None,
               input_fn: Callable[[str], str] | None = None,
               isatty: Callable[[], bool] | None = None) -> int:
-    """Entry point for `proxy-doctor live ...`.
+    """Entry point for `ai-proxy-doctor live ...`.
 
     Exit codes: 0 no errors (warnings allowed unless --strict),
     1 errors found, 2 unreadable config / bad options / consent
@@ -2640,14 +2640,14 @@ def live_main(argv: list[str] | None = None,
         core_binary=args.core_binary)
     error = options.validate()
     if error:
-        print(f"proxy-doctor live: {error}", file=sys.stderr)
+        print(f"ai-proxy-doctor live: {error}", file=sys.stderr)
         return 2
     config, load_error, core = _load_config(args.config, args.core)
     if load_error:
         if fmt in ("json", "agent"):
             print(json.dumps({
                 "schema_version": "1.0", "mode": "live",
-                "tool": {"name": "proxy-doctor", "version": __version__},
+                "tool": {"name": "ai-proxy-doctor", "version": __version__},
                 "core": core, "ok": False, "source": args.config,
                 "error": load_error, "disclosure": [], "checks": [],
                 "findings": [],
@@ -2655,7 +2655,7 @@ def live_main(argv: list[str] | None = None,
                             "next_actions": [], "checks": {}},
             }, ensure_ascii=False, indent=2))
         else:
-            print(f"proxy-doctor live: {load_error}", file=sys.stderr)
+            print(f"ai-proxy-doctor live: {load_error}", file=sys.stderr)
         return 2
     deps = deps or LiveDeps()
     config_path = None if args.config == "-" else args.config
@@ -2690,7 +2690,7 @@ def live_main(argv: list[str] | None = None,
             if fmt in ("json", "agent"):
                 print(json.dumps({
                     "schema_version": "1.0", "mode": "live",
-                    "tool": {"name": "proxy-doctor",
+                    "tool": {"name": "ai-proxy-doctor",
                              "version": __version__},
                     "core": core, "ok": False, "source": args.config,
                     "error": "consent-required: " + message,

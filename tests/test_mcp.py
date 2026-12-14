@@ -45,7 +45,7 @@ class HandshakeTest(unittest.TestCase):
             "clientInfo": {"name": "test", "version": "1"}})
         result = response["result"]
         self.assertEqual(result["protocolVersion"], "2025-06-18")
-        self.assertEqual(result["serverInfo"]["name"], "proxy-doctor")
+        self.assertEqual(result["serverInfo"]["name"], "ai-proxy-doctor")
         self.assertIn("tools", result["capabilities"])
         # Unsupported version: offer ours, client decides.
         response = rpc("initialize", {"protocolVersion": "1999-01-01"})

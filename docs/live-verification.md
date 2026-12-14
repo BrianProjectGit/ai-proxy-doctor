@@ -1,4 +1,4 @@
-# Live verification (`proxy-doctor live`)
+# Live verification (`ai-proxy-doctor live`)
 
 Opt-in network evidence, separate from the static audit on purpose:
 the static audit is offline/deterministic config-logic inference and
@@ -8,7 +8,7 @@ There is no `--live` flag on check — passing one prints a pointer to
 this subcommand.
 
 ```bash
-proxy-doctor live config [--core X] [--timeout N] [--egress|--egress-url URL]
+ai-proxy-doctor live config [--core X] [--timeout N] [--egress|--egress-url URL]
                          [--dns-test-domain DOMAIN] [--cn-domain DOMAIN]
                          [--foreign-domain DOMAIN] [--max-nodes N]
                          [--skip binary,node,egress,dns,fakeip]

@@ -30,7 +30,7 @@ class AgentFormatTests(unittest.TestCase):
         doc = json.loads(out)
         self.assertEqual(doc["schema_version"], AGENT_SCHEMA_VERSION)
         self.assertEqual(doc["tool"],
-                         {"name": "proxy-doctor", "version": __version__})
+                         {"name": "ai-proxy-doctor", "version": __version__})
         self.assertIs(doc["ok"], False)
         self.assertIsInstance(doc["score"], int)
         for key in ("errors", "warnings", "info", "next_actions"):
@@ -141,7 +141,7 @@ class AgentFilesTests(unittest.TestCase):
     def test_skill_frontmatter(self):
         text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(text.startswith("---"))
-        self.assertIn("name: proxy-doctor", text)
+        self.assertIn("name: ai-proxy-doctor", text)
         self.assertIn("description:", text)
 
     def test_agents_md_covers_loop_and_donts(self):

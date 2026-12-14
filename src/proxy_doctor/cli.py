@@ -1,4 +1,4 @@
-"""Command-line interface for proxy-doctor (multi-core verifier)."""
+"""Command-line interface for ai-proxy-doctor (multi-core verifier)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ _ICONS = {Severity.ERROR: "✗", Severity.WARN: "⚠", Severity.INFO: "ℹ"}
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor",
+        prog="ai-proxy-doctor",
         description=(
             "Deterministic verifier for proxy core configs (sing-box, "
             "mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, "
@@ -27,32 +27,32 @@ def build_parser() -> argparse.ArgumentParser:
             "FakeIP misconfiguration, split-routing mistakes, mode "
             "inconsistency, and dangerous defaults. "
             "Agents: use --format agent (see AGENTS.md). "
-            "Subcommands: `proxy-doctor check [--fix[=apply]] config` "
+            "Subcommands: `ai-proxy-doctor check [--fix[=apply]] config` "
             "audits a config (the default; 'check' may be omitted) and "
             "with --fix shows a unified diff of safe mechanical fixes "
             "(--fix=apply writes them, keeping a .bak backup); "
-            "`proxy-doctor generate --from <link|file|url|-> "
+            "`ai-proxy-doctor generate --from <link|file|url|-> "
             "--core sing-box|mihomo|xray "
             "--profile split|global|minimal|acl4ssr "
             "--platform ios|android|desktop` generates a config from a "
             "share link, subscription, or Surge/Quantumult X/Loon node "
             "lines and self-verifies it (0 audit errors or nothing is "
             "emitted; writes are atomic with a .bak backup); "
-            "`proxy-doctor generate-server --core sing-box|xray|"
+            "`ai-proxy-doctor generate-server --core sing-box|xray|"
             "hysteria2` generates a Reality/Hysteria2 server config "
             "with fresh secret keys. "
-            "Subcommand: `proxy-doctor mcp` runs a zero-dependency MCP "
+            "Subcommand: `ai-proxy-doctor mcp` runs a zero-dependency MCP "
             "server on stdio (tools: check_config, generate_config, "
             "convert_config, explain_config, diff_configs, "
             "list_checks, explain_check). "
-            "Subcommands: `proxy-doctor convert config --to "
+            "Subcommands: `ai-proxy-doctor convert config --to "
             "sing-box|mihomo|xray` converts between cores via the "
             "unified node model (nodes preserved, routing/DNS "
             "regenerated from the verified template, 0 audit errors "
-            "or nothing is emitted); `proxy-doctor explain config` "
+            "or nothing is emitted); `ai-proxy-doctor explain config` "
             "summarises in plain language what a config does "
             "(routing/DNS/modes, en/zh, no secrets shown); "
-            "`proxy-doctor diff a b` shows the semantic difference "
+            "`ai-proxy-doctor diff a b` shows the semantic difference "
             "(nodes/rules/DNS), not a text diff."
         ),
     )
@@ -191,7 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--live",
         action="store_true",
         help="not a check flag: live network verification is the "
-             "separate opt-in subcommand `proxy-doctor live config` "
+             "separate opt-in subcommand `ai-proxy-doctor live config` "
              "(the static audit stays offline/deterministic); "
              "passing --live here only prints that pointer",
     )
@@ -377,7 +377,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
             break
     payload: dict = {
         "schema_version": AGENT_SCHEMA_VERSION,
-        "tool": {"name": "proxy-doctor", "version": __version__},
+        "tool": {"name": "ai-proxy-doctor", "version": __version__},
         "core": core,
         "ok": ok,
         "source": sanitize_text(source, limit=500),
@@ -457,7 +457,7 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
 
     labels = _LABELS[lang]
     counts = _summary(findings)
-    print(_paint(f"proxy-doctor: {sanitize_text(source, limit=500)}",
+    print(_paint(f"ai-proxy-doctor: {sanitize_text(source, limit=500)}",
                  "cyan", color, bold=True))
     shown = [f for f in findings if not quiet or f.severity is Severity.ERROR]
     if not shown:
@@ -559,20 +559,20 @@ def _run_fix(args) -> int:
 
     mode = args.fix
     if args.write and args.dry_run:
-        print("proxy-doctor: --write and --dry-run conflict",
+        print("ai-proxy-doctor: --write and --dry-run conflict",
               file=sys.stderr)
         return 2
     if args.write:
         mode = "apply"
     if args.dry_run:
         if mode == "apply":
-            print("proxy-doctor: --fix=apply and --dry-run conflict",
+            print("ai-proxy-doctor: --fix=apply and --dry-run conflict",
                   file=sys.stderr)
             return 2
         mode = "dry-run"
     as_json = args.json or args.format in ("json", "agent")
     if mode == "apply" and args.config == "-":
-        print("proxy-doctor: --fix=apply cannot write to stdin; "
+        print("ai-proxy-doctor: --fix=apply cannot write to stdin; "
               "save the config to a file first", file=sys.stderr)
         return 2
     try:
@@ -583,7 +583,7 @@ def _run_fix(args) -> int:
         else:
             raw = Path(args.config).read_bytes()
     except OSError as exc:
-        print(f"proxy-doctor: cannot read {args.config}: "
+        print(f"ai-proxy-doctor: cannot read {args.config}: "
               f"{exc.strerror or exc}", file=sys.stderr)
         return 2
     try:
@@ -592,7 +592,7 @@ def _run_fix(args) -> int:
         if raw.startswith(b"\xef\xbb\xbf"):
             text = "﻿" + text
     except UnicodeDecodeError as exc:
-        print(f"proxy-doctor: cannot read {args.config}: not valid "
+        print(f"ai-proxy-doctor: cannot read {args.config}: not valid "
               f"UTF-8 ({exc.reason} at byte {exc.start})",
               file=sys.stderr)
         return 2
@@ -605,7 +605,7 @@ def _run_fix(args) -> int:
             print(json.dumps({"ok": False, "error": str(exc)},
                              ensure_ascii=False))
         else:
-            print(f"proxy-doctor: {exc} in {args.config}",
+            print(f"ai-proxy-doctor: {exc} in {args.config}",
                   file=sys.stderr)
         return 2
     backup = None
@@ -613,7 +613,7 @@ def _run_fix(args) -> int:
         try:
             backup = apply_fix(args.config, result)
         except OSError as exc:
-            print(f"proxy-doctor: cannot write {args.config}: "
+            print(f"ai-proxy-doctor: cannot write {args.config}: "
                   f"{exc.strerror or exc}", file=sys.stderr)
             return 2
     before, after = result.counts(result.before), \
@@ -646,7 +646,7 @@ def _run_fix(args) -> int:
     if not args.quiet:
         label = "dry-run, nothing written" if mode == "dry-run" \
             else "apply"
-        print(f"proxy-doctor --fix ({label}): {args.config} "
+        print(f"ai-proxy-doctor --fix ({label}): {args.config} "
               f"[{result.core}]")
         for fix in result.fixes:
             print(f"  fix [{fix.code}] {fix.path}: {fix.description}")
@@ -699,15 +699,15 @@ def _main(argv: list[str] | None = None) -> int:
         effective = effective[1:]
     args = build_parser().parse_args(_normalize_argv(effective))
     if getattr(args, "live", False):
-        print("proxy-doctor: live verification is a separate opt-in "
+        print("ai-proxy-doctor: live verification is a separate opt-in "
               "subcommand, so the static audit stays offline: "
-              f"proxy-doctor live {args.config} "
+              f"ai-proxy-doctor live {args.config} "
               "[--egress] [--dns-test-domain DOMAIN] [--yes]",
               file=sys.stderr)
         return 2
     if args.fix or args.write or args.dry_run:
         if not args.fix:
-            print("proxy-doctor: --write/--dry-run need --fix",
+            print("ai-proxy-doctor: --write/--dry-run need --fix",
                   file=sys.stderr)
             return 2
         return _run_fix(args)
@@ -724,7 +724,7 @@ def _main(argv: list[str] | None = None) -> int:
         elif as_json:
             print(json.dumps({"ok": False, "error": error}, ensure_ascii=False))
         else:
-            print(f"proxy-doctor: {error}", file=sys.stderr)
+            print(f"ai-proxy-doctor: {error}", file=sys.stderr)
         return 2
 
     findings = audit_config(config, core=resolved_core)

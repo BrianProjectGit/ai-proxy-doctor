@@ -1,12 +1,12 @@
-# proxy-doctor 多核心计划
+# ai-proxy-doctor 多核心计划
 
-> 2026-12-14 更名：sing-box-doctor → **proxy-doctor**。原因很简单：
+> 2026-12-14 更名：sing-box-doctor → **ai-proxy-doctor**。原因很简单：
 > AI 写的配置不只有 sing-box。mihomo、Xray 同样是 AI 生成配置的
 > 重灾区，验证器应该一个工具全覆盖，而不是每个核心一个工具。
 
 ## 定位不变
 
-AI 负责生成和修改配置，proxy-doctor 负责确定性验证：同一份配置
+AI 负责生成和修改配置，ai-proxy-doctor 负责确定性验证：同一份配置
 跑一百次结果一样，规则写死在代码里可逐条审查。error 清零才算
 完成。人只看最后评分。输出层（颜色、小白文案、英文+简体中文、
 `--format agent` 稳定 JSON）所有核心共用，AI 学一次用法即可。

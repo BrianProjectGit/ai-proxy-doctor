@@ -1,4 +1,4 @@
-"""MCP server (stdio, zero-dependency): proxy-doctor as agent tools.
+"""MCP server (stdio, zero-dependency): ai-proxy-doctor as agent tools.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC
 2.0 on stdin/stdout (the stdio transport): ``initialize`` handshake,
@@ -9,7 +9,7 @@ stdout; diagnostics, if any, go to stderr.
 Tools (all read-only, offline, deterministic):
 
 * ``check_config``   -- config text (+ core/lang) -> agent-format JSON
-  (same schema as ``proxy-doctor --format agent``).
+  (same schema as ``ai-proxy-doctor --format agent``).
 * ``generate_config`` -- share-link / subscription *text* (+
   core/profile/platform) -> generated config + audit score.  URLs are
   never fetched here: pass the subscription body as text, so the MCP
@@ -66,7 +66,7 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Audit a proxy core config (sing-box, mihomo, Xray, "
             "Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray) given as "
-            "text. Returns the proxy-doctor agent JSON: ok, score "
+            "text. Returns the ai-proxy-doctor agent JSON: ok, score "
             "0-100, summary with next_actions, and findings with "
             "stable codes, problem, fix and example. Treat error "
             "findings as failing tests; fix and re-check until "
@@ -160,7 +160,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "list_checks",
         "title": "List check codes",
         "description": (
-            "List proxy-doctor check codes (stable IDs such as "
+            "List ai-proxy-doctor check codes (stable IDs such as "
             "dns/plaintext-via-direct or shadowsocks/method-unknown), "
             "optionally filtered by core or code prefix. Use "
             "explain_check for the full text of one code."),
@@ -691,7 +691,7 @@ def _initialize(request_id: Any, params: Any) -> dict:
     return _result(request_id, {
         "protocolVersion": negotiated,
         "capabilities": {"tools": {"listChanged": False}},
-        "serverInfo": {"name": "proxy-doctor", "version": __version__},
+        "serverInfo": {"name": "ai-proxy-doctor", "version": __version__},
         "instructions": (
             "Deterministic verifier for proxy configs. After writing "
             "or editing a config, call check_config and fix error "
@@ -762,7 +762,7 @@ def handle_message(message: Any) -> dict | None:
     except _InvalidParams as exc:
         return _error(request_id, -32602, str(exc))
     except Exception as exc:  # noqa: BLE001 - never crash the server
-        print(f"proxy-doctor mcp: internal error: {type(exc).__name__}",
+        print(f"ai-proxy-doctor mcp: internal error: {type(exc).__name__}",
               file=sys.stderr)
         return _error(request_id, -32603, "internal error")
 
@@ -799,7 +799,7 @@ def serve(in_stream: Any = None, out_stream: Any = None) -> int:
         try:
             response = handle_line(line)
         except Exception as exc:  # noqa: BLE001 - last-resort guard
-            print(f"proxy-doctor mcp: internal error: "
+            print(f"ai-proxy-doctor mcp: internal error: "
                   f"{type(exc).__name__}", file=sys.stderr)
             response = _error(None, -32603, "internal error")
         if response is None:
@@ -821,14 +821,14 @@ def serve(in_stream: Any = None, out_stream: Any = None) -> int:
                 return 0
 
 
-_USAGE = """usage: proxy-doctor mcp
+_USAGE = """usage: ai-proxy-doctor mcp
 
-Run the proxy-doctor MCP server on stdio (newline-delimited JSON-RPC
+Run the ai-proxy-doctor MCP server on stdio (newline-delimited JSON-RPC
 2.0). Tools: check_config, generate_config, convert_config, explain_config,
 diff_configs, list_checks, explain_check.
 Point an MCP client at this command, e.g.:
 
-  {"mcpServers": {"proxy-doctor": {"command": "proxy-doctor",
+  {"mcpServers": {"ai-proxy-doctor": {"command": "ai-proxy-doctor",
                                    "args": ["mcp"]}}}
 """
 
@@ -839,7 +839,7 @@ def mcp_main(argv: list[str] | None = None) -> int:
         sys.stdout.write(_USAGE)
         return 0
     if args:
-        print(f"proxy-doctor mcp: unexpected arguments: "
+        print(f"ai-proxy-doctor mcp: unexpected arguments: "
               f"{' '.join(args)}", file=sys.stderr)
         sys.stderr.write(_USAGE)
         return 2

@@ -1,6 +1,6 @@
 # Live 实测隐私说明
 
-`proxy-doctor live` 是**可选**的网络实测：默认静态审计永不碰网络；
+`ai-proxy-doctor live` 是**可选**的网络实测：默认静态审计永不碰网络；
 live 运行前逐项披露将离开机器的内容，无 `--yes` 需人工确认，
 非交互无 `--yes` 直接中止。本文档说明每个端点的运营方、发送内容、
 运营方能看到什么，以及如何自托管替代。
@@ -9,9 +9,9 @@ live 运行前逐项披露将离开机器的内容，无 `--yes` 需人工确认
 
 | 用途 | 默认端点 | 运营方 | 发送内容 | 运营方能看到 |
 |---|---|---|---|---|
-| 出口 IP（`--egress` 才启用） | `https://1.1.1.1/cdn-cgi/trace`，备用 `https://cloudflare.com/cdn-cgi/trace` | Cloudflare（大型网络运营商） | 一个 HTTPS GET，User-Agent `proxy-doctor/<version> live-check`，无 cookie/认证 | 请求来源 IP（即要测的出口 IP）、时间、User-Agent。响应为极简 key=value（ip/loc 等） |
+| 出口 IP（`--egress` 才启用） | `https://1.1.1.1/cdn-cgi/trace`，备用 `https://cloudflare.com/cdn-cgi/trace` | Cloudflare（大型网络运营商） | 一个 HTTPS GET，User-Agent `ai-proxy-doctor/<version> live-check`，无 cookie/认证 | 请求来源 IP（即要测的出口 IP）、时间、User-Agent。响应为极简 key=value（ip/loc 等） |
 | DNS 受限对比参考解析器（配置无 DoH 且无 `--dns-test-domain` 时） | `https://cloudflare-dns.com/dns-query`、`https://dns.quad9.net/dns-query` | Cloudflare；Quad9（注重隐私的非营利组织） | DoH POST 查询抽查域名（默认 `en.wikipedia.org`）的 A 记录 | 查询域名、来源 IP、时间 |
-| DNS 金标准（`--dns-test-domain`） | 你自己的权威服务器 | 你 | 两个随机子域名查询：一个经配置 DNS 路径、一个经系统解析器 | 只有你的权威日志能看到来源解析器 IP；proxy-doctor 看不到日志、不猜测 |
+| DNS 金标准（`--dns-test-domain`） | 你自己的权威服务器 | 你 | 两个随机子域名查询：一个经配置 DNS 路径、一个经系统解析器 | 只有你的权威日志能看到来源解析器 IP；ai-proxy-doctor 看不到日志、不猜测 |
 | FakeIP 抽查 | 本地 DNS 入站（你的核心） | 你 | UDP DNS A 查询抽查域名：默认国内 `www.gov.cn`、国外 `en.wikipedia.org`（低追踪选择，可 `--cn-domain/--foreign-domain` 覆盖） | 核心按其规则查询上游时，上游解析器看到该域名 |
 | 节点连通性 | 配置中的节点地址 | 节点运营方 | 裸 TCP 连接（TLS 节点加 ClientHello，含 SNI）；不发送任何凭证 | 来源 IP、时间、SNI |
 
@@ -45,7 +45,7 @@ DNS 泄漏的金标准始终是**你自己域名的权威日志**；参考 DoH �
 location /ip { return 200 "ip=$remote_addr\n"; }
 ```
 
-然后 `proxy-doctor live config --egress-url https://your.example/ip`。
+然后 `ai-proxy-doctor live config --egress-url https://your.example/ip`。
 此时只有你的服务器看到查询。注意端点 URL 不得含凭证。
 
 ## 反馈闭环

@@ -1,4 +1,4 @@
-# proxy-doctor 样本与检查扩展调研（2026-12-14）
+# ai-proxy-doctor 样本与检查扩展调研（2026-12-14）
 
 > 目的：Chief 指出当前 215 条检查太少（sing-box 113、Hysteria2 32、WireGuard 21、TUIC 18、Xray 16、mihomo 15）。本文件汇总官方字段清单、样本配置来源、野外误配与候选新检查，作为扩充依据。仅调研，未改代码。示例全部脱敏（`example.com`、占位 UUID/密码），不含真实节点、订阅或凭据。
 >

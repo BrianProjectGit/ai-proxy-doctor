@@ -1,4 +1,4 @@
-# proxy-doctor 🩺
+# ai-proxy-doctor 🩺
 
 [English](README.md) | **简体中文**
 
@@ -8,24 +8,24 @@
 
 **给 AI 生成的代理配置做确定性验证——sing-box、mihomo（Clash.Meta）、Xray、Hysteria2、TUIC、WireGuard、Shadowsocks、V2Ray，共 8 个核心。**
 
-现在写配置的是 AI。它不会打错字，但会编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则配得自相矛盾，还自信满满。核心自己的检查（`sing-box check`、`xray run -test`、`mihomo -t`）只能告诉你配置能不能解析。proxy-doctor 是循环里那个"不是 AI"的检查：同一份配置，永远同一个结论——DNS 泄漏、FakeIP 冲突、分流错误、Clash 模式不一致、危险的默认设置。
+现在写配置的是 AI。它不会打错字，但会编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则配得自相矛盾，还自信满满。核心自己的检查（`sing-box check`、`xray run -test`、`mihomo -t`）只能告诉你配置能不能解析。ai-proxy-doctor 是循环里那个"不是 AI"的检查：同一份配置，永远同一个结论——DNS 泄漏、FakeIP 冲突、分流错误、Clash 模式不一致、危险的默认设置。
 
-- 🤖 **为 AI agent 而建**：稳定的版本化 JSON（`--format agent`）、按优先级排好的 `next_actions`、[AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md) + [llms.txt](llms.txt)，以及零依赖 MCP 服务器（`proxy-doctor mcp`）
+- 🤖 **为 AI agent 而建**：稳定的版本化 JSON（`--format agent`）、按优先级排好的 `next_actions`、[AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md) + [llms.txt](llms.txt)，以及零依赖 MCP 服务器（`ai-proxy-doctor mcp`）
 - 🔒 **零依赖**：纯 Python 3.10+ 标准库
 - 🕵️ **静态审计离线只读**：默认检查不联网、不改配置、不回显密钥（发现结果会脱敏并过滤终端转义）。会写文件/联网的模式（`--fix=apply`、`generate`、`live`、拉订阅）都是明确的显式开启，见下文
 - 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
 - 🧪 **适合 CI**：退出码 0 通过 / 1 有错误 / 2 读不了或参数不对
-- 📱 **懂客户端与平台**：42 个客户端、99 个客户端×平台指南组合，带证据等级（见下方诚实说明），`--platform/--client/--client-version` 检查与配套设置指南（`proxy-doctor guide`）。文档：[docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md)
+- 📱 **懂客户端与平台**：42 个客户端、99 个客户端×平台指南组合，带证据等级（见下方诚实说明），`--platform/--client/--client-version` 检查与配套设置指南（`ai-proxy-doctor guide`）。文档：[docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md)
 - 🛡️ **防泄漏 + 抗审查**：85 条语义检查（`leak/`+`censor/`）、独立的防泄漏/抗审查子评分、生成器加固档案（`--profile stealth|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md)
 
 ## 安装
 
-PyPI 分发名是 **`ai-proxy-doctor`**（命令行和导入包名仍是 `proxy-doctor` / `proxy_doctor`）。**目前尚未发布到 PyPI**；发布前请从 GitHub 安装：
+PyPI 分发名和命令行都是 **`ai-proxy-doctor`**（导入包名仍是 `proxy_doctor`；`python -m proxy_doctor` 也可用）。**目前尚未发布到 PyPI**；发布前请从 GitHub 安装：
 
 ```bash
 pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
 # 或：pipx install git+https://github.com/BrianProjectGit/proxy-doctor.git
-proxy-doctor config.json
+ai-proxy-doctor config.json
 ```
 
 发布后即可 `pip install ai-proxy-doctor`。
@@ -47,7 +47,7 @@ PYTHONPATH=src python3 -m proxy_doctor config.json
 创建或修改任何代理配置（核心自动识别，也可用 `--core` 指定）之后、应用之前：
 
 ```bash
-proxy-doctor --format agent config.json
+ai-proxy-doctor --format agent config.json
 # 不安装，从克隆的仓库直接跑：
 PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 ```
@@ -59,7 +59,7 @@ PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
 对故意写坏的 [`examples/bad-config.json`](examples/bad-config.json)（25 个错误、20 个警告、31 条提示，评分 0/100）：
 
 ```text
-proxy-doctor: examples/bad-config.json
+ai-proxy-doctor: examples/bad-config.json
   ✗ ERROR 明文 DNS 直接出站（泄漏）  (dns/plaintext-via-direct)
     位置: dns.servers[0]
     问题: 明文 DNS 服务器 'dns-plain' 经 'direct' 出站：典型的 DNS 泄漏。
@@ -70,24 +70,24 @@ proxy-doctor: examples/bad-config.json
 ## 命令
 
 ```bash
-proxy-doctor config.json                      # 静态审计（默认；check 可省略）
-proxy-doctor --format agent config.json       # 给 agent 的稳定 JSON
-proxy-doctor --lang zh config.json            # 简体中文说明
-proxy-doctor --platform ios --client sing-box-mt config.json
-proxy-doctor check --fix config.json          # 安全机械修复的 dry-run diff
-proxy-doctor check --fix=apply config.json    # 应用修复（保留 .bak，先复审）
-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
-proxy-doctor convert config.json --to mihomo -o config.yaml
-proxy-doctor explain config.json              # 白话说明，不显示密钥
-proxy-doctor diff old.json new.json           # 语义 diff（0 相同 / 1 不同 / 2 读不了）
-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
-proxy-doctor live config.json --egress        # 显式开启的网络探测，先披露后确认
-proxy-doctor mcp                              # stdio MCP 服务器
-cat config.json | proxy-doctor --format agent -
+ai-proxy-doctor config.json                      # 静态审计（默认；check 可省略）
+ai-proxy-doctor --format agent config.json       # 给 agent 的稳定 JSON
+ai-proxy-doctor --lang zh config.json            # 简体中文说明
+ai-proxy-doctor --platform ios --client sing-box-mt config.json
+ai-proxy-doctor check --fix config.json          # 安全机械修复的 dry-run diff
+ai-proxy-doctor check --fix=apply config.json    # 应用修复（保留 .bak，先复审）
+ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
+ai-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+ai-proxy-doctor convert config.json --to mihomo -o config.yaml
+ai-proxy-doctor explain config.json              # 白话说明，不显示密钥
+ai-proxy-doctor diff old.json new.json           # 语义 diff（0 相同 / 1 不同 / 2 读不了）
+ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json
+ai-proxy-doctor live config.json --egress        # 显式开启的网络探测，先披露后确认
+ai-proxy-doctor mcp                              # stdio MCP 服务器
+cat config.json | ai-proxy-doctor --format agent -
 ```
 
-**生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray 配置；档案 `split|global|minimal|acl4ssr|stealth|anti-leak`。只有通过 proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
+**生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray 配置；档案 `split|global|minimal|acl4ssr|stealth|anti-leak`。只有通过 ai-proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
 
 **Live**（`live`，仅显式开启）：核心二进制验证、节点连通、出口 IP、DNS 与 FakeIP 探测。任何探测前先打印确切披露内容并请求确认（`--yes` 跳过询问但不跳过披露）。默认出口端点是 Cloudflare `https://1.1.1.1/cdn-cgi/trace`（备用 `https://cloudflare.com/cdn-cgi/trace`）；FakeIP 抽查域名默认 `www.gov.cn` / `en.wikipedia.org`；参考 DoH 为 Cloudflare/Quad9；永不使用第三方泄漏测试站。详情：[docs/live-verification.md](docs/live-verification.md) · [docs/LIVE-PRIVACY.md](docs/LIVE-PRIVACY.md)。
 
@@ -99,7 +99,7 @@ cat config.json | proxy-doctor --format agent -
 
 ```yaml
 - run: pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
-- run: proxy-doctor --strict config.json
+- run: ai-proxy-doctor --strict config.json
 ```
 
 ## 到底有多少检查？（诚实计数）
@@ -115,7 +115,7 @@ cat config.json | proxy-doctor --format agent -
 ## 常见问题
 
 **能替代 `sing-box check` / `xray run -test` / `mihomo -t` 吗？**
-不能，两个都跑。核心验证格式，proxy-doctor 验证*意图*。配置可以解析得完美无缺，同时泄漏 DNS。
+不能，两个都跑。核心验证格式，ai-proxy-doctor 验证*意图*。配置可以解析得完美无缺，同时泄漏 DNS。
 
 **会把我的配置上传到哪里吗？**
 静态审计不联网。`generate --from https://…` 会拉你给的订阅地址，`live` 只发送披露过且经同意的探测。任何模式都不发送配置内容、UUID、密码和密钥。
@@ -137,7 +137,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 参与贡献
 
-欢迎新检查，尤其是真实世界的泄漏模式。见 [CONTRIBUTING.md](CONTRIBUTING.md)。如果 proxy-doctor 帮你抓到了配置里的泄漏，点个 ⭐ 能帮其他人在被运营商发现之前先发现它。
+欢迎新检查，尤其是真实世界的泄漏模式。见 [CONTRIBUTING.md](CONTRIBUTING.md)。如果 ai-proxy-doctor 帮你抓到了配置里的泄漏，点个 ⭐ 能帮其他人在被运营商发现之前先发现它。
 
 ## 许可证
 

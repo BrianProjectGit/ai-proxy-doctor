@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-15
+
+### Fixed
+
+- **BREAKING: CLI command renamed to ai-proxy-doctor**
+  The console command is now ai-proxy-doctor everywhere (help, guide
+  output, MCP docs, examples, suggested commands). The proxy-doctor
+  and sing-box-doctor command aliases are removed entirely: the bare
+  proxy-doctor name on PyPI is a different person's package, and
+  keeping the command would let their install masquerade as this
+  tool. Distribution name ai-proxy-doctor (not yet published; install
+  from GitHub until then). Import package proxy_doctor and
+  python -m proxy_doctor are unchanged. Agent JSON tool.name is now
+  ai-proxy-doctor.
+
+
 ## [0.15.6] - 2026-12-15
 
 ### Fixed

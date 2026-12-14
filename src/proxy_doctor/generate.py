@@ -1,6 +1,6 @@
 """Config generator: share links / subscriptions -> verified configs.
 
-The other half of proxy-doctor (see docs/GENERATOR-PLAN.md): parse node
+The other half of ai-proxy-doctor (see docs/GENERATOR-PLAN.md): parse node
 information (vless/vmess/trojan/ss/hysteria2/tuic share links, or a
 subscription in base64-list / Clash YAML / sing-box JSON form), render a
 deterministic template for sing-box, mihomo or Xray, then run the doctor
@@ -1585,7 +1585,7 @@ def _pinned_transport(url: str, ips: list[str]) -> tuple[int, dict, bytes]:
             conn.putrequest("GET", target, skip_host=True,
                             skip_accept_encoding=True)
             conn.putheader("Host", host_header)
-            conn.putheader("User-Agent", "proxy-doctor")
+            conn.putheader("User-Agent", "ai-proxy-doctor")
             conn.putheader("Accept", "text/plain, application/json, "
                                      "application/yaml, */*;q=0.1")
             conn.putheader("Connection", "close")
@@ -2760,7 +2760,7 @@ def generate_server(core: str = "sing-box",
                     masquerade_url: str = "", obfs: str = "",
                     up_mbps: int = 0, down_mbps: int = 0,
                     server_address: str = "",
-                    name: str = "proxy-doctor-server") -> ServerResult:
+                    name: str = "ai-proxy-doctor-server") -> ServerResult:
     """Generate + doctor-verify a server config from requirements.
 
     Combos: sing-box/xray + reality (VLESS+Reality), hysteria2 +
@@ -2790,7 +2790,7 @@ def generate_server(core: str = "sing-box",
         raise GenerateError("listen must be an IP/hostname to bind")
     address = _check_server_address(server_address) \
         if server_address else ""
-    label = _clean_name(name) or "proxy-doctor-server"
+    label = _clean_name(name) or "ai-proxy-doctor-server"
     warnings = [
         "generated config contains private key material / passwords: "
         "store it safely (mode 0600), back it up, never share it",
@@ -3022,7 +3022,7 @@ def _generate_hysteria2_server(port, listen, users, domain, email,
 
 def build_generate_server_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor generate-server",
+        prog="ai-proxy-doctor generate-server",
         description="Generate a server config (sing-box/Xray Reality "
                     "or Hysteria2) with fresh keys from the secrets "
                     "module, verified by the doctor audit (0 errors "
@@ -3061,7 +3061,7 @@ def build_generate_server_parser() -> argparse.ArgumentParser:
     parser.add_argument("--server-address", default="",
                         help="public hostname/IP clients dial; "
                              "required for a client link")
-    parser.add_argument("--name", default="proxy-doctor-server",
+    parser.add_argument("--name", default="ai-proxy-doctor-server",
                         help="client link remark")
     parser.add_argument("--client-link", action="store_true",
                         help="print the client share link to stdout "
@@ -3088,20 +3088,20 @@ def build_generate_server_parser() -> argparse.ArgumentParser:
 def generate_server_main(argv: list[str] | None = None) -> int:
     args = build_generate_server_parser().parse_args(argv)
     if args.client_link and not args.output:
-        print("proxy-doctor generate-server: --client-link needs -o "
+        print("ai-proxy-doctor generate-server: --client-link needs -o "
               "so the config and the link do not mix on stdout",
               file=sys.stderr)
         return 2
     if (args.client_link or args.client_output) \
             and not args.server_address:
-        print("proxy-doctor generate-server: a client link needs "
+        print("ai-proxy-doctor generate-server: a client link needs "
               "--server-address (the public address clients dial)",
               file=sys.stderr)
         return 2
     if args.client_output and args.output and \
             Path(args.client_output).resolve() == \
             Path(args.output).resolve():
-        print("proxy-doctor generate-server: --client-output and -o "
+        print("ai-proxy-doctor generate-server: --client-output and -o "
               "must be different files", file=sys.stderr)
         return 2
     try:
@@ -3115,10 +3115,10 @@ def generate_server_main(argv: list[str] | None = None) -> int:
             up_mbps=args.up_mbps, down_mbps=args.down_mbps,
             server_address=args.server_address, name=args.name)
     except AuditFailed as exc:
-        print(f"proxy-doctor generate-server: {exc}", file=sys.stderr)
+        print(f"ai-proxy-doctor generate-server: {exc}", file=sys.stderr)
         return 1
     except GenerateError as exc:
-        print(f"proxy-doctor generate-server: {exc}", file=sys.stderr)
+        print(f"ai-proxy-doctor generate-server: {exc}", file=sys.stderr)
         return 2
     if args.guide_output:
         from .cli import resolve_lang
@@ -3134,10 +3134,10 @@ def generate_server_main(argv: list[str] | None = None) -> int:
             write_guide_text(args.guide_output, guide,
                              [args.output, args.client_output])
         except (ValueError, OSError) as exc:
-            print(f"proxy-doctor generate-server: {exc}",
+            print(f"ai-proxy-doctor generate-server: {exc}",
                   file=sys.stderr)
             return 2
-        print(f"proxy-doctor generate-server: guide={args.guide_output}",
+        print(f"ai-proxy-doctor generate-server: guide={args.guide_output}",
               file=sys.stderr)
     backup = None
     try:
@@ -3147,7 +3147,7 @@ def generate_server_main(argv: list[str] | None = None) -> int:
             _write_output(args.client_output,
                           result.client_link + "\n")
     except OSError as exc:
-        print(f"proxy-doctor generate-server: cannot write output "
+        print(f"ai-proxy-doctor generate-server: cannot write output "
               f"({exc.strerror or exc})", file=sys.stderr)
         return 2
     if not args.output:
@@ -3156,7 +3156,7 @@ def generate_server_main(argv: list[str] | None = None) -> int:
         print(result.client_link)
     counts = {sev: sum(1 for f in result.findings if f.severity is sev)
               for sev in Severity}
-    summary = (f"proxy-doctor generate-server: core={result.core} "
+    summary = (f"ai-proxy-doctor generate-server: core={result.core} "
                f"protocol={result.protocol} port={args.port} "
                f"users={args.users} "
                f"score={score_findings(result.findings)}/100 "
@@ -3177,12 +3177,12 @@ def generate_server_main(argv: list[str] | None = None) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# CLI: proxy-doctor generate --from <link|file|url|-> ...
+# CLI: ai-proxy-doctor generate --from <link|file|url|-> ...
 # --------------------------------------------------------------------------- #
 
 def build_generate_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="proxy-doctor generate",
+        prog="ai-proxy-doctor generate",
         description="Generate a proxy config from a share link or "
                     "subscription and verify it with the doctor audit "
                     "(0 errors or nothing is emitted). The generated "
@@ -3242,14 +3242,14 @@ def generate_main(argv: list[str] | None = None) -> int:
         text, findings = generate_and_verify(nodes, args.core, args.profile,
                                              args.platform, args.client)
     except AuditFailed as exc:
-        print(f"proxy-doctor generate: {exc}", file=sys.stderr)
+        print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
         for finding in exc.findings:
             if finding.severity is Severity.ERROR:
                 print(f"  error {finding.code} at {finding.path or '-'}",
                       file=sys.stderr)
         return 1
     except GenerateError as exc:
-        print(f"proxy-doctor generate: {exc}", file=sys.stderr)
+        print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
         return 2
     if args.guide_output:
         # Guide first: a bad guide target must fail before the secret
@@ -3270,23 +3270,23 @@ def generate_main(argv: list[str] | None = None) -> int:
             write_guide_text(args.guide_output, guide,
                              [args.output, source_file])
         except (ValueError, OSError) as exc:
-            print(f"proxy-doctor generate: {exc}", file=sys.stderr)
+            print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
             return 2
-        print(f"proxy-doctor generate: guide={args.guide_output}",
+        print(f"ai-proxy-doctor generate: guide={args.guide_output}",
               file=sys.stderr)
     backup = None
     if args.output:
         try:
             backup = _write_output(args.output, text)
         except OSError as exc:
-            print(f"proxy-doctor generate: cannot write output "
+            print(f"ai-proxy-doctor generate: cannot write output "
                   f"({exc.strerror or exc})", file=sys.stderr)
             return 2
     else:
         sys.stdout.write(text)
     counts = {sev: sum(1 for f in findings if f.severity is sev)
               for sev in Severity}
-    summary = (f"proxy-doctor generate: core={args.core} "
+    summary = (f"ai-proxy-doctor generate: core={args.core} "
                f"profile={args.profile} platform={args.platform} "
                f"nodes={len(nodes)} score={score_findings(findings)}/100 "
                f"errors=0 warnings={counts[Severity.WARN]} "
