@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-15
+
+### Fixed
+
+- **Guide cross-platform leakage filter (audit High)**
+  Settings carry a platform scope; client_guidance and guide
+  rendering filter by platform (Apple NE toggles only ios/macos,
+  Android per-app only android, desktop TUN only desktop, router
+  only router), troubleshooting rows are platform-filtered, and a
+  mismatched client/platform pair now warns in the guide instead of
+  silently mixing settings. All 99 combos tested.
+
+
 ## [0.17.1] - 2026-12-15
 
 ### Fixed

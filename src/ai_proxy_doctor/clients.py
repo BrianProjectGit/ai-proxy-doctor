@@ -58,6 +58,7 @@ class Setting:
     why_zh: str
     danger: str = ""        # "" | "breaks" | "leaks" | "exposes"
     evidence: str = "official"   # official | community | inferred
+    platforms: tuple[str, ...] = ()  # () = all of the client's platforms
 
 
 @dataclass(frozen=True)
@@ -77,10 +78,54 @@ class Client:
     last_verified: str = "2026-12-15" 
 
 
+# Platform scope per setting key: a setting that only exists on some
+# platforms must never appear in another platform's guide (audit
+# 2026-12-15: 30/99 guides leaked cross-platform settings).
+_SETTING_PLATFORMS: dict[str, tuple[str, ...]] = {
+    # Apple NetworkExtension toggles
+    "enforce-routes": ("ios", "macos"),
+    "include-all-networks": ("ios", "macos"),
+    "exclude-apns": ("ios", "macos"),
+    "exclude-local": ("ios", "macos"),
+    "on-demand": ("ios", "macos"),
+    "stash-on-demand": ("ios", "macos"),
+    "wg-ondemand": ("ios", "macos"),
+    # Android-only
+    "android-per-app": ("android",),
+    "android-per-app-generic": ("android",),
+    "flclash-per-app": ("android",),
+    "neko-per-app": ("android",),
+    "neko-always-on": ("android",),
+    "android-always-on": ("android",),
+    "android-private-dns": ("android",),
+    "android-battery": ("android",),
+    # Desktop-only
+    "desktop-tun": ("windows", "macos", "linux"),
+    "desktop-override": ("windows", "macos", "linux"),
+    "flclash-tun": ("windows", "macos", "linux"),
+    "husi-daemon": ("windows", "macos", "linux"),
+    "bettbox-background": ("windows", "macos", "linux"),
+    "throne-macos-signing": ("macos",),
+    "win-admin": ("windows",),
+    "win-firewall": ("windows",),
+    "macos-system-proxy": ("macos",),
+    "linux-caps": ("linux",),
+    "linux-resolved": ("linux",),
+    # Router-only
+    "router-access-control": ("router",),
+    "router-dns-control": ("router",),
+    "router-transparent-mode": ("router",),
+    "router-dnsmasq": ("router",),
+    "router-ipv6": ("router",),
+    "router-tproxy": ("router",),
+}
+
+
 def _s(key, en, zh, exp_en, exp_zh, why_en, why_zh,
        danger="", evidence="official"):
     return Setting(key, en, zh, exp_en, exp_zh, why_en, why_zh,
-                   danger, evidence)
+                   danger, evidence,
+                   _SETTING_PLATFORMS.get(key, ()))
 
 
 _IOS_NE_SETTINGS = (
@@ -1406,6 +1451,9 @@ def client_guidance(platform: str | None = None,
         for s in settings:
             if s.key in seen:
                 continue
+            if plat is not None and s.platforms \
+                    and plat not in s.platforms:
+                continue
             seen.add(s.key)
             out.append({
                 "key": s.key, "scope": scope,
@@ -1415,9 +1463,11 @@ def client_guidance(platform: str | None = None,
                 "danger": s.danger, "evidence": s.evidence,
             })
 
+    mismatched = cli is not None and plat is not None \
+        and plat not in cli.platforms
     if cli is not None:
         emit(cli.settings, f"client:{cli.name}")
-    if plat is not None:
+    if plat is not None and not mismatched:
         emit(_PLATFORM_SETTINGS.get(plat, ()), f"platform:{plat}")
     emit(_SERVER_SETTINGS, "server")
     return out
@@ -1430,9 +1480,13 @@ def client_guidance(platform: str | None = None,
 _TROUBLESHOOTING = (
     ("All networking dies after enabling the tunnel",
      "开隧道后全部断网",
-     "iOS enforceRoutes with a TUN config lacking route_address; "
-     "or TUN without service/admin on desktop.",
-     "iOS 强制路由 + TUN 没有 route_address；或桌面 TUN 没服务/管理员权限。"),
+     "enforceRoutes with a TUN config lacking route_address.",
+     "强制路由 + TUN 没有 route_address。"),
+    ("All networking dies after enabling the tunnel",
+     "开隧道后全部断网",
+     "TUN without service/admin rights, or a conflicting VPN/"
+     "antivirus network filter.",
+     "TUN 没服务/管理员权限，或与其它 VPN/杀毒网络过滤冲突。"),
     ("Push notifications / passkey prompts delayed",
      "推送 / passkey 弹窗延迟",
      "APNs or Apple domains going through the proxy; exclude APNs "
@@ -1461,6 +1515,25 @@ _TROUBLESHOOTING = (
 )
 
 
+_TROUBLESHOOTING_PLATFORMS = (
+    ("ios", "macos"),                       # enforceRoutes
+    ("windows", "macos", "linux"),          # desktop TUN admin
+    ("ios", "macos"),                       # APNs / Apple push
+    (),                                     # apps bypass: all
+    (),                                     # DNS leak: all
+    ("ios", "android"),                     # Wi-Fi vs cellular
+    ("ios", "macos"),                       # include-all-networks / LAN
+)
+
+
+def _troubleshooting_for(plat: str | None):
+    if plat is None:
+        return _TROUBLESHOOTING
+    return tuple(row for row, plats in
+                 zip(_TROUBLESHOOTING, _TROUBLESHOOTING_PLATFORMS)
+                 if not plats or plat in plats)
+
+
 def render_guide(config: Any = None, core: str = "sing-box",
                  platform: str | None = None,
                  client: str | None = None,
@@ -1484,6 +1557,16 @@ def render_guide(config: Any = None, core: str = "sing-box",
     if cli:
         meta.append(f"client={cli.display}")
     lines.append(" · ".join(meta))
+    if cli is not None and plat is not None \
+            and plat not in cli.platforms:
+        lines.append(
+            f"⚠ {cli.display} 不支持 {plat} 平台（支持："
+            f"{'/'.join(cli.platforms)}）；下面只列该平台适用的设置，"
+            "请核对客户端与平台是否选错。" if zh else
+            f"⚠ {cli.display} does not run on {plat} (supported: "
+            f"{'/'.join(cli.platforms)}); only settings applicable to "
+            "this platform are listed -- check the client/platform "
+            "pairing.")
     lines.append("")
     lines.append(
         "配置文件只是一半。客户端应用和系统的开关决定它能不能正确运行、"
@@ -1575,7 +1658,7 @@ def render_guide(config: Any = None, core: str = "sing-box",
     lines += steps_zh if zh else steps_en
     lines.append("")
     lines.append("## " + ("症状 → 原因" if zh else "Symptom -> cause"))
-    for en_s, zh_s, en_c, zh_c in _TROUBLESHOOTING:
+    for en_s, zh_s, en_c, zh_c in _troubleshooting_for(plat):
         lines.append(f"- **{zh_s if zh else en_s}**："
                      f"{zh_c if zh else en_c}" if zh else
                      f"- **{en_s}**: {en_c}")
