@@ -1,0 +1,111 @@
+{
+  "dns": {
+    "final": "dns-ghost",
+    "rules": [
+      {
+        "domain_suffix": [
+          ".cn"
+        ],
+        "server": "dns-plain"
+      },
+      {
+        "rule_set": [
+          "geosite-missing"
+        ],
+        "server": "dns-ghost"
+      }
+    ],
+    "servers": [
+      {
+        "detour": "direct",
+        "server": "8.8.8.8",
+        "tag": "dns-plain",
+        "type": "udp"
+      },
+      {
+        "address": "114.114.114.114",
+        "tag": "dns-plain"
+      },
+      {
+        "inet4_range": "192.168.0.0/16",
+        "inet6_range": "fd00::/8",
+        "tag": "dns-fakeip",
+        "type": "fakeip"
+      },
+      {
+        "detour": "nope",
+        "server": "1.1.1.1",
+        "tag": "dns-broken",
+        "type": "https"
+      }
+    ]
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "0.0.0.0:9090"
+    }
+  },
+  "inbounds": [
+    {
+      "address": [
+        "172.19.0.1/30"
+      ],
+      "auto_route": false,
+      "strict_route": false,
+      "tag": "tun-in",
+      "type": "tun"
+    },
+    {
+      "listen": "0.0.0.0",
+      "listen_port": 2080,
+      "tag": "mixed-in",
+      "type": "mixed"
+    },
+    {
+      "listen": "::",
+      "listen_port": 8080,
+      "tag": "http-in",
+      "type": "http"
+    }
+  ],
+  "outbounds": [
+    {
+      "server": "example.com",
+      "server_port": 443,
+      "tag": "proxy",
+      "tls": {
+        "enabled": true,
+        "insecure": true,
+        "server_name": "www.example.com"
+      },
+      "type": "vless",
+      "uuid": "00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "platform": {
+    "enforceRoutes": true
+  },
+  "route": {
+    "auto_detect_interface": false,
+    "final": "direct",
+    "rule_set": [],
+    "rules": [
+      {
+        "domain_suffix": [
+          ".example.org"
+        ],
+        "outbound": "ghost-out"
+      },
+      {
+        "outbound": "proxy",
+        "rule_set": [
+          "geoip-missing"
+        ]
+      }
+    ]
+  }
+}
