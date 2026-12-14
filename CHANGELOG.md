@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.9] - 2026-12-14
+
+### Fixed
+
+- **Plan-doc status headers and stability policy**
+  EVOLUTION/MULTI-CORE/ROADMAP-STEALTH get dated status headers
+  (audit drift); docs/STABILITY.md defines code/severity/exit-code
+  stability and deprecation policy.
+
 ## [0.17.8] - 2026-12-14
 
 ### Fixed

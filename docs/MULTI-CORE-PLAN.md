@@ -1,5 +1,8 @@
 # ai-proxy-doctor 多核心计划
 
+> 状态（2026-12-15 审计）：已实现（8 核心）。本文保留为设计记录，
+> 与现状冲突时以 README/CHANGELOG 为准。
+
 > 2026-12-14 更名：sing-box-doctor → **ai-proxy-doctor**。原因很简单：
 > AI 写的配置不只有 sing-box。mihomo、Xray 同样是 AI 生成配置的
 > 重灾区，验证器应该一个工具全覆盖，而不是每个核心一个工具。

@@ -1,5 +1,8 @@
 # ai-proxy-doctor — evolution plan
 
+> 状态（2026-12-15 审计）：历史路线图。实际版本已到 v0.17.x，
+> 每日一版的排期不再按本文执行；以 CHANGELOG 与审计修复队列为准。
+
 One version per day for 30 days, from v0.4.0 to v1.0.0. Each day has one
 theme covering one area of sing-box, so that by v1.0.0 every part of a
 config — DNS, FakeIP, routing, inbounds, outbounds, TLS, groups, Clash
