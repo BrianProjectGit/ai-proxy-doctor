@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sing-box-doctor"
-version = "0.4.4"
-description = "Audit sing-box configs for DNS leaks, FakeIP mistakes, and dangerous defaults"
+version = "0.5.0"
+description = "Deterministic verifier for AI-generated sing-box configs: DNS leaks, FakeIP, split routing, Clash Mode"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "sing-box-doctor contributors" }]
-keywords = ["sing-box", "dns", "fakeip", "proxy", "audit", "cli"]
+keywords = ["sing-box", "dns", "fakeip", "proxy", "audit", "cli", "ai-agent", "llm", "verification"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

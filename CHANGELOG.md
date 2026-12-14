@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Changed
+
+- **AI-first repositioning.** Primary user is now the AI agent writing
+  sing-box configs; humans second. Plan: `docs/AI-FIRST-PLAN.md`
+  (P1 agent interface → P2 auto-fix → P3 MCP/skill → P4 CI/SARIF →
+  P5 ecosystem). EVOLUTION roadmap reordered to interleave the phases.
+- README (both languages) rewritten around the new positioning, with
+  "For AI agents" / "For humans" quickstarts. Human text output,
+  colors, and EN/简体中文 explanations unchanged.
+
+### Added
+
+- `--format agent`: stable versioned JSON schema (`schema_version`
+  "1.0") for AI agents — tool version, score, counts, findings with
+  code/severity/path/title/problem/fix/example, and
+  `summary.next_actions` (priority-ordered top fixes, max 10).
+  Documented in `docs/agent-output-schema.md`. Legacy `--json`
+  unchanged; exit codes identical across formats.
+- `AGENTS.md` (agent operating manual: when to run, fix loop with
+  5-iteration cap, do-not list), `llms.txt` (machine-readable summary),
+  `SKILL.md` (agent skill packaging).
+- `examples/agent-workflow.md`: worked fix-loop transcript with real
+  output (score 3/100, 6 errors → 99/100, 0 errors).
+
 ## [0.4.4] - 2026-12-14
 
 ### Added

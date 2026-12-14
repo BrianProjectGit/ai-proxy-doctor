@@ -6,17 +6,31 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**Audit your [sing-box](https://sing-box.sagernet.org/) config for DNS leaks, FakeIP mistakes, and dangerous defaults — before your network does it for you.**
+**The deterministic verifier for AI-generated [sing-box](https://sing-box.sagernet.org/) configs.**
 
-`sing-box check` tells you whether a config *parses*. It does not tell you that your plaintext DNS server is detouring straight out of your real connection, that your FakeIP range shadows your LAN, or that your Clash API is listening on `0.0.0.0` with no secret. sing-box-doctor does.
+AI agents write configs now. They don't make typos — they invent fields that don't exist, use last version's syntax, and pair DNS rules with route rules that contradict each other, confidently. `sing-box check` only tells you the config *parses*. sing-box-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
 
+- 🤖 **Built for AI agents** — stable versioned JSON (`--format agent`), prioritized `next_actions`, [AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md) so any agent knows how to run the fix loop
 - 🔒 **Zero dependencies** — pure Python 3.10+ standard library
-- 🕵️ **Offline & read-only** — never touches the network, never rewrites your config
-- 🧪 **CI-friendly** — `--json` output and meaningful exit codes
+- 🕵️ **Offline & read-only** — never touches the network, never rewrites your config, never echoes secrets
+- 👤 **Readable by humans too** — colored, beginner-friendly explanations in English and 简体中文， with copy-paste fix examples
+- 🧪 **CI-friendly** — meaningful exit codes (0 pass / 1 errors / 2 unreadable)
 - 📱 **Mobile-aware** — flags iOS `enforceRoutes` and other platform footguns
 - 🧩 **Both config eras** — understands modern (`"type": "https"`) and legacy (`"address": "https://..."`) DNS server formats
 
-## Quick start
+## For AI agents
+
+After creating or editing any sing-box config, before applying it:
+
+```bash
+sing-box-doctor --format agent config.json
+# no install, from a clone:
+PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+```
+
+Read `summary.next_actions` in priority order, apply the fixes, re-run until `summary.errors == 0` (max 5 iterations, then ask the user). Never silence errors to make it pass. Full instructions: [AGENTS.md](AGENTS.md) · schema: [docs/agent-output-schema.md](docs/agent-output-schema.md) · worked example: [examples/agent-workflow.md](examples/agent-workflow.md) · machine summary: [llms.txt](llms.txt).
+
+## For humans
 
 ```bash
 pip install sing-box-doctor        # or: pipx install sing-box-doctor
@@ -64,7 +78,7 @@ A healthy config ([`examples/good-config.json`](examples/good-config.json)) repo
 ## Usage
 
 ```text
-usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
+usage: sing-box-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
                        [--strict] [--quiet] [--lang {en,zh,auto}]
                        [--color {auto,always,never}] [--no-color] [--version] config
@@ -74,7 +88,8 @@ positional arguments:
 
 options:
   --json       emit findings as JSON (for CI / tooling)
-  --format     text or json (--json is an alias for --format json)
+  --format     text (human), json (legacy), or agent (stable schema
+               for AI agents; --json is an alias for --format json)
   --only       comma-separated codes/prefixes to keep (e.g. dns/,fakeip/overlaps-lan)
   --ignore     comma-separated codes/prefixes to drop
   --min-severity  only report findings at or above error/warn/info
@@ -156,7 +171,9 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap
 
-sing-box-doctor ships one version per day: a 30-day themed roadmap covering every area of sing-box (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration, packaging, and more) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
+AI-first, in phases: **P1 agent interface** (this release — AGENTS.md, SKILL.md, llms.txt, `--format agent`), **P2 auto-fix loop** (`--fix` dry-run diffs), **P3 MCP server + skill packaging**, **P4 CI/GitHub Action + SARIF**, **P5 ecosystem** (community rule packs, subscription configs). Full plan: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) （简体中文）.
+
+Underneath, checks keep growing one version per day: a 30-day themed roadmap covering every area of sing-box (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
 
 ## Contributing
 

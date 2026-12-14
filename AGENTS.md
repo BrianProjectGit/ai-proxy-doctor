@@ -1,0 +1,99 @@
+# AGENTS.md — instructions for AI agents
+
+sing-box-doctor is a **deterministic verifier for sing-box configs**.
+You (the agent) write and edit configs; this tool checks them. It is
+offline, read-only, zero-dependency, and always returns the same result
+for the same config. Treat its `error` findings as failing tests.
+
+## When to run it
+
+Run sing-box-doctor **every time** you:
+
+- create a new sing-box config, or
+- edit an existing one (any change: DNS, routing, outbounds, inbounds,
+  Clash Mode, experimental), or
+- convert a subscription / airport config into sing-box format, or
+- are about to apply, deploy, restart with, or hand a config to the user.
+
+Do not declare the task done until the config passes (see fix loop).
+`sing-box check` is not a substitute: it validates schema, this tool
+validates intent (DNS leaks, FakeIP collisions, mode inconsistency).
+Run both when available.
+
+## Commands
+
+From a clone of this repo (no install needed):
+
+```bash
+PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+```
+
+If installed (`pip install sing-box-doctor` / `pipx install sing-box-doctor`):
+
+```bash
+sing-box-doctor --format agent config.json
+```
+
+Useful variants:
+
+```bash
+sing-box-doctor --format agent --lang zh config.json   # Simplified Chinese text
+sing-box-doctor --format agent --strict config.json    # warnings also fail
+cat config.json | sing-box-doctor --format agent -     # stdin
+sing-box-doctor config.json                            # human-readable (for the user)
+```
+
+## Reading the output
+
+`--format agent` prints one JSON document (schema:
+[docs/agent-output-schema.md](docs/agent-output-schema.md)):
+
+- `ok` — true when there are no errors (and no warnings under `--strict`).
+- `score` — health score 0–100. Report it to the user; aim for ≥ 90.
+- `summary.errors / warnings / info` — counts.
+- `summary.next_actions` — the top fixes, already ordered by priority
+  (errors first). Work through this list in order.
+- `findings[]` — every issue: `code` (stable ID), `severity`
+  (`error`/`warn`/`info`), `path` (JSON path of the offending spot),
+  `title`, `problem`, `fix`, `example` (corrected fragment, may be empty).
+
+Exit codes: `0` pass, `1` errors found (or warnings with `--strict`),
+`2` config unreadable / invalid JSON. On exit 2 the agent-format output
+still parses and carries an `error` message — fix the JSON first.
+
+## The fix loop
+
+1. Run with `--format agent`. If `ok` is true, stop and report the score.
+2. Apply fixes from `summary.next_actions` in priority order. Use each
+   finding's `path` to locate the spot, `fix` for what to do, and
+   `example` as the corrected shape. Fix **all errors** in one pass when
+   they are independent; re-read the config before editing if unsure.
+3. Re-run. Repeat until `summary.errors == 0`.
+4. **Maximum 5 iterations.** If errors remain after 5 rounds, stop,
+   show the user the remaining findings verbatim, and ask. Do not loop
+   forever and do not guess.
+5. Warnings: fix them when the fix is unambiguous and does not change
+   the user's intent. Otherwise list them for the user with your
+   recommendation. Info findings: mention only if relevant.
+6. Report to the user: final score, what you changed, anything left
+   unfixed and why.
+
+A worked example of this loop: [examples/agent-workflow.md](examples/agent-workflow.md).
+
+## Do not
+
+- **Do not silence findings to make the run pass.** No `--ignore` to hide
+  errors you caused, no deleting the DNS/routing sections that triggered
+  findings, no downgrading severity. If a finding is genuinely intended
+  by the user (e.g. deliberate plaintext DNS on a trusted LAN), keep it,
+  tell the user, and let them decide.
+- **Do not share the config.** It contains UUIDs, passwords, server
+  addresses. Never paste it into issues, PRs, logs, or external services.
+  When reporting findings, quote codes and paths, not secret values.
+- **Do not invent fields to satisfy a finding.** If `fix`/`example`
+  does not cover the situation, check the sing-box documentation
+  (https://sing-box.sagernet.org) instead of guessing field names.
+- **Do not skip the re-run.** A fix you did not re-verify is not a fix.
+- **Do not edit checks to make your config pass.** If you believe a
+  finding is a false positive, say so to the user with evidence; the
+  fix belongs in this repo as a separate, tested change.

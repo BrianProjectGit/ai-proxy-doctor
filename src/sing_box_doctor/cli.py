@@ -18,8 +18,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sing-box-doctor",
         description=(
-            "Audit a sing-box JSON config for DNS-leak risks, FakeIP "
-            "misconfiguration, split-routing mistakes, and dangerous defaults."
+            "Deterministic verifier for sing-box configs — built for AI "
+            "agents that write configs, readable by humans too. Audits "
+            "DNS-leak risks, FakeIP misconfiguration, split-routing "
+            "mistakes, Clash Mode inconsistency, and dangerous defaults. "
+            "Agents: use --format agent (see AGENTS.md)."
         ),
     )
     parser.add_argument("config", help="path to a sing-box JSON config (or - for stdin)")
@@ -35,9 +38,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=["text", "json"],
+        choices=["text", "json", "agent"],
         default=None,
-        help="output format (default text; --json is an alias for --format json)",
+        help="output format: text (human, default), json (legacy machine "
+             "output; --json is an alias), or agent (stable schema for AI "
+             "agents: schema_version, findings with problem/fix/example, "
+             "summary.next_actions; see docs/agent-output-schema.md)",
     )
     parser.add_argument(
         "--only",
@@ -144,6 +150,77 @@ def _summary(findings: list[Finding]) -> dict[str, int]:
         "warnings": sum(1 for f in findings if f.severity is Severity.WARN),
         "info": sum(1 for f in findings if f.severity is Severity.INFO),
     }
+
+
+# --- Agent output format ---------------------------------------------------
+# Stable, versioned schema for AI agents (docs/agent-output-schema.md).
+# Bump AGENT_SCHEMA_VERSION only on breaking changes; additive fields do
+# not bump it. The legacy --json format is unchanged.
+AGENT_SCHEMA_VERSION = "1.0"
+_MAX_NEXT_ACTIONS = 10
+
+
+def _localized(finding: Finding, lang: str) -> tuple[str, str, str, str]:
+    """(title, problem, fix, example) in the requested language."""
+    from .present import EXAMPLES_ZH, ZH
+
+    title = finding.title or finding.code
+    problem, fix, example = finding.message, finding.hint, finding.example
+    if lang == "zh" and finding.code in ZH:
+        title, problem, fix = ZH[finding.code]
+        example = EXAMPLES_ZH.get(finding.code, example)
+    return title, problem, fix, example
+
+
+def agent_payload(source: str, findings: list[Finding], ok: bool,
+                  lang: str = "en", error: str | None = None) -> dict:
+    """Build the --format agent document. Pure function; unit-tested."""
+    counts = _summary(findings)
+    items = []
+    for finding in findings:
+        title, problem, fix, example = _localized(finding, lang)
+        items.append({
+            "code": finding.code,
+            "severity": finding.severity.value,
+            "path": finding.path,
+            "title": title,
+            "problem": problem,
+            "fix": fix,
+            "example": example,
+        })
+    # Next actions: errors first, then warnings, then info; audit order
+    # preserved within a severity; de-duplicated by (code, path).
+    rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
+    ordered = sorted(findings, key=lambda f: rank[f.severity])
+    next_actions, seen = [], set()
+    for finding in ordered:
+        key = (finding.code, finding.path)
+        if key in seen:
+            continue
+        seen.add(key)
+        title, _problem, fix, example = _localized(finding, lang)
+        next_actions.append({
+            "priority": len(next_actions) + 1,
+            "code": finding.code,
+            "severity": finding.severity.value,
+            "path": finding.path,
+            "action": fix or title,
+            "example": example,
+        })
+        if len(next_actions) >= _MAX_NEXT_ACTIONS:
+            break
+    payload: dict = {
+        "schema_version": AGENT_SCHEMA_VERSION,
+        "tool": {"name": "sing-box-doctor", "version": __version__},
+        "ok": ok,
+        "source": source,
+        "score": score_findings(findings),
+        "summary": {**counts, "next_actions": next_actions},
+        "findings": items,
+    }
+    if error is not None:
+        payload["error"] = error
+    return payload
 
 
 # ANSI colors. ERROR red, WARN yellow, INFO cyan, fix green, headings bold.
@@ -260,8 +337,15 @@ def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config, error = _load_config(args.config)
     as_json = args.json or args.format == "json"
+    as_agent = args.format == "agent"
+    lang = resolve_lang(args.lang)
     if error:
-        if as_json:
+        if as_agent:
+            print(json.dumps(
+                agent_payload(args.config, [], ok=False, lang=lang,
+                              error=error),
+                ensure_ascii=False, indent=2))
+        elif as_json:
             print(json.dumps({"ok": False, "error": error}, ensure_ascii=False))
         else:
             print(f"sing-box-doctor: {error}", file=sys.stderr)
@@ -288,7 +372,11 @@ def _main(argv: list[str] | None = None) -> int:
     counts = _summary(findings)
     failed = counts["errors"] > 0 or (args.strict and counts["warnings"] > 0)
 
-    if as_json:
+    if as_agent:
+        print(json.dumps(
+            agent_payload(args.config, findings, ok=not failed, lang=lang),
+            ensure_ascii=False, indent=2))
+    elif as_json:
         print(
             json.dumps(
                 {
@@ -303,7 +391,7 @@ def _main(argv: list[str] | None = None) -> int:
             )
         )
     else:
-        _print_text(args.config, findings, args.quiet, lang=resolve_lang(args.lang),
+        _print_text(args.config, findings, args.quiet, lang=lang,
                     color=_use_color(args.color, args.no_color))
 
     return 1 if failed else 0

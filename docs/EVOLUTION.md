@@ -12,7 +12,30 @@ Already shipped: v0.1.0 (core DNS/FakeIP/route/exposure checks), v0.2.0
 (Clash Mode cross-engine consistency, see
 [clash-mode-design.md](clash-mode-design.md)), v0.4.0 (Day 1: DNS deep
 II — rcode/dhcp/hosts, client_subnet, cache flags, rewrite_ttl; see
-[dns-deep-design.md](dns-deep-design.md)). Next: Day 2, v0.5.0 FakeIP deep.
+[dns-deep-design.md](dns-deep-design.md)), v0.4.1–v0.4.4 (hardening,
+beginner output, full EN/简体中文), **v0.5.0 (AI-first P1: AGENTS.md,
+SKILL.md, llms.txt, `--format agent`; see
+[AI-FIRST-PLAN.md](AI-FIRST-PLAN.md))**. Next: FakeIP deep, then P2.
+
+## AI-first phases (interleaved, take precedence)
+
+Positioning changed at v0.5.0: primary user is the AI agent writing
+configs, humans second. The themed check days below continue — coverage
+is the foundation — but the AI-first phases from
+[AI-FIRST-PLAN.md](AI-FIRST-PLAN.md) are pulled **earlier** and interleaved
+instead of sitting at the end of the roadmap:
+
+| Phase | What | Slots in |
+| --- | --- | --- |
+| P1 | Agent interface: AGENTS.md, SKILL.md, llms.txt, `--format agent` schema | **Done, v0.5.0** |
+| P2 | Auto-fix loop: `--fix --dry-run` diff, `--fix --write` + backup + re-verify, `fixable` flags in agent output | Right after FakeIP deep (was Day 24) |
+| P3 | MCP server (stdio, zero-dep JSON-RPC subset) + skill packaging | After P2, before outbound-protocol days |
+| P4 | GitHub Action + `--format sarif` / `--format github` annotations | After P3 (was Day 28) |
+| P5 | Community rule packs, subscription/airport configs, templates | Rule packs stay late; subscription day (19) unchanged |
+
+Each phase has its own verification gate in AI-FIRST-PLAN.md, on top of
+gate G below. If a phase and a themed day compete for the day's slot,
+the phase wins.
 
 ## Operating rules (every day, no exceptions)
 

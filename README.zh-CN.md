@@ -6,17 +6,31 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**检查你的 [sing-box](https://sing-box.sagernet.org/) 配置有没有 DNS 泄漏、FakeIP 配置错误和危险的默认设置。**
+**给 AI 生成的 [sing-box](https://sing-box.sagernet.org/) 配置做确定性验证。**
 
-`sing-box check` 只能告诉你配置能不能解析，不能告诉你明文 DNS 正在直连泄漏、FakeIP 网段和局域网冲突、或者 Clash API 绑在 `0.0.0.0` 上还没有密钥。sing-box-doctor 就是干这个的。
+现在写配置的是 AI。它不会打错字，但会编造不存在的字段、把旧版写法用在新版上、把 DNS 规则和路由规则配得自相矛盾，还自信满满。`sing-box check` 只能告诉你配置能不能解析。sing-box-doctor 是循环里那个"不是 AI"的检查：同一份配置，永远同一个结论——DNS 泄漏、FakeIP 冲突、分流错误、Clash 模式不一致、危险的默认设置，都查得出来。
 
+- 🤖 **为 AI agent 而建**：稳定的版本化 JSON（`--format agent`）、按优先级排好的 `next_actions`、[AGENTS.md](AGENTS.md) + [SKILL.md](SKILL.md)，任何 agent 拿到就知道怎么跑修复循环
 - 🔒 **零依赖**：纯 Python 3.10+ 标准库
-- 🕵️ **离线只读**：不联网、不改你的配置
-- 🧪 **适合 CI**：`--json` 输出 + 明确的退出码
+- 🕵️ **离线只读**：不联网、不改配置、不回显密钥
+- 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
+- 🧪 **适合 CI**：明确的退出码（0 通过 / 1 有错误 / 2 读不了）
 - 📱 **懂移动端**：能查出 iOS 的 `enforceRoutes` 等平台坑
 - 🧩 **新旧格式都认**：现代 `"type": "https"` 和旧版 `"address": "https://..."` DNS 写法都支持
 
-## 快速开始
+## 给 AI agent
+
+创建或修改任何 sing-box 配置之后、应用之前：
+
+```bash
+sing-box-doctor --format agent config.json
+# 不安装，从克隆的仓库直接跑：
+PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+```
+
+按 `summary.next_actions` 的优先级逐条修，修完重跑，直到 `summary.errors == 0`（最多 5 轮，还不行就问用户）。不许用屏蔽错误的方式让它"通过"。完整说明：[AGENTS.md](AGENTS.md) · 输出格式：[docs/agent-output-schema.md](docs/agent-output-schema.md) · 完整示例：[examples/agent-workflow.md](examples/agent-workflow.md) · 机器摘要：[llms.txt](llms.txt)。
+
+## 给人看的快速开始
 
 ```bash
 pip install sing-box-doctor        # 或 pipx install sing-box-doctor
@@ -55,7 +69,7 @@ PYTHONPATH=src python3 -m sing_box_doctor config.json
 ## 用法
 
 ```text
-usage: sing-box-doctor [-h] [--json] [--format {text,json}] [--only CODES]
+usage: sing-box-doctor [-h] [--json] [--format {text,json,agent}] [--only CODES]
                        [--ignore CODES] [--min-severity {error,warn,info}]
                        [--strict] [--quiet] [--lang {en,zh,auto}]
                        [--color {auto,always,never}] [--no-color] [--version] config
@@ -90,7 +104,9 @@ sing-box-doctor --lang en config.json    # English
 
 ## 路线图
 
-sing-box-doctor 每天发布一个版本：30 天主题路线图覆盖 sing-box 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移、打包等），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)，rcode/hosts/EDNS/缓存的正确写法在 [examples/dns-deep-config.json](examples/dns-deep-config.json)（0 错误、0 警告），设计见 [docs/dns-deep-design.md](docs/dns-deep-design.md)。
+AI-first 分阶段推进：**P1 agent 接口**（本版：AGENTS.md、SKILL.md、llms.txt、`--format agent`）、**P2 自动修复循环**（`--fix` 先出 diff）、**P3 MCP server + 技能打包**、**P4 CI/GitHub Action + SARIF**、**P5 生态**（社区规则包、订阅配置）。完整计划见 [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md)。
+
+底层检查继续每天一个版本：30 天主题路线图覆盖 sing-box 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)，rcode/hosts/EDNS/缓存的正确写法在 [examples/dns-deep-config.json](examples/dns-deep-config.json)（0 错误、0 警告），设计见 [docs/dns-deep-design.md](docs/dns-deep-design.md)。
 
 ## 贡献
 

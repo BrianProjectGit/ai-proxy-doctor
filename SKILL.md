@@ -1,0 +1,57 @@
+---
+name: sing-box-doctor
+description: Verify sing-box configs deterministically — DNS leaks, FakeIP mistakes, split-routing errors, Clash Mode inconsistency, dangerous defaults. Use after creating, editing, or converting any sing-box config, and before applying or handing it to the user.
+---
+
+# sing-box-doctor
+
+Deterministic, offline, read-only verifier for sing-box JSON configs.
+Zero dependencies (Python 3.10+ standard library). You write the config;
+this skill checks it. Treat `error` findings as failing tests.
+
+## When to use
+
+- You just created or edited a sing-box config (any section).
+- You converted a subscription / airport config to sing-box format.
+- The user reports DNS leaks, broken split routing, or Clash Mode
+  (Rule/Global/Direct) behaving inconsistently.
+- Before restarting sing-box with a new config or delivering it.
+
+Not a substitute for `sing-box check` (schema validation) — run both
+when available. This tool validates intent, not just syntax.
+
+## Workflow
+
+1. Run the audit in agent format:
+
+   ```bash
+   sing-box-doctor --format agent config.json
+   # from a clone without installing:
+   PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+   ```
+
+2. If `ok` is true, report the `score` and stop.
+3. Otherwise apply fixes from `summary.next_actions` in priority order
+   (errors first). Each finding gives `path` (where), `problem` (why),
+   `fix` (what to do), and usually `example` (corrected fragment).
+4. Re-run. Repeat until `summary.errors == 0`, **maximum 5 iterations**.
+   Still failing: stop, show remaining findings, ask the user.
+5. Report: final score, changes made, anything left and why.
+
+Exit codes: `0` pass, `1` errors (warnings too with `--strict`),
+`2` unreadable/invalid JSON (output still parses; fix JSON first).
+Add `--lang zh` for Simplified Chinese finding text.
+
+## Rules
+
+- Never silence errors (`--ignore`, deleting sections) to make it pass.
+  Intentional-but-flagged settings stay; tell the user and let them decide.
+- Never share the config externally — it contains UUIDs, passwords,
+  server addresses. Quote codes and paths, not secret values.
+- Never invent sing-box fields to satisfy a finding; check
+  https://sing-box.sagernet.org when `fix`/`example` is not enough.
+- Always re-run after fixing. Unverified fixes do not count.
+
+Full instructions: [AGENTS.md](AGENTS.md) ·
+Schema: [docs/agent-output-schema.md](docs/agent-output-schema.md) ·
+Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)

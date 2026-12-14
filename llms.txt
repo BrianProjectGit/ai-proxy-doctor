@@ -1,0 +1,56 @@
+# sing-box-doctor
+
+> Deterministic verifier for sing-box configs, built for AI agents that
+> write configs. Offline, read-only, zero dependencies (Python 3.10+).
+> Catches what `sing-box check` cannot: DNS leaks, FakeIP collisions,
+> split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
+> management surfaces, and dangerous defaults. 113 checks, stable codes,
+> English + Simplified Chinese explanations.
+
+## For AI agents
+
+- Full agent instructions: AGENTS.md
+- Skill packaging: SKILL.md
+- Output schema: docs/agent-output-schema.md
+- Worked fix-loop example: examples/agent-workflow.md
+- Roadmap (AI-first): docs/AI-FIRST-PLAN.md
+
+Run after creating or editing any sing-box config, before applying it:
+
+    sing-box-doctor --format agent config.json
+    # no install, from a clone:
+    PYTHONPATH=src python3 -m sing_box_doctor --format agent config.json
+
+Fix loop: read summary.next_actions in priority order, apply fixes,
+re-run until summary.errors == 0 (max 5 iterations, then ask the user).
+Never silence errors with --ignore or by deleting config sections.
+Never share the config: it contains UUIDs, passwords, server addresses.
+
+## Output (--format agent, schema_version 1.0)
+
+One JSON document: schema_version, tool {name, version}, ok, source,
+score (0-100), summary {errors, warnings, info, next_actions[]},
+findings[] {code, severity, path, title, problem, fix, example}.
+next_actions items: {priority, code, severity, path, action, example},
+errors first, max 10. --lang zh localizes title/problem/fix/example
+text (Simplified Chinese); keys stay English. Legacy --json unchanged.
+
+Exit codes: 0 pass, 1 errors found (warnings too with --strict),
+2 config unreadable / invalid JSON (agent output still parses, with
+an "error" field).
+
+## For humans
+
+    sing-box-doctor config.json            # colored, beginner-friendly
+    sing-box-doctor --lang zh config.json  # 简体中文
+    sing-box-doctor --lang en config.json  # English
+
+## Docs
+
+- README.md (English) / README.zh-CN.md （简体中文）
+- docs/AI-FIRST-PLAN.md — positioning and phases P1-P5
+- docs/EVOLUTION.md — daily version roadmap
+- docs/agent-output-schema.md — agent JSON schema
+- examples/ — good / bad / Clash Mode / DNS-deep configs, agent workflow
+
+License: MIT. Repository: https://github.com/BrianProjectGit/sing-box-doctor
