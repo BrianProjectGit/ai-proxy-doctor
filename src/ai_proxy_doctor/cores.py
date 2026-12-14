@@ -13,11 +13,15 @@ core and a shared Finding/output layer:
 
 Mihomo configs are YAML and ai-proxy-doctor is zero-dependency, so this
 module carries a deliberately small YAML subset parser: indentation
-maps/lists, scalars, quoted strings, flow lists/maps, comments. It is
-not a general YAML implementation (no anchors, tags, or multi-line
-block scalar semantics beyond skipping them). It must never crash:
+maps/lists, scalars, quoted strings, flow lists/maps, comments,
+block scalars, anchors/aliases/merge keys. It is not a general YAML
+implementation: features it cannot read exactly as Go yaml.v3 would
+(tags, explicit keys, multi-line plain/quoted/flow scalars, YAML 1.1
+boolean words) raise ValueError instead of being silently misparsed
+into a divergent view; see parse_yaml_subset. It must never crash:
 malformed input raises ValueError, which the CLI turns into exit 2.
-The parser is fuzz-tested (tests/test_multicore.py).
+The parser is fuzz-tested (tests/test_multicore.py) and adversarially
+tested against documented YAML behaviour (tests/test_yaml_strict.py).
 """
 
 from __future__ import annotations
@@ -169,44 +173,190 @@ _MAX_YAML_DEPTH = 32
 _MAX_YAML_EXPANSION_NODES = 100_000
 
 
+# A quote only opens a quoted scalar where a scalar can start: at the
+# start of the (sub)line or after a mapping/flow indicator.  An
+# apostrophe inside a plain scalar (``it's``, ``dogs'``) or a quote in
+# the middle of one (``say "hi``) must not flip the scanner into
+# quoted mode -- that was a silent divergence: the trailing comment
+# was kept as part of the value (audit 2026-12-15, Task B).
+_QUOTE_START_PREV = ":[{,-?"
+
+
+def _quote_opens(line: str, i: int) -> bool:
+    j = i - 1
+    while j >= 0 and line[j] in " \t":
+        j -= 1
+    if j < 0:
+        return True
+    if line[j] not in _QUOTE_START_PREV:
+        return False
+    # ``-``/``?`` only introduce a scalar when followed by a space
+    # (``- "x"``), not when glued to it (``-"x"`` is a plain scalar).
+    if line[j] in "-?" and j + 1 < i and line[j + 1] not in " \t":
+        return False
+    return True
+
+
 def _strip_comment(line: str) -> str:
     in_s = in_d = False
-    for i, ch in enumerate(line):
+    i = 0
+    while i < len(line):
+        ch = line[i]
         if in_s:
             if ch == "'":
+                if line[i + 1:i + 2] == "'":  # '' is an escaped quote
+                    i += 2
+                    continue
                 in_s = False
         elif in_d:
+            if ch == "\\":
+                i += 2  # escaped char (incl. \") never closes
+                continue
             if ch == '"':
                 in_d = False
-        elif ch == "'":
-            in_s = True
-        elif ch == '"':
-            in_d = True
+        elif ch in "'\"" and _quote_opens(line, i):
+            if ch == "'":
+                in_s = True
+            else:
+                in_d = True
         elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
             return line[:i].rstrip()
+        i += 1
     return line.rstrip()
 
 
-_UNRESOLVED = object()
+_YAML_ESCAPES = {
+    "0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t",
+    "n": "\n", "v": "\v", "f": "\f", "r": "\r", "e": "\x1b",
+    " ": " ", '"': '"', "/": "/", "\\": "\\", "N": "\x85",
+    "_": "\xa0", "L": "\u2028", "P": "\u2029",
+}
 
 
-def _node_count(value: Any, cap: int) -> int:
-    count, stack = 0, [value]
-    while stack:
-        count += 1
-        if count > cap:
-            return count
-        item = stack.pop()
-        if isinstance(item, str):
-            count += len(item) // 64
-        if isinstance(item, dict):
-            stack.extend(item.values())
-        elif isinstance(item, list):
-            stack.extend(item)
-    return count
+def _parse_quoted(token: str) -> tuple[str, int]:
+    """Parse a quoted scalar at token[0]; return (value, end_index).
+
+    Raises ValueError on unterminated scalars and unknown escapes:
+    the core rejects those too, so guessing a value would diverge.
+    """
+    quote = token[0]
+    out: list[str] = []
+    i = 1
+    while i < len(token):
+        ch = token[i]
+        if quote == "'":
+            if ch == "'":
+                if token[i + 1:i + 2] == "'":
+                    out.append("'")
+                    i += 2
+                    continue
+                return "".join(out), i + 1
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            return "".join(out), i + 1
+        if ch == "\\":
+            esc = token[i + 1:i + 2]
+            if esc in _YAML_ESCAPES:
+                out.append(_YAML_ESCAPES[esc])
+                i += 2
+                continue
+            if esc in ("x", "u", "U"):
+                width = {"x": 2, "u": 4, "U": 8}[esc]
+                digits = token[i + 2:i + 2 + width]
+                if len(digits) != width or not all(
+                        c in "0123456789abcdefABCDEF" for c in digits):
+                    raise ValueError(
+                        "invalid YAML escape sequence in "
+                        "double-quoted scalar")
+                out.append(chr(int(digits, 16)))
+                i += 2 + width
+                continue
+            raise ValueError(
+                "unsupported YAML escape sequence in "
+                "double-quoted scalar; refusing to guess its value")
+        out.append(ch)
+        i += 1
+    raise ValueError(
+        "unterminated quoted YAML scalar (multi-line quoted scalars "
+        "are not supported by the subset parser); refusing to audit "
+        "a divergent view")
 
 
-def _scalar(token: str, _depth: int = 0, _resolve_alias=None) -> Any:
+# YAML 1.1 boolean words.  Go yaml.v3 (mihomo/hysteria2) decodes
+# these as booleans only into a typed bool field and as strings
+# elsewhere, so a schema-less parser cannot know which the core saw:
+# ``allow-lan: yes`` is true to the core, ``name: yes`` is "yes".
+# Keeping them as strings silently missed security switches, and
+# resolving them as booleans would corrupt string fields, so the
+# subset parser rejects them explicitly (quote it, or use
+# true/false).  Keys are not affected: mapping keys in the cores we
+# audit are strings.
+# Single-letter y/n are excluded: they are plausible node names
+# (``name: n``) and yaml.v3's typed-bool acceptance of them is the
+# documented residual divergence; a bool field set to y/n still
+# surfaces as a type warning from the field checks.
+_YAML_11_BOOLS = {
+    "yes", "no", "on", "off",
+    "Yes", "YES", "No", "NO", "On", "ON", "Off", "OFF",
+}
+
+_ANCHOR_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _validate_plain(token: str, *, flow: bool = False) -> None:
+    """Reject plain scalars the core would reject (or read otherwise).
+
+    Only the silent-divergence cases: indicator-led scalars that are
+    not plain at all, ``: `` inside a block plain scalar (a second
+    mapping value), and unterminated flow collections.
+    """
+    if not token:
+        return
+    first = token[0]
+    if first in "@`":
+        raise ValueError(
+            f"YAML plain scalar may not start with {first!r} "
+            "(reserved indicator); the core rejects this")
+    if first in "&*":
+        # Anchors/aliases are handled by callers; reaching here means
+        # a malformed one (``& foo``, ``*foo bar``, ``&x.y`` -- Go's
+        # scanner only allows [A-Za-z0-9_-] in anchor names).
+        raise ValueError(
+            "unsupported YAML anchor/alias form; anchor names must "
+            "match [A-Za-z0-9_-]+ and stand alone as the value")
+    if first in "|>" and not flow:
+        raise ValueError(
+            "unsupported YAML block scalar header; refusing to "
+            "audit a divergent view")
+    if token.startswith(("? ", ": ")) or token in ("?", ":"):
+        raise ValueError(
+            "unsupported YAML explicit key / mapping value "
+            "indicator; refusing to audit a divergent view")
+    if first in "[{":
+        # A flow collection that does not close on this line is a
+        # multi-line flow collection (or invalid): never a string.
+        raise ValueError(
+            "unterminated YAML flow collection (multi-line flow "
+            "collections are not supported by the subset parser); "
+            "refusing to audit a divergent view")
+    if first == "%":
+        raise ValueError(
+            "YAML plain scalar may not start with '%' (directive "
+            "indicator); quote the value if it is meant as text")
+    if not flow and token.endswith(":"):
+        raise ValueError(
+            "invalid YAML plain scalar ending with ':'; quote "
+            "the value if it is meant as text")
+    if not flow and ": " in token:
+        raise ValueError(
+            "invalid YAML plain scalar containing ': ' (a second "
+            "mapping value); quote the value if it is meant as text")
+
+
+def _scalar(token: str, _depth: int = 0, _resolve_alias=None,
+            _flow: bool = False) -> Any:
     token = token.strip()
     if token.startswith("!"):
         # Tags (!!str, !custom) change how the core reads the value;
@@ -214,25 +364,36 @@ def _scalar(token: str, _depth: int = 0, _resolve_alias=None) -> Any:
         raise ValueError(
             "YAML tags are not supported by the subset parser; "
             "refusing to audit a possibly divergent view")
-    if _resolve_alias is not None and token.startswith("*"):
+    if _resolve_alias is not None and token.startswith("*") \
+            and _ANCHOR_NAME_RE.match(token[1:]):
         resolved = _resolve_alias(token)
         if resolved is not _UNRESOLVED:
             return resolved
+        # Unresolved alias: deliberate, documented leniency -- the
+        # core would reject the file, but checks skip '*name' values
+        # so the rest of the config can still be audited.
+        return token
     if token == "" or token in ("~", "null", "Null", "NULL"):
         return None
     if token in ("true", "True", "TRUE"):
         return True
     if token in ("false", "False", "FALSE"):
         return False
-    if len(token) >= 2 and token[0] == token[-1] == '"':
-        try:
-            import json
-            return json.loads(token)
-        except Exception:
-            return token[1:-1]
-    if len(token) >= 2 and token[0] == token[-1] == "'":
-        return token[1:-1].replace("''", "'")
-    if token.startswith(("[", "{")) and token.endswith(("]", "}")):
+    if token in _YAML_11_BOOLS:
+        raise ValueError(
+            f"ambiguous YAML 1.1 boolean {token!r}: Go yaml.v3 reads "
+            "it as a boolean in a bool field and as text elsewhere, "
+            "so the subset parser cannot tell which the core saw; "
+            "write true/false, or quote it if it is text")
+    if token[:1] in ("'", '"'):
+        value, end = _parse_quoted(token)
+        if token[end:].strip():
+            raise ValueError(
+                "invalid YAML: characters after a quoted scalar; "
+                "the core rejects this")
+        return value
+    if token.startswith(("[", "{")) and token.endswith(("]", "}")) \
+            and _flow_balanced(token):
         if _depth > _MAX_YAML_DEPTH:
             raise ValueError("YAML flow collection nested too deeply")
         # One linear scan: reject pathological nesting before the
@@ -246,45 +407,50 @@ def _scalar(token: str, _depth: int = 0, _resolve_alias=None) -> Any:
                 depth -= 1
         if peak > _MAX_YAML_DEPTH:
             raise ValueError("YAML flow collection nested too deeply")
-    if token.startswith("[") and token.endswith("]"):
+    if token.startswith("[") and token.endswith("]") \
+            and _flow_balanced(token):
         inner = token[1:-1].strip()
         if not inner:
             return []
         parts = _split_flow(inner)
+        if any(not part.strip() for part in parts):
+            raise ValueError(
+                "invalid YAML flow sequence with an empty entry; "
+                "the core rejects this")
         if any(part.strip().startswith("&") for part in parts):
             raise ValueError(
                 "unsupported YAML: anchor inside flow sequence; "
                 "refusing to audit a divergent view")
-        return [_scalar(part, _depth + 1, _resolve_alias) for part in parts]
-    if token.startswith("{") and token.endswith("}"):
+        return [_flow_entry(part, _depth, _resolve_alias)
+                for part in parts]
+    if token.startswith("{") and token.endswith("}") \
+            and _flow_balanced(token):
         inner = token[1:-1].strip()
         out: dict[str, Any] = {}
         if inner:
             for part in _split_flow(inner):
                 part = part.strip()
+                if not part:
+                    raise ValueError(
+                        "invalid YAML flow mapping with an empty "
+                        "entry; the core rejects this")
                 if part.startswith(("<<", "&", "?")) or \
                         ": &" in part or ": <<" in part:
                     raise ValueError(
                         "unsupported YAML: merge/anchor/explicit "
                         "key inside flow mapping; refusing to "
                         "audit a divergent view")
-                k = v = None
-                if part[:1] in ("'", '"'):
-                    q = part[0]
-                    end = part.find(q, 1)
-                    if end > 0 and part[end + 1:end + 2] == ":":
-                        k, v = part[:end + 1], part[end + 2:]
-                if k is None and ": " in part:
-                    k, v = part.split(": ", 1)
-                if k is not None:
-                    key = str(_scalar(k, _depth + 1, _resolve_alias))
-                    if key in out:
-                        raise ValueError(
-                            f"duplicate YAML key {key[:40]!r}")
-                    out[key] = _scalar(v, _depth + 1, _resolve_alias)
+                key, value = _flow_pair(part, _depth, _resolve_alias)
+                if key in out:
+                    raise ValueError(
+                        f"duplicate YAML key {key[:40]!r}")
+                out[key] = value
         return out
+    _validate_plain(token, flow=_flow)
     # YAML core-schema typing (Go yaml.v3 / mihomo): hex/binary/
     # 0o/legacy-octal ints, .inf/.nan; plain inf/nan stay strings.
+    # Base-60 (1:20) and timestamps stay strings, matching yaml.v3
+    # generic decoding (its README: no base-60 support).
     low = token.lower()
     if low in (".inf", "+.inf"):
         return float("inf")
@@ -316,22 +482,162 @@ def _scalar(token: str, _depth: int = 0, _resolve_alias=None) -> Any:
     return token
 
 
+def _flow_balanced(token: str) -> bool:
+    """True when the opening bracket closes exactly at the end."""
+    depth = 0
+    in_s = in_d = False
+    i = 0
+    while i < len(token):
+        ch = token[i]
+        if in_s:
+            if ch == "'":
+                if token[i + 1:i + 2] == "'":
+                    i += 2
+                    continue
+                in_s = False
+        elif in_d:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_d = False
+        elif ch in "'\"" and _quote_opens(token, i):
+            if ch == "'":
+                in_s = True
+            else:
+                in_d = True
+        elif ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth == 0:
+                return i == len(token) - 1
+            if depth < 0:
+                return False
+        i += 1
+    return False
+
+
+def _flow_pair(part: str, depth: int, resolve_alias) -> tuple[str, Any]:
+    """One flow-mapping entry -> (key, value).
+
+    ``{x}`` and ``{x:}`` map x to null; ``{x:1}`` is the plain
+    scalar key ``x:1`` with a null value (a colon glued to plain
+    text is part of the scalar in flow context); ``{"x":1}`` is a
+    pair because a quoted key ends before the colon.  Dropping
+    entries without ``': '`` silently lost keys (Task B).
+    """
+    if part[:1] in ("'", '"'):
+        key, end = _parse_quoted(part)
+        rest = part[end:].strip()
+        if not rest:
+            return key, None
+        if rest.startswith(":"):
+            return key, _scalar(rest[1:], depth + 1, resolve_alias,
+                                _flow=True)
+        raise ValueError(
+            "invalid YAML flow mapping entry; the core rejects this")
+    # Find a ': ' / trailing ':' separator outside nested flow/quotes.
+    nest = 0
+    in_s = in_d = False
+    i = 0
+    while i < len(part):
+        ch = part[i]
+        if in_s:
+            if ch == "'":
+                if part[i + 1:i + 2] == "'":
+                    i += 2
+                    continue
+                in_s = False
+        elif in_d:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_d = False
+        elif ch in "'\"" and _quote_opens(part, i):
+            if ch == "'":
+                in_s = True
+            else:
+                in_d = True
+        elif ch in "[{":
+            nest += 1
+        elif ch in "]}":
+            nest -= 1
+        elif ch == ":" and nest == 0 and (
+                i == len(part) - 1 or part[i + 1] in " \t"):
+            raw_key = part[:i].strip()
+            if not raw_key:
+                raise ValueError(
+                    "invalid YAML flow mapping with an empty key; "
+                    "the core rejects this")
+            if raw_key[:1] in ("&", "*"):
+                raise ValueError(
+                    "unsupported YAML anchored/alias flow mapping "
+                    "key; refusing to audit a divergent view")
+            # Mapping keys in the audited cores are strings: keep
+            # the plain token verbatim (``{yes: 1}`` key is "yes",
+            # ``{true: 1}`` key is "true", not True).
+            return raw_key, _scalar(part[i + 1:], depth + 1,
+                                    resolve_alias, _flow=True)
+        i += 1
+    if not part:
+        raise ValueError("invalid empty YAML flow mapping entry")
+    if part[:1] in ("&", "*"):
+        raise ValueError(
+            "unsupported YAML anchored/alias flow mapping key; "
+            "refusing to audit a divergent view")
+    return part, None
+
+
+def _flow_entry(part: str, depth: int, resolve_alias) -> Any:
+    """One flow-sequence entry; ``[x: 1]`` is a one-pair mapping."""
+    stripped = part.strip()
+    if not stripped:
+        return None  # [,] / [a,,b]: empty entry is null in YAML
+    if stripped[:1] not in "[{'\"":
+        # Plain entry containing ': ' at top level is a single-pair
+        # mapping, not a string.
+        nest = 0
+        for i, ch in enumerate(stripped):
+            if ch in "[{":
+                nest += 1
+            elif ch in "]}":
+                nest -= 1
+            elif ch == ":" and nest == 0 and (
+                    i == len(stripped) - 1
+                    or stripped[i + 1] in " \t"):
+                key, value = _flow_pair(stripped, depth, resolve_alias)
+                return {key: value}
+    return _scalar(part, depth + 1, resolve_alias, _flow=True)
+
+
 def _split_flow(inner: str) -> list[str]:
     parts, depth, in_s, in_d, cur = [], 0, False, False, []
-    for ch in inner:
+    i = 0
+    while i < len(inner):
+        ch = inner[i]
         if in_s:
             cur.append(ch)
             if ch == "'":
+                if inner[i + 1:i + 2] == "'":
+                    cur.append("'")
+                    i += 2
+                    continue
                 in_s = False
         elif in_d:
             cur.append(ch)
+            if ch == "\\" and i + 1 < len(inner):
+                cur.append(inner[i + 1])
+                i += 2
+                continue
             if ch == '"':
                 in_d = False
-        elif ch == "'":
-            in_s = True
-            cur.append(ch)
-        elif ch == '"':
-            in_d = True
+        elif ch in "'\"" and _quote_opens(inner, i):
+            if ch == "'":
+                in_s = True
+            else:
+                in_d = True
             cur.append(ch)
         elif ch in "[{":
             depth += 1
@@ -344,49 +650,233 @@ def _split_flow(inner: str) -> list[str]:
             cur = []
         else:
             cur.append(ch)
+        i += 1
     if cur:
         parts.append("".join(cur))
     return parts
 
 
+# Block scalar header as a mapping/sequence value: ``key: |``,
+# ``- >-``, ``key: &anchor |2+`` ...  Chomping (+/-) and the indent
+# indicator (1-9) may appear in either order.
+_BLOCK_HEADER_RE = re.compile(
+    r"^(?:&([A-Za-z0-9_-]+)\s+)?([|>])(?:([+-])(\d)?|(\d)([+-])?)?$")
+
+
+def _block_header(rest: str):
+    """(anchor, style, chomp, indent_digit) or None."""
+    m = _BLOCK_HEADER_RE.match(rest.strip())
+    if not m:
+        return None
+    anchor, style, chomp_a, digit_a, digit_b, chomp_b = m.groups()
+    return (anchor, style, chomp_a or chomp_b or "",
+            int(digit_a or digit_b) if (digit_a or digit_b) else None)
+
+
+def _render_block_scalar(raw_lines: list[str], parent_indent: int,
+                         style: str, chomp: str,
+                         indent_digit: int | None,
+                         final_break: bool = True) -> str:
+    """Render block scalar content lines with YAML semantics.
+
+    ``raw_lines`` are verbatim source lines (comments and blank
+    lines are content here, unlike everywhere else).  The content
+    indent comes from the first non-blank line, or from the explicit
+    indent indicator relative to the parent node.  A non-blank line
+    dedented below the content indent but still inside the parent is
+    invalid YAML and raises instead of being silently re-indented.
+    """
+    first = next((ln for ln in raw_lines if ln.strip()), None)
+    if first is None:
+        # All-blank block: blank lines are leading/trailing empties;
+        # only keep-chomping preserves them.
+        return "\n" * len(raw_lines) if chomp == "+" else ""
+    if indent_digit is not None:
+        block_indent = parent_indent + indent_digit
+    else:
+        block_indent = len(first) - len(first.lstrip(" "))
+    body: list[str] = []
+    for ln in raw_lines:
+        if not ln.strip():
+            body.append("")
+            continue
+        indent = len(ln) - len(ln.lstrip(" "))
+        if indent < block_indent:
+            raise ValueError(
+                "invalid YAML block scalar: line dedented below "
+                "the block indent; the core rejects this")
+        body.append(ln[block_indent:])
+    # Trailing blank lines are subject to chomping, not content.
+    trailing = 0
+    while body and body[-1] == "":
+        body.pop()
+        trailing += 1
+    if style == "|":
+        text = "\n".join(body)
+    else:  # folded: single newlines become spaces, blank lines and
+        # more-indented lines keep their line breaks.
+        out: list[str] = []
+        for idx, ln in enumerate(body):
+            if idx == 0:
+                out.append(ln)
+                continue
+            prev = body[idx - 1]
+            if ln and prev and not ln.startswith(" ") \
+                    and not prev.startswith(" "):
+                out.append(" " + ln)
+            elif ln == "" and prev != "":
+                # First blank line of a run is the paragraph break
+                # itself; further blanks add one newline each.
+                out.append("")
+            else:
+                out.append("\n" + ln)
+        text = "".join(out)
+    if chomp == "-":
+        return text
+    if chomp == "+":
+        return text + ("\n" if final_break else "") \
+            + "\n" * trailing
+    return text + "\n" if body and final_break else text
+
+
+_UNRESOLVED = object()
+
+
+def _node_count(value: Any, cap: int) -> int:
+    count, stack = 0, [value]
+    while stack:
+        count += 1
+        if count > cap:
+            return count
+        item = stack.pop()
+        if isinstance(item, str):
+            count += len(item) // 64
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return count
+
+
+def _find_key_colon(s: str) -> int | None:
+    """Index of the mapping colon in a block line, or None.
+
+    A plain key may contain colons not followed by a space
+    (``a:b: 1`` is the key ``a:b``; ``http://x`` alone is a scalar).
+    Flow collections are values, not map lines.
+    """
+    if s.startswith(("{", "[")):
+        return None
+    if s[:1] in ("'", '"'):
+        try:
+            _value, end = _parse_quoted(s)
+        except ValueError:
+            return None
+        if end < len(s) and s[end] == ":" and (
+                end == len(s) - 1 or s[end + 1] in " \t"):
+            return end
+        return None
+    for i, ch in enumerate(s):
+        if ch == ":" and (i == len(s) - 1 or s[i + 1] in " \t"):
+            return i if i > 0 else None
+    return None
+
+
 def parse_yaml_subset(text: str) -> Any:
     """Parse the YAML subset used by mihomo configs. Raises ValueError.
 
-    Supports indentation maps/lists (including `- key: value` list items
-    with following indented keys), scalars, flow collections, comments.
-    Block scalars (| >) are read as opaque strings. Anchors, aliases
-    (block and flow) and merge keys (<<, map or sequence) are resolved
-    under a total expansion-size budget; unresolved aliases stay as
-    plain '*name' scalars so checks can skip them instead of guessing.
-    Unsupported YAML features (tags, explicit keys, multi-line plain
-    scalars, multiple documents) raise ValueError rather than being
-    silently misparsed into a view the core would not share.
+    Supports indentation maps/lists (including `- key: value` list
+    items with following indented keys), scalars, flow collections,
+    comments, and block scalars (| > with chomping/indent
+    indicators; comment and blank lines inside them are content).
+    Anchors, aliases (block and flow) and merge keys (<<, map or
+    sequence) are resolved under a total expansion-size budget;
+    unresolved aliases stay as plain '*name' scalars so checks can
+    skip them instead of guessing (the core would reject the file;
+    this leniency is deliberate and documented).  Scalar typing
+    follows Go yaml.v3 generic decoding, except YAML 1.1 boolean
+    words (yes/no/on/off) which yaml.v3 resolves by target type
+    and are therefore rejected as ambiguous.  Unsupported YAML
+    features (tags, explicit keys, anchored/alias keys, multi-line
+    plain/quoted/flow scalars, multiple documents, directives, tab
+    indentation) raise ValueError rather than being silently
+    misparsed into a view the core would not share.
     """
     if not isinstance(text, str):
         raise ValueError("YAML input must be text")
-    lines: list[tuple[int, str]] = []
+    if text.startswith("\ufeff"):
+        text = text[1:]
     raw_lines = text.splitlines()
     if len(raw_lines) > _MAX_YAML_LINES:
         raise ValueError("YAML input too large")
+    # (indent, content, raw_block_line) -- raw_block_line is set only
+    # for verbatim block-scalar content lines.
+    lines: list[tuple[int, str, str | None]] = []
     seen_content = False
+    doc_ended = False
+    block_parent: int | None = None
     for raw in raw_lines:
-        if "\t" in raw[: len(raw) - len(raw.lstrip())]:
-            raw = raw.expandtabs(2)
+        if block_parent is not None:
+            indent = len(raw) - len(raw.lstrip(" "))
+            if not raw.strip() or indent > block_parent:
+                lines.append((indent, "", raw))
+                continue
+            block_parent = None  # dedent ends the block scalar
+        leading = raw[:len(raw) - len(raw.lstrip())]
+        if "\t" in leading and raw.strip():
+            raise ValueError(
+                "YAML tab indentation is not allowed (the core "
+                "rejects it); indent with spaces")
         stripped = _strip_comment(raw)
-        if stripped.strip() in ("---", "..."):
-            if seen_content:
+        content = stripped.strip()
+        if content == "..." or content.startswith("... "):
+            if content != "...":
+                raise ValueError(
+                    "multiple YAML documents: content after the "
+                    "document-end marker; refusing to audit a "
+                    "merged or truncated view")
+            if doc_ended:
+                raise ValueError(
+                    "multiple YAML documents: refusing to audit a "
+                    "merged or truncated view")
+            doc_ended = True
+            continue
+        if content == "---" or content.startswith("--- "):
+            if seen_content or doc_ended:
                 raise ValueError(
                     "multiple YAML documents: only the first would "
                     "be read by the core; refusing to audit a merged "
                     "or truncated view")
+            seen_content = True
+            content = content[3:].strip()
+            if not content:
+                seen_content = False
+                continue
+            stripped = content
+        if not content:
             continue
-        if not stripped.strip():
-            continue
+        if doc_ended:
+            raise ValueError(
+                "multiple YAML documents: content after the "
+                "document-end marker; refusing to audit a merged "
+                "or truncated view")
+        if content.startswith(("%YAML", "%TAG")) and \
+                len(stripped) - len(stripped.lstrip(" ")) == 0:
+            raise ValueError(
+                "unsupported YAML directive; Go yaml.v3 rejects "
+                "%YAML directives, refusing to audit a divergent "
+                "view")
         seen_content = True
         indent = len(stripped) - len(stripped.lstrip(" "))
-        lines.append((indent, stripped.strip()))
+        lines.append((indent, content, None))
+        # Detect a block scalar header so following lines are kept
+        # verbatim (comments/blanks are content, not syntax).
+        parent = _block_parent_indent(content, indent)
+        if parent is not None:
+            block_parent = parent
     if not lines:
         return None
+    eof_no_newline = bool(text) and not text.endswith(("\n", "\r"))
     pos = 0
 
     def parse_block(indent: int, depth: int) -> Any:
@@ -395,38 +885,37 @@ def parse_yaml_subset(text: str) -> Any:
             raise ValueError("YAML nested too deeply")
         if pos >= len(lines):
             return None
-        first_indent, first = lines[pos]
-        if first_indent < indent:
+        first_indent, first, raw_block = lines[pos]
+        if raw_block is not None or first_indent < indent:
             return None
         if first.startswith("- ") or first == "-":
             return parse_list(first_indent, depth)
+        if first.startswith("? "):
+            raise ValueError(
+                "unsupported YAML explicit key; refusing to audit "
+                "a divergent view")
         if _is_map_line(first):
             return parse_map(first_indent, depth)
         pos += 1
+        header = _block_header(first)
+        if header is not None:
+            return _value_after(first, first_indent, depth)
         return _scalar(first)
 
     def _is_map_line(s: str) -> bool:
-        # key: value / key:  -- colon followed by space or end, key unquoted
-        # or quoted; avoid treating URLs (a://b) as maps. Flow
-        # collections ({...} / [...]) are values, not map lines, even
-        # though they contain ": " inside.
-        if s.startswith(("{", "[")):
-            return False
-        if s.startswith(('"', "'")):
-            quote = s[0]
-            end = s.find(quote, 1)
-            return end > 0 and s[end + 1:end + 2] == ":"
-        idx = s.find(":")
-        if idx <= 0:
-            return False
-        return idx == len(s) - 1 or s[idx + 1] == " "
+        return _find_key_colon(s) is not None
 
     def split_key(s: str) -> tuple[str, str]:
-        if s.startswith(('"', "'")):
-            quote = s[0]
-            end = s.find(quote, 1)
-            return str(_scalar(s[:end + 1])), s[end + 2:].strip()
-        idx = s.find(":")
+        if s[:1] in ("&", "*") and _find_key_colon(s) is not None:
+            raise ValueError(
+                "unsupported YAML anchored/alias mapping key; "
+                "refusing to audit a divergent view")
+        idx = _find_key_colon(s)
+        if idx is None:  # pragma: no cover - callers check first
+            raise ValueError("invalid YAML mapping line")
+        if s[:1] in ("'", '"'):
+            key, _end = _parse_quoted(s)
+            return key, s[idx + 1:].strip()
         return s[:idx].strip(), s[idx + 1:].strip()
 
     anchors: dict[str, Any] = {}
@@ -473,25 +962,40 @@ def parse_yaml_subset(text: str) -> Any:
             raise ValueError(
                 "YAML tags are not supported by the subset parser; "
                 "refusing to audit a possibly divergent view")
+        header = _block_header(rest)
         anchor = None
-        m = _anchor_re.match(rest)
-        if m:
-            anchor, rest = m.group(1), (m.group(2) or "").strip()
-        if rest in ("|", ">", "|-", ">-", "|+", ">+"):
-            block: list[str] = []
-            while pos < len(lines) and lines[pos][0] > indent:
-                block.append(lines[pos][1])
+        if header is not None:
+            anchor, style, chomp, digit = header
+            raw_block: list[str] = []
+            while pos < len(lines) and lines[pos][2] is not None:
+                raw_block.append(lines[pos][2])
                 pos += 1
-            value: Any = "\n".join(block)
-        elif rest:
-            value = _resolve(rest)
-        elif pos < len(lines) and lines[pos][0] > indent:
-            value = parse_block(lines[pos][0], depth + 1)
-        elif pos < len(lines) and lines[pos][0] == indent and (
-                lines[pos][1].startswith("- ") or lines[pos][1] == "-"):
-            value = parse_list(indent, depth + 1)
+            value: Any = _render_block_scalar(
+                raw_block, indent, style, chomp, digit,
+                final_break=not (
+                    eof_no_newline and pos >= len(lines)
+                    and raw_block and raw_block[-1].strip()))
         else:
-            value = None
+            m = _anchor_re.match(rest)
+            if m:
+                anchor, rest = m.group(1), (m.group(2) or "").strip()
+                if rest.startswith("!"):
+                    raise ValueError(
+                        "YAML tags are not supported by the subset "
+                        "parser; refusing to audit a possibly "
+                        "divergent view")
+            if rest:
+                value = _resolve(rest)
+            elif pos < len(lines) and lines[pos][2] is None \
+                    and lines[pos][0] > indent:
+                value = parse_block(lines[pos][0], depth + 1)
+            elif pos < len(lines) and lines[pos][2] is None \
+                    and lines[pos][0] == indent and (
+                        lines[pos][1].startswith("- ")
+                        or lines[pos][1] == "-"):
+                value = parse_list(indent, depth + 1)
+            else:
+                value = None
         if anchor:
             if len(anchors) >= 10000 and anchor not in anchors:
                 raise ValueError("too many YAML anchors")
@@ -500,31 +1004,46 @@ def parse_yaml_subset(text: str) -> Any:
                 value, _MAX_YAML_EXPANSION_NODES + 1)
         return value
 
+    def _merge_value(key: str, value: Any, quoted: bool,
+                     out: dict, merges: list) -> bool:
+        """Handle one map entry; True if it was a merge key."""
+        if key != "<<" or quoted:
+            if key in out:
+                raise ValueError(f"duplicate YAML key {key[:40]!r}")
+            out[key] = value
+            return False
+        if isinstance(value, dict):
+            merges.append(value)
+        elif isinstance(value, list) and all(
+                isinstance(v, dict) for v in value):
+            merges.extend(value)  # earlier maps win
+        else:
+            raise ValueError(
+                "invalid YAML merge key: '<<' value must be a "
+                "mapping or a sequence of mappings; the core "
+                "rejects this")
+        return True
+
     def parse_map(indent: int, depth: int) -> dict[str, Any]:
         nonlocal pos
         out: dict[str, Any] = {}
         merges: list[dict[str, Any]] = []
         while pos < len(lines):
-            ind, content = lines[pos]
-            if ind != indent or content.startswith("- ") or content == "-":
+            ind, content, raw_block = lines[pos]
+            if raw_block is not None or ind != indent \
+                    or content.startswith("- ") or content == "-":
                 break
+            if content.startswith("? "):
+                raise ValueError(
+                    "unsupported YAML explicit key; refusing to "
+                    "audit a divergent view")
             if not _is_map_line(content):
                 break
             key, rest = split_key(content)
             pos += 1
             value = _value_after(rest, indent, depth)
-            if key == "<<" and content[:1] in ("'", '"'):
-                out[key] = value  # quoted '<<' is a literal key
-            elif key == "<<" and isinstance(value, dict):
-                merges.append(value)
-            elif key == "<<" and isinstance(value, list) and all(
-                    isinstance(v, dict) for v in value):
-                # YAML merge with a sequence: earlier maps win.
-                merges.extend(value)
-            elif key in out:
-                raise ValueError(f"duplicate YAML key {key[:40]!r}")
-            else:
-                out[key] = value
+            _merge_value(key, value, content[:1] in ("'", '"'),
+                         out, merges)
         for merge in merges:  # explicit keys win over merged ones
             for k, v in merge.items():
                 out.setdefault(k, v)
@@ -534,17 +1053,21 @@ def parse_yaml_subset(text: str) -> Any:
         nonlocal pos
         out: list[Any] = []
         while pos < len(lines):
-            ind, content = lines[pos]
-            if ind != indent or not (content.startswith("- ") or content == "-"):
+            ind, content, raw_block = lines[pos]
+            if raw_block is not None or ind != indent or not (
+                    content.startswith("- ") or content == "-"):
                 break
             rest = content[1:].strip()
             item_indent = indent + 2
             pos += 1
             if not rest:
-                if pos < len(lines) and lines[pos][0] > indent:
+                if pos < len(lines) and lines[pos][2] is None \
+                        and lines[pos][0] > indent:
                     out.append(parse_block(lines[pos][0], depth + 1))
                 else:
                     out.append(None)
+            elif _block_header(rest) is not None:
+                out.append(_value_after(rest, indent, depth))
             elif _anchor_re.match(rest) or _alias_re.match(rest):
                 if _alias_re.match(rest):
                     out.append(_resolve(rest))
@@ -556,14 +1079,10 @@ def parse_yaml_subset(text: str) -> Any:
                 item: dict[str, Any] = {}
                 merges: list[dict[str, Any]] = []
                 first = _value_after(value, item_indent, depth)
-                if key == "<<" and isinstance(first, dict):
-                    merges.append(first)
-                elif key == "<<" and isinstance(first, list) and all(
-                        isinstance(v, dict) for v in first):
-                    merges.extend(first)
-                else:
-                    item[key] = first
-                if pos < len(lines) and lines[pos][0] >= item_indent \
+                _merge_value(key, first, rest[:1] in ("'", '"'),
+                             item, merges)
+                if pos < len(lines) and lines[pos][2] is None \
+                        and lines[pos][0] >= item_indent \
                         and _is_map_line(lines[pos][1]) \
                         and not lines[pos][1].startswith("- "):
                     rest_map = parse_map(lines[pos][0], depth + 1)
@@ -576,8 +1095,6 @@ def parse_yaml_subset(text: str) -> Any:
                     for k, v in merge.items():
                         item.setdefault(k, v)
                 out.append(item)
-            elif rest in ("|", ">", "|-", ">-", "|+", ">+"):
-                out.append(_value_after(rest, indent, depth))
             else:
                 out.append(_resolve(rest))
                 if pos < len(lines) and lines[pos][0] > indent:
@@ -595,9 +1112,35 @@ def parse_yaml_subset(text: str) -> Any:
     if pos < len(lines):
         raise ValueError(
             f"unparsed trailing YAML ({len(lines) - pos} line(s) "
-            "the subset parser could not place; refusing to audit "
-            "a truncated view)")
+            "the subset parser could not place -- possibly a "
+            "multi-line plain/quoted/flow scalar, which the subset "
+            "parser does not support; refusing to audit a "
+            "truncated view)")
     return result
+
+
+def _block_parent_indent(content: str, indent: int) -> int | None:
+    """Parent indent if this line opens a block scalar, else None.
+
+    The parent is the mapping key's indent (``key: |``), the dash
+    indent for a bare ``- |``, or the line indent for a bare ``|``.
+    Content lines must be indented deeper than the parent.
+    """
+    s = content
+    key_indent = indent
+    while s.startswith("- "):
+        rest = s[2:]
+        if _block_header(rest.strip()) is not None:
+            return key_indent  # dash indent
+        key_indent += 2
+        s = rest.lstrip(" ")
+        key_indent += len(rest) - len(s)
+    if _block_header(s) is not None:
+        return indent
+    idx = _find_key_colon(s)
+    if idx is not None and _block_header(s[idx + 1:].strip()) is not None:
+        return key_indent
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -832,12 +1375,22 @@ def _xray_stream(sink: _Sink, node: dict, path: str) -> None:
     if security == "tls":
         tls = stream.get("tlsSettings")
         if isinstance(tls, dict) and tls.get("allowInsecure"):
-            sink.add(Severity.ERROR, "xray/tls-allow-insecure",
-                     "allowInsecure is on: certificate verification is "
-                     "disabled, so anyone on the path can impersonate the "
-                     "server (MITM).", f"{path}.streamSettings.tlsSettings",
-                     "Remove allowInsecure and fix the certificate/SNI "
-                     "instead.")
+            if tls.get("pinnedPeerCertSha256"):
+                sink.add(Severity.INFO, "xray/tls-allow-insecure-pinned",
+                         "allowInsecure is on but pinnedPeerCertSha256 "
+                         "pins the server certificate, which still "
+                         "blocks MITM.",
+                         f"{path}.streamSettings.tlsSettings",
+                         "Keep the pin accurate, or remove "
+                         "allowInsecure and use a verifiable "
+                         "certificate.")
+            else:
+                sink.add(Severity.ERROR, "xray/tls-allow-insecure",
+                         "allowInsecure is on: certificate verification is "
+                         "disabled, so anyone on the path can impersonate the "
+                         "server (MITM).", f"{path}.streamSettings.tlsSettings",
+                         "Remove allowInsecure and fix the certificate/SNI "
+                         "instead.")
 
 
 def _xray_outbounds(sink: _Sink, cfg: dict,
@@ -1308,7 +1861,11 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
                              child,
                              f"Field '{key}' is {value!r}; allowed: "
                              f"{', '.join(enum)}.")
-                if key not in skip:
+                if key not in skip and not (
+                        key == "users" and isinstance(value, dict)):
+                    # users as a dict is a free-form username->secret
+                    # map (shadowsocks/tuic/anytls listeners); the
+                    # usernames are not config keys.
                     visit(value, child)
         elif isinstance(node, list):
             for i, item in enumerate(node):
@@ -1866,8 +2423,12 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                 _add(sink, "mihomo/proxy-port-missing", f"{path}.port",
                      f"{label} has no port.")
         if proxy.get("skip-cert-verify") is True:
-            _add(sink, "mihomo/proxy-skip-cert-verify",
-                 f"{path}.skip-cert-verify", f"{label}.")
+            if proxy.get("fingerprint"):
+                _add(sink, "mihomo/proxy-skip-cert-verify-pinned",
+                     f"{path}.skip-cert-verify", f"{label}.")
+            else:
+                _add(sink, "mihomo/proxy-skip-cert-verify",
+                     f"{path}.skip-cert-verify", f"{label}.")
         dialer = _scalar_str(proxy.get("dialer-proxy"))
         if dialer:
             if name and dialer == name:
@@ -2113,6 +2674,22 @@ def _mihomo_proxy_type_semantics(sink: _Sink, proxy: dict, ptype: str,
                 and version < 3:
             _add(sink, "mihomo/proxy-snell-udp-old-version",
                  f"{path}.version", f"{label} version is {version}.")
+        # userkey/mode are v6-only; mihomo rejects userkey on older
+        # versions and over 255 bytes (PR #3460, v1.19.35).
+        userkey = proxy.get("userkey")
+        if isinstance(userkey, str) and userkey:
+            if version != 6:
+                _add(sink, "mihomo/proxy-snell-userkey-version",
+                     f"{path}.userkey",
+                     f"{label} version is {version!r}.")
+            if len(userkey.encode("utf-8")) > 255:
+                _add(sink, "mihomo/proxy-snell-userkey-too-long",
+                     f"{path}.userkey",
+                     f"{label} userkey is "
+                     f"{len(userkey.encode('utf-8'))} bytes.")
+        if proxy.get("mode") and version != 6:
+            _add(sink, "mihomo/proxy-snell-mode-version",
+                 f"{path}.mode", f"{label} version is {version!r}.")
         obfs_opts = _dict_or_none(proxy.get("obfs-opts")) or {}
         obfs_mode = str(obfs_opts.get("mode", "")).lower()
         if obfs_mode and obfs_mode not in (
@@ -3032,7 +3609,10 @@ def _hy2_server(sink: _Sink, cfg: dict) -> None:
                      f"acl sets {', '.join(sources)}; only one of "
                      "rules/rulesFile/file/inline may be used.", "acl",
                      "Keep one ACL source and delete the others.")
-        outbound_names = {str(o.get("name")) for o in _dicts(cfg.get("outbounds"))
+        # Built-ins direct/reject/default; outbound names are
+        # case-insensitive (official ACL docs, 2.14.0).
+        outbound_names = {str(o.get("name")).lower()
+                          for o in _dicts(cfg.get("outbounds"))
                           if o.get("name") is not None}
         targets = [(f"acl.rules[{i}]", _scalar_str(rule.get("outbound")))
                    for i, rule in enumerate(_dicts(acl.get("rules")))]
@@ -3045,8 +3625,18 @@ def _hy2_server(sink: _Sink, cfg: dict) -> None:
                              line if isinstance(line, str) else "")
                 if m:
                     targets.append((f"acl.inline[{i}]", m.group(1)))
+        # Legacy lines mixed into rules (2.14.0): {legacy: "..."}.
+        for i, rule in enumerate(_dicts(acl.get("rules"))):
+            legacy = rule.get("legacy")
+            if isinstance(legacy, str):
+                for line in legacy.splitlines():
+                    m = re.match(r"\s*([A-Za-z0-9_-]+)\s*\(", line)
+                    if m:
+                        targets.append((f"acl.rules[{i}].legacy",
+                                        m.group(1)))
         for path, target in targets:
-            if target and target not in outbound_names | {"direct", "reject"}:
+            if target and target.lower() not in outbound_names | {
+                    "direct", "reject", "default"}:
                 sink.add(Severity.ERROR, "hysteria2/acl-outbound-undefined",
                          f"ACL rule sends traffic to outbound '{target}', "
                          "which is not defined in outbounds.",

@@ -404,6 +404,8 @@ EXPLICIT_CASES = {
         proxies=[SS()], **{"proxy-groups": [G(name="n1")]}),
     "mihomo/proxy-skip-cert-verify": cfg(proxies=[
         SS(**{"skip-cert-verify": True})]),
+    "mihomo/proxy-skip-cert-verify-pinned": cfg(proxies=[
+        SS(**{"skip-cert-verify": True, "fingerprint": "ab" * 32})]),
     "mihomo/proxy-dialer-proxy-undefined": cfg(proxies=[
         SS(**{"dialer-proxy": "NOPE"})]),
     "mihomo/proxy-dialer-proxy-self": cfg(proxies=[
@@ -502,6 +504,15 @@ EXPLICIT_CASES = {
     "mihomo/proxy-snell-obfs-mode-unknown": cfg(proxies=[
         P(ptype="snell", psk="fake-psk-sample", version=4,
           **{"obfs-opts": {"mode": "bogus"}})]),
+    "mihomo/proxy-snell-userkey-version": cfg(proxies=[
+        P(ptype="snell", psk="fake-psk-sample", version=4,
+          userkey="alice")]),
+    "mihomo/proxy-snell-userkey-too-long": cfg(proxies=[
+        P(ptype="snell", psk="fake-psk-sample", version=6,
+          userkey="x" * 256)]),
+    "mihomo/proxy-snell-mode-version": cfg(proxies=[
+        P(ptype="snell", psk="fake-psk-sample", version=4,
+          mode="default")]),
     "mihomo/proxy-username-password-pair": cfg(proxies=[
         P(ptype="socks5", username="user")]),
     "mihomo/proxy-ssh-no-credential": cfg(proxies=[

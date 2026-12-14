@@ -26,6 +26,16 @@ Fields that could not be verified against the docs are marked
 *unverified* below and their generated checks are capped at `info`
 severity. See `docs/COVERAGE.md` for the coverage matrix and gaps.
 
+Tier1 round 2 (2026-12-15, mihomo v1.19.35): added
+`dns.fake-ip-disable-mapping` (PR #3496), the `gost-relay` proxy
+type with forward/mux/ws/username/password/certificate/
+private-key/name-cert-verify (PR #3507 + official
+docs/config.yaml), Snell `mode` (v6 only) with userkey/mode
+version gating (PR #3460), and Shadowsocks listener `users`
+multi-user map (v1.19.34). Counts below are the 2026-12-14
+snapshot; the code (`SPECS`/`EXPLICIT_CHECKS` in
+mihomo_fields.py) is authoritative.
+
 ## Counts
 
 - Documented fields in inventory: **673** section.field entries

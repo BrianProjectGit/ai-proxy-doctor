@@ -358,7 +358,8 @@ def _catalog() -> dict[str, dict[str, Any]]:
     global _CATALOG
     if _CATALOG is not None:
         return _CATALOG
-    from .present import EXAMPLES, EXAMPLES_ZH, FIXES, SEVERITIES, TITLES, ZH
+    from .present import (EVIDENCE_GRADES, EXAMPLES, EXAMPLES_ZH, FIXES,
+                          SEVERITIES, TITLES, ZH)
 
     catalog: dict[str, dict[str, Any]] = {}
     for code, title in TITLES.items():
@@ -367,6 +368,7 @@ def _catalog() -> dict[str, dict[str, Any]]:
             "code": code,
             "core": core_for_code(code),
             "severity": SEVERITIES.get(code),
+            "evidence_grade": EVIDENCE_GRADES.get(code, ""),
             "en": {"title": title,
                    "problem": title.rstrip(".") + ".",
                    "fix": FIXES.get(code, ""),

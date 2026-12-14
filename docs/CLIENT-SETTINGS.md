@@ -67,8 +67,8 @@ IPv6、嗅探等行为全部写进生成的配置，客户端改默认值也不�
 | Stash | iOS/macOS | Clash YAML | On Demand SSID 排除、Allow LAN、MitM CA |
 | Egern | iOS/macOS | 自有 YAML | 全局 MITM、模块注入绕过、allow_external_connections |
 | Clash Mi | iOS/Android/macOS/Windows/Linux | mihomo | TUN 覆写组合、面板密钥、X-HWID |
-| Clash Party | Windows/macOS/Linux | mihomo | DNS 覆写保护、SSID 自动切换订阅、覆写层 |
-| ClashMetaForAndroid | Android | mihomo | 私有网络绕过、Age 密钥 |
+| Clash Party | Windows/macOS/Linux | mihomo | DNS Override、Auto-Switch Profile by WiFi SSID、覆写层 |
+| ClashMetaForAndroid | Android | mihomo | Bypass Private Network、Age Secret Key、Access Control |
 | Surfboard | Android | Surge 风格 .conf | VPN HTTP Proxy 与 USER-AGENT 规则、dns-server system |
 | v2rayNG | Android | Xray | 开机自动连接、订阅自定义头凭据 |
 | Husi | Android/Windows/macOS/Linux | sing-box | HTTP 代理绕过名单、ca.pem 信任、桌面 TUN 守护进程 |
@@ -175,6 +175,16 @@ locale/资源文件；闭源查官方手册/App Store 文案）：
 | Surge | 6.12.0 | 官方手册 Enhanced Mode/DNS 页 + Mac release notes。双版本线：iOS 6.0.1 / Mac 6.12.0 稳定（6.13.0 beta）；verified_up_to 按 Mac 线记，因为记录的 Enhanced Mode 开关是 macOS 的 |
 | Loon | 3.5.4 | App Store 版本 + 官方文档 nsloon.app DNS 页：dns-server / doh-server（文档含 3.5.2+ 字段） |
 | Shadowrocket | （留空） | App Store 当前 2.2.93，但无官方手册（搜到的「official manual」站是 SEO 冒充站），商店文案也不提记录的 Global Routing/IPv6 开关名——填了就是猜。changelog_url 指向 App Store 页 |
+
+### Tier1 剩余客户端核实（2026-12-15 第二轮）
+
+| 客户端 | verified_up_to | 核实方式 |
+|---|---|---|
+| ClashMetaForAndroid | 2.11.38 | 官方 release v2.11.38（2026-12-12）；tag 处 design strings.xml：Bypass Private Network、Age Secret Key、Access Control Mode/Packages。记录名已按官方名修正 |
+| OpenClash | 0.48.002 | 官方 release v0.48.002（2026-10-12）；tag 处 zh-cn .po：Running Mode、LAN Access Control Mode、Proxy IPv6 Traffic / IPv6 Proxy Mode、DNS Hijacking Mode。原记录 0.48 精确化 |
+| Clash Party | 2.0.5 | 官方 release v2.0.5（2026-11-20）；tag 处 en-US.json：DNS Override / DNS Settings、Auto-Switch Profile by WiFi SSID、TUN、Override。原记录「DNS 覆写保护」在 locale 里不存在，已改官方名 |
+| sing-box MT | 1.14.12 | App Store 1.14.12（2026-12-10，Metamerism LLC）；1.14 起 iOS/tvOS 官方客户端即以 MT 名义回 App Store（官方 changelog）。商店文案不提 NE 开关名，开关名证据仍为 community/官方 Apple features 页（Include All Networks / Always On） |
+| sing-box 官方 | 1.14.9 | GitHub release v1.14.9（2026-12-11）；官方 docs/clients/apple+android features 页（tag v1.14.9）：Include All Networks、Always On、Android Per-app proxy。1.14.9 新增：App Store 版拒绝 `tun.loopback_address` → `client/ios-loopback-address` warn |
 
 ## 证据诚实说明（2026-12-15 审计）
 

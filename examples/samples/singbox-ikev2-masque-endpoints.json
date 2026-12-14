@@ -1,0 +1,81 @@
+{
+  "dns": {
+    "final": "dns-remote",
+    "servers": [
+      {
+        "detour": "ike-out",
+        "server": "1.1.1.1",
+        "tag": "dns-remote",
+        "type": "https"
+      },
+      {
+        "tag": "dns-local",
+        "type": "local"
+      }
+    ],
+    "strategy": "prefer_ipv4"
+  },
+  "endpoints": [
+    {
+      "certificate_path": "/etc/sing-box/ca.pem",
+      "mtu": 1400,
+      "password": "dummy-ikev2-password-123",
+      "server": "vpn.example.com",
+      "server_port": 500,
+      "tag": "ike-out",
+      "type": "ikev2-client",
+      "username": "alice"
+    },
+    {
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "protocol": "connect-ip",
+      "server": "masque.example.com",
+      "server_port": 443,
+      "tag": "masque-out",
+      "tls": {
+        "enabled": true,
+        "server_name": "masque.example.com"
+      },
+      "type": "masque-client"
+    }
+  ],
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 2080,
+      "tag": "mixed-in",
+      "type": "mixed"
+    }
+  ],
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "outbounds": [
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "final": "ike-out",
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "domain_suffix": [
+          "example.com"
+        ],
+        "outbound": "direct"
+      }
+    ]
+  }
+}

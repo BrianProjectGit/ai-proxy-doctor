@@ -127,8 +127,11 @@ HY2_FIELDS: list[tuple[str, str, str, str, str]] = [
     ("client", "realm.insecure", "bool", "no", "skip rendezvous TLS verify (dev)"),
     ("client", "realm.ipMode", "enum dual|v4|v6", "no", ""),
     ("client", "realm.portMapping.enabled/timeout/lifetime", "bool/duration", "no", "UPnP/NAT-PMP"),
-    ("server", "acl.rules[].outbound", "string", "yes per rule", "direct/reject built-in or a named outbound"),
-    ("server", "acl.rules[].match", "string", "no", "omitted = catch-all"),
+    ("server", "acl.rules[].outbound", "string", "yes per rule", "direct/reject/default built-in or a named outbound; case-insensitive"),
+    ("server", "acl.rules[].match", "string", "no", "omitted = catch-all; expr language since 2.14.0"),
+    ("server", "acl.rules[].hijack", "IP", "no", "redirect target address; IP only, port unchanged (2.14.0)"),
+    ("server", "acl.rules[].legacy", "string", "no", "legacy-syntax lines mixed into rules (2.14.0)"),
+    ("server", "acl.rules[].legacyFile", "path", "no", "legacy rules file mixed into rules (2.14.0)"),
     ("client", "auth", "string", "yes (non-URI)", "user:password for userpass"),
     ("client", "tls.sni", "hostname", "no", "defaults to server host"),
     ("client", "tls.insecure", "bool", "no", "disable verification"),
@@ -262,6 +265,7 @@ DEFS.update(_d([
  ("hysteria2/acl-rule-no-outbound","error","ACL rule has no outbound","ACL 规则没写出站","An acl.rules entry has no outbound, so matching traffic has nowhere to go.","有一条 acl.rules 没写 outbound，匹配的流量没地方去。","Give every rule an outbound (direct/reject/yours).","每条规则都给出站（direct/reject/你定义的）。","- outbound: direct"),
  ("hysteria2/acl-rule-outbound-undefined","error","ACL rule outbound is not defined","ACL 规则的出站不存在","An acl.rules entry points at an outbound that is neither direct/reject nor a named outbound, so matching traffic has nowhere to go.","有一条 acl.rules 指向的出站既不是 direct/reject，也不是已定义的出站名，匹配的流量没地方去。","Use direct, reject, or the name of a defined outbound.","用 direct、reject，或已定义出站的名字。","acl:\n  rules:\n    - outbound: direct"),
  ("hysteria2/acl-rule-unreachable","warn","ACL rule can never be reached","ACL 规则永远匹配不到","A rule with no match condition catches everything, so rules after it never run.","没有 match 条件的规则会兜住全部流量，后面的规则永远不执行。","Move the catch-all rule to the end.","把兜底规则移到最后。","acl:\n  rules:\n    - outbound: reject\n      match: geoip(\"cn\")\n    - outbound: direct"),
+ ("hysteria2/acl-rule-hijack-not-ip","error","ACL hijack target is not an IP address","ACL hijack 目标不是 IP 地址","acl.rules hijack redirects the connection to another address; it must be an IPv4/IPv6 address, not a domain name (the port is unchanged).","acl.rules 的 hijack 把连接重定向到另一个地址；必须是 IPv4/IPv6 地址，不能是域名（端口不变）。","Write the target IP, e.g. hijack: 1.1.1.1.","写目标 IP，比如 hijack: 1.1.1.1。","- outbound: default\n  hijack: 1.1.1.1"),
  ("hysteria2/acl-geo-interval-absurd","warn","Geo database update interval is extreme","Geo 数据库更新间隔太极端","acl.geoUpdateInterval far from the 168h default either hammers the download source or leaves geo data stale for months.","acl.geoUpdateInterval 离默认 168h 太远，要么频繁下载，要么 geo 数据几个月不更新。","Keep 168h (weekly).","保持 168h（每周）。","geoUpdateInterval: 168h"),
  ("hysteria2/outbound-duplicate-name","error","Two outbounds share a name","两个出站重名","Outbound names must be unique; ACL rules refer to them by name.","出站名字必须唯一；ACL 规则按名字引用。","Rename one outbound.","给其中一个改名。","outbounds:\n  - name: direct-main\n    type: direct"),
  ("hysteria2/outbound-type-unknown","error","Outbound type is not recognised","出站类型不认识","Outbound type must be direct, socks5 or http.","出站类型只能是 direct、socks5 或 http。","Pick one of the three.","三选一。","- name: main\n  type: direct"),
@@ -739,17 +743,27 @@ def _hy2_server_extra(e: _Emit, cfg: dict) -> None:
         if not any(acl.get(k) for k in ("rules", "rulesFile", "file", "inline")):
             e("hysteria2/acl-empty", "acl")
         rules = [_dict(r) for r in _list(acl.get("rules"))]
-        _ob_names = {"direct", "reject"} | {
-            str(o.get("name")) for o in
+        # Built-ins direct/reject/default; names are case-insensitive
+        # (official ACL docs, 2.14.0 expr engine).
+        _ob_names = {"direct", "reject", "default"} | {
+            str(o.get("name")).lower() for o in
             (_dict(x) for x in _list(cfg.get("outbounds")))
             if o.get("name")}
         for i, rule in enumerate(rules):
+            # Legacy entries mixed into rules (2.14.0): {legacy: "..."}
+            # or {legacyFile: path} carry their own outbound per line.
+            if rule.get("legacy") or rule.get("legacyFile"):
+                continue
             if not rule.get("outbound"):
                 e("hysteria2/acl-rule-no-outbound", f"acl.rules[{i}]")
-            elif str(rule["outbound"]) not in _ob_names:
+            elif str(rule["outbound"]).lower() not in _ob_names:
                 e("hysteria2/acl-rule-outbound-undefined",
                   f"acl.rules[{i}].outbound",
                   f"outbound={rule['outbound']!r}.")
+            hijack = rule.get("hijack")
+            if hijack is not None and not _is_ip(str(hijack).strip()):
+                e("hysteria2/acl-rule-hijack-not-ip",
+                  f"acl.rules[{i}].hijack", f"hijack={hijack!r}.")
             if i < len(rules) - 1 and not rule.get("match"):
                 e("hysteria2/acl-rule-unreachable", f"acl.rules[{i}]",
                   "Catch-all rule is not last.")

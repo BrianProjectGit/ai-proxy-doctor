@@ -197,7 +197,8 @@ _reg(Client(
            "MT 暴露了 JSON 表达不了的 NE 选项；不同版本默认值不同，"
            "会悄悄覆盖配置意图。", "breaks", "community"),
     ),
-    "https://sing-box.sagernet.org/", "1.14", "https://github.com/SagerNet/sing-box/releases"))
+    "https://sing-box.sagernet.org/", "1.14.12",
+    "https://apps.apple.com/us/app/sing-box-mt/id6785326793"))
 _reg(Client(
     "sing-box", "sing-box (official app)",
     ("ios", "android", "macos", "windows", "linux"), ("sing-box",),
@@ -211,7 +212,8 @@ _reg(Client(
            "被排除的应用完全绕过隧道：它的 DNS 和流量不受任何配置规则管。",
            "leaks"),
     ),
-    "https://sing-box.sagernet.org/clients/", "1.14", "https://github.com/SagerNet/sing-box/releases"))
+    "https://sing-box.sagernet.org/clients/", "1.14.9",
+    "https://github.com/SagerNet/sing-box/releases"))
 _reg(Client(
     "streisand", "Streisand", ("ios", "macos"), ("xray",),
     _IOS_NE_SETTINGS[:3] + (
@@ -595,13 +597,13 @@ _reg2("clash-mi", "Clash Mi",
 _reg2("clash-party", "Clash Party (Mihomo Party)",
       ("windows", "macos", "linux"), ("mihomo",),
       _DESKTOP_CAPTURE + (
-          _s("party-dns-protect", "DNS overwrite protection",
-             "DNS 覆写保护",
+          _s("party-dns-protect", "DNS Override (DNS Settings page)",
+             "DNS 覆写（DNS 设置页）",
              "ON", "开",
              "Otherwise subscription updates overwrite custom DNS.",
              "否则订阅更新会覆盖自定义 DNS。", "leaks"),
-          _s("party-ssid-switch", "Wi-Fi SSID auto-switch subscription",
-             "Wi-Fi SSID 自动切换订阅",
+          _s("party-ssid-switch", "Auto-Switch Profile by WiFi SSID",
+             "按 WiFi SSID 自动切换配置",
              "Know which profile each SSID selects",
              "搞清每个 SSID 选哪个配置",
              "Wrong profile auto-selected per network.",
@@ -611,14 +613,14 @@ _reg2("clash-party", "Clash Party (Mihomo Party)",
 _reg2("clash-meta-android", "ClashMetaForAndroid", ("android",),
       ("mihomo",),
       _ANDROID_CAPTURE + (
-          _s("cmfa-private-bypass", "Private-network bypass",
-             "私有网络绕过",
+          _s("cmfa-private-bypass", "Bypass Private Network",
+             "绕过私有网络",
              "Know its state; interacts with VPN hotspot routing",
              "搞清它的状态；与 VPN 热点路由互相影响",
              "Private ranges bypass the VPN when on.",
              "开着时私有网段绕过 VPN。", "leaks", "community"),
-          _s("cmfa-age-key", "Age secret key (Meta Features)",
-             "Age 密钥（Meta 功能）",
+          _s("cmfa-age-key", "Age Secret Key",
+             "Age 密钥",
              "Never share the secret key", "绝不分享密钥",
              "It decrypts age-encrypted profiles.",
              "它能解密 age 加密的配置。", "exposes", "community"),
@@ -794,13 +796,13 @@ _reg2("clashx-meta", "ClashX Meta", ("macos",), ("mihomo",),
       "https://github.com/MetaCubeX/ClashX.Meta/releases")
 _reg2("openclash", "OpenClash (OpenWrt)", ("router",), ("mihomo",),
       _ROUTER_CAPTURE + (
-          _s("openclash-ipv6", "IPv6 toggle vs run mode",
-             "IPv6 开关与运行模式",
+          _s("openclash-ipv6", "Proxy IPv6 Traffic / IPv6 Proxy Mode vs Running Mode",
+             "代理 IPv6 流量 / IPv6 代理模式与运行模式",
              "Consistent with transparent-proxy mode",
              "和透明代理模式一致",
              "IPv6 on with v4-only capture leaks LAN v6.",
              "只接管 v4 却开 IPv6，局域网 v6 泄漏。", "leaks"),
-      ), "https://github.com/vernesong/OpenClash", "0.48",
+      ), "https://github.com/vernesong/OpenClash", "0.48.002",
       "https://github.com/vernesong/OpenClash/releases")
 _reg2("passwall", "PassWall (OpenWrt)", ("router",),
       ("xray", "sing-box"), _ROUTER_CAPTURE,
@@ -1136,6 +1138,19 @@ _def("client/ios-route-address", "info",
      "route_address 时打开强制路由可能全断网；有的话上机实测。",
      "Keep enforceRoutes OFF unless the config was built and "
      "tested for it.", "除非配置为它设计并实测过，否则关强制路由。")
+_def("client/ios-loopback-address", "warn",
+     "tun.loopback_address is rejected in App Store builds",
+     "App Store 版会拒绝 tun.loopback_address",
+     "Since sing-box 1.14.9, iOS/tvOS App Store builds (sing-box MT) "
+     "reject tun.loopback_address; the profile will not start there "
+     "even though the same config is valid on desktop/Android.",
+     "sing-box 1.14.9 起，iOS/tvOS App Store 版（sing-box MT）会"
+     "拒绝 tun.loopback_address；同一份配置在桌面/Android 合法，"
+     "在那里却起不来。",
+     "Remove loopback_address for App Store clients, or keep a "
+     "separate profile without it.",
+     "App Store 客户端删掉 loopback_address，或单独维护一份没有它"
+     "的配置。")
 _def("client/ios-strict-route", "info",
      "strict_route is not an Apple-platform option",
      "strict_route 不是苹果平台选项",
@@ -1298,7 +1313,7 @@ RELEASE_FEEDS = {
     "sing-box": "https://github.com/SagerNet/sing-box/releases",
     "mihomo": "https://github.com/MetaCubeX/mihomo/releases",
     "xray": "https://github.com/XTLS/Xray-core/releases",
-    "hysteria2": "https://github.com/apernet/hysteria/releases",
+    "hysteria2": "https://github.com/HyNetworks/hysteria/releases",
     "clash-verge": "https://github.com/clash-verge-rev/clash-verge-rev/releases",
     "flclash": "https://github.com/concord-net/FlClash/releases",
     "v2rayn": "https://github.com/2dust/v2rayN/releases",
@@ -1358,6 +1373,8 @@ def audit_client(config: Any, core: str,
         if tun is not None:
             if tun.get("route_address"):
                 add("client/ios-route-address", "inbounds.tun")
+            if tun.get("loopback_address") and core == "sing-box":
+                add("client/ios-loopback-address", "inbounds.tun")
             if tun.get("strict_route") or \
                     (isinstance(config, dict)
                      and isinstance(config.get("route"), dict)

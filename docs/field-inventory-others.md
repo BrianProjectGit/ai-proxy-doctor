@@ -12,7 +12,12 @@ Rows marked *unverified* could not be confirmed against a primary source
 
 Coverage pass 2026-12-14: added client-side `realm.*` rows and
 `acl.rules[].outbound/match` subfield rows for Hysteria2, plus the
-`hysteria2/acl-rule-outbound-undefined` check. WireGuard grouped row
+`hysteria2/acl-rule-outbound-undefined` check.
+Tier1 round 2 (2026-12-15, Hysteria2 2.14.0 expr ACL): added
+`acl.rules[].hijack/legacy/legacyFile` rows (130 hysteria2 rows)
+and the `hysteria2/acl-rule-hijack-not-ip` check; legacy-mixed
+entries, the built-in `default` outbound and case-insensitive
+names are no longer false positives. WireGuard grouped row
 `PreUp/PostUp/PreDown/PostDown` expands to 4 fields (17 expanded).
 See `docs/COVERAGE.md` for the per-core coverage matrix.
 
@@ -20,7 +25,7 @@ See `docs/COVERAGE.md` for the per-core coverage matrix.
 
 | Core | Inventoried fields | Check codes (total) | New in this expansion |
 |---|---:|---:|---:|
-| hysteria2 | 127 | 123 | 91 |
+| hysteria2 | 130 | 127 | 91 |
 | tuic | 37 | 66 | 48 |
 | wireguard | 14 | 65 | 44 |
 
@@ -29,7 +34,7 @@ core prefix; every code has severity, path, English + 简体中文 beginner
 text, a fix example, and a trigger test in
 `tests/test_others_expansion.py`.
 
-## hysteria2 fields (127)
+## hysteria2 fields (130)
 
 | Side | Field | Type | Required | Notes |
 |---|---|---|---|---|
@@ -132,8 +137,11 @@ text, a fix example, and a trigger test in
 | client | `realm.insecure` | bool | no | skip rendezvous TLS verify (dev) |
 | client | `realm.ipMode` | enum dual\|v4\|v6 | no |  |
 | client | `realm.portMapping.enabled/timeout/lifetime` | bool/duration | no | UPnP/NAT-PMP |
-| server | `acl.rules[].outbound` | string | yes per rule | direct/reject built-in or a named outbound |
-| server | `acl.rules[].match` | string | no | omitted = catch-all |
+| server | `acl.rules[].outbound` | string | yes per rule | direct/reject/default built-in or a named outbound; case-insensitive |
+| server | `acl.rules[].match` | string | no | omitted = catch-all; expr language since 2.14.0 |
+| server | `acl.rules[].hijack` | IP | no | redirect target address; IP only, port unchanged (2.14.0) |
+| server | `acl.rules[].legacy` | string | no | legacy-syntax lines mixed into rules (2.14.0) |
+| server | `acl.rules[].legacyFile` | path | no | legacy rules file mixed into rules (2.14.0) |
 | client | `auth` | string | yes (non-URI) | user:password for userpass |
 | client | `tls.sni` | hostname | no | defaults to server host |
 | client | `tls.insecure` | bool | no | disable verification |

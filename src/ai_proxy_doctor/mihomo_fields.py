@@ -90,7 +90,7 @@ PROXY_TYPES = (
     # newer / less common types documented by mihomo; recognised so they
     # are not flagged as unknown, but no per-field checks yet
     "sudoku", "trusttunnel", "shadowquic", "easytier", "zerotier",
-    "openvpn", "masque", "tailscale",
+    "openvpn", "masque", "tailscale", "gost-relay",
 )
 for _t in PROXY_TYPES:
     SECTIONS[f"proxy-{_t}"] = ("proxies[].", f"{_t} node field", f"{_t} 节点字段")
@@ -261,6 +261,10 @@ SPECS: list[Spec] = [
     F("dns", "fake-ip-filter-mode", "str", enum=("blacklist", "whitelist", "rule")),
     F("dns", "fake-ip-filter", "list_str"),
     F("dns", "fake-ip-ttl", "int", rng=(0, 86400)),
+    # v1.19.35 (PR #3496): stop mapping real IPs from fake-ip-filter
+    # back to domains (redir-host behaviour) in fake-ip mode.
+    F("dns", "fake-ip-disable-mapping", "bool",
+      example="dns:\n  fake-ip-disable-mapping: true"),
     F("dns", "nameserver-policy", "dict"),
     F("dns", "nameserver", "list_str", fmt="dns-server", example="dns:\n  nameserver:\n    - https://1.1.1.1/dns-query"),
     F("dns", "fallback", "list_str", fmt="dns-server"),
@@ -455,6 +459,19 @@ SPECS += [
     F("proxy-snell", "version", "int", enum=(1, 2, 3, 4, 5, 6), enum_severity="warn"),
     F("proxy-snell", "obfs-opts", "dict"),
     F("proxy-snell", "reuse", "bool", unverified=True),
+    # v6 only (docs/config.yaml + snell page, checked 2026-12-15).
+    F("proxy-snell", "mode", "str",
+      enum=("default", "unshaped", "unsafe-raw"), enum_severity="warn"),
+    # ---- gost-relay (official docs/config.yaml; ws support v1.19.35
+    # PR #3507: ws/tls/mux combine into relay+ws/wss/mws/mwss) --------- #
+    F("proxy-gost-relay", "forward", "bool"),
+    F("proxy-gost-relay", "mux", "bool"),
+    F("proxy-gost-relay", "ws", "bool"),
+    F("proxy-gost-relay", "username", "str"),
+    F("proxy-gost-relay", "password", "str"),
+    F("proxy-gost-relay", "certificate", "str"),
+    F("proxy-gost-relay", "private-key", "str"),
+    F("proxy-gost-relay", "name-cert-verify", "str"),
     # ---- socks5 / http -------------------------------------------------- #
     F("proxy-socks5", "username", "str"),
     F("proxy-socks5", "password", "str"),
@@ -922,8 +939,12 @@ SPECS += [
     F("listener-tuic", "congestion-controller", "str", unverified=True),
     F("listener-shadowsocks", "cipher", "str", unverified=True),
     F("listener-shadowsocks", "password", "str", unverified=True),
+    # Multi-user map (v1.19.34; docs/config.yaml shadowsocks listener:
+    # username -> PSK, AEAD + 2022-blake3-aes-* only).
+    F("listener-shadowsocks", "users", "dict"),
     F("listener-ss", "cipher", "str", unverified=True),
     F("listener-ss", "password", "str", unverified=True),
+    F("listener-ss", "users", "dict"),
 ]
 
 
@@ -1523,12 +1544,18 @@ EXPLICIT_CHECKS += [
      "Rename one of them.",
      "{detail} 规则和组都按名字引用，节点和组同名会分不清指的是哪个。",
      "把其中一个改名。", ""),
-    ("mihomo/proxy-skip-cert-verify", "warn", "Certificate verification is off for this node",
+    ("mihomo/proxy-skip-cert-verify", "error", "Certificate verification is off for this node",
      "这个节点关了证书验证",
      "{detail} skip-cert-verify: true means anyone on the path can impersonate the server (MITM) and read your traffic.",
      "Remove skip-cert-verify and fix the certificate/SNI instead.",
      "{detail} skip-cert-verify: true 表示路上的人可以冒充服务器（中间人攻击）看你的流量。",
      "删掉 skip-cert-verify，把证书/SNI 修对。", "skip-cert-verify: false"),
+    ("mihomo/proxy-skip-cert-verify-pinned", "info", "Certificate verification off but certificate pinned",
+     "这个节点关了证书验证但固定了证书指纹",
+     "{detail} skip-cert-verify: true, but fingerprint pins the server certificate, which still blocks MITM.",
+     "Keep the fingerprint accurate, or remove skip-cert-verify and use a verifiable certificate.",
+     "{detail} skip-cert-verify: true，但 fingerprint 固定了服务器证书指纹，中间人仍然过不了这一关。",
+     "保持指纹准确；或删掉 skip-cert-verify，改用可验证的证书。", "skip-cert-verify: false"),
     ("mihomo/proxy-dialer-proxy-undefined", "error", "dialer-proxy does not exist",
      "dialer-proxy 不存在",
      "{detail} dialer-proxy chains this node through another proxy/group; that name is not defined.",
@@ -1761,6 +1788,33 @@ EXPLICIT_CHECKS += [
      "Copy obfs-opts exactly from your provider.",
      "{detail} 文档里 obfs-opts.mode 是 http/tls/shadow-tls/restls/jls（v6 不支持 http/tls）。",
      "obfs-opts 从服务商那里原样复制。", ""),
+    ("mihomo/proxy-snell-userkey-version", "error",
+     "Snell userkey on a non-v6 node", "Snell userkey 用在了非 v6 节点",
+     "{detail} userkey (the Snell ClientID) is only supported on "
+     "version 6; mihomo rejects the node otherwise (PR #3460).",
+     "Set version: 6 to match a v6 server, or remove userkey.",
+     "{detail} userkey（Snell ClientID）只支持 version 6；"
+     "其他版本 mihomo 会直接拒绝这个节点（PR #3460）。",
+     "服务器是 v6 就写 version: 6，否则删掉 userkey。",
+     "version: 6\nuserkey: alice"),
+    ("mihomo/proxy-snell-userkey-too-long", "error",
+     "Snell userkey is longer than 255 bytes",
+     "Snell userkey 超过 255 字节",
+     "{detail} mihomo rejects a Snell userkey longer than 255 bytes "
+     "(PR #3460).",
+     "Shorten userkey to at most 255 bytes.",
+     "{detail} Snell userkey 超过 255 字节会被 mihomo 拒绝（PR #3460）。",
+     "把 userkey 缩到 255 字节以内。", "userkey: alice"),
+    ("mihomo/proxy-snell-mode-version", "warn",
+     "Snell mode on a non-v6 node", "Snell mode 用在了非 v6 节点",
+     "{detail} Snell mode (default/unshaped/unsafe-raw) is a v6-only "
+     "option and must match the server; on older versions it has no "
+     "effect.",
+     "Use version: 6 with a v6 server, or remove mode.",
+     "{detail} Snell mode（default/unshaped/unsafe-raw）是 v6 专属"
+     "选项且必须和服务器一致；旧版本写了也不生效。",
+     "配 v6 服务器用 version: 6，否则删掉 mode。",
+     "version: 6\nmode: default"),
     ("mihomo/proxy-username-password-pair", "warn", "Username/password only half set",
      "用户名/密码只写了一半",
      "{detail} Only one of username/password is set; most servers then reject the login.",

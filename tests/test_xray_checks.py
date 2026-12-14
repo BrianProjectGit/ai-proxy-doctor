@@ -415,6 +415,31 @@ CROSS_CASES = {
          "mux": {"enabled": True},
          "streamSettings": {"network": "masque",
                             "security": "tls"}}]},
+    "xdrive-non-vless": {"inbounds": [SOCKS], "outbounds": [
+        {"protocol": "trojan", "tag": "proxy",
+         "settings": {"servers": [{"address": "example.com",
+                                   "port": 443,
+                                   "password": "fake-password"}]},
+         "streamSettings": {"network": "xdrive",
+                            "security": "tls"}}]},
+    "xdrive-reality-security": {"inbounds": [SOCKS], "outbounds": [
+        {"protocol": "vless", "tag": "proxy",
+         "settings": {"vnext": [{"address": "example.com",
+                                 "port": 443, "users": [{
+                                     "id": "11111111-2222-3333-4444-"
+                                           "555555555555",
+                                     "encryption": "fake-enc"}]}]},
+         "streamSettings": {"network": "xdrive",
+                            "security": "reality"}}]},
+    "xdrive-without-encryption": {"inbounds": [SOCKS], "outbounds": [
+        {"protocol": "vless", "tag": "proxy",
+         "settings": {"vnext": [{"address": "example.com",
+                                 "port": 443, "users": [{
+                                     "id": "11111111-2222-3333-4444-"
+                                           "555555555555",
+                                     "encryption": "none"}]}]},
+         "streamSettings": {"network": "xdrive",
+                            "security": "tls"}}]},
     "hysteria-transport-mismatch": {"inbounds": [SOCKS],
         "outbounds": [{"protocol": "hysteria", "tag": "proxy",
                        "settings": {"version": 2,

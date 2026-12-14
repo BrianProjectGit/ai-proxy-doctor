@@ -108,13 +108,13 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**3,022 finding codes** in the registry (mihomo 1,366 incl. clash/*; Xray 559; sing-box 457; cross-core leak/censor/client/live 149; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 30; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
+**3,048 finding codes** in the registry (mihomo 1,383 incl. clash/*; Xray 563; sing-box 454; cross-core leak/censor/client/live 150; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 31; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
 
 That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Client matrix honesty note
 
-42 clients × their platforms = **99 guide combinations**. That is arithmetic, not 99 device-verified setups: settings carry evidence grades (156 settings: 76 official, 70 community, 10 inferred), 22/42 clients have a `verified_up_to` version pinned (the rest are explicitly unverified for staleness warnings), and guide rendering is tested for all 99 — real-device behaviour is not. Treat guides as evidence-graded checklists, and check `client/kb-stale` warnings against the client's changelog.
+42 clients × their platforms = **99 guide combinations**. That is arithmetic, not 99 device-verified setups: settings carry evidence grades (156 settings: 76 official, 70 community, 10 inferred), 30/42 clients have a `verified_up_to` version pinned (the rest are explicitly unverified for staleness warnings), and guide rendering is tested for all 99 — real-device behaviour is not. Treat guides as evidence-graded checklists, and check `client/kb-stale` warnings against the client's changelog.
 
 ## FAQ
 

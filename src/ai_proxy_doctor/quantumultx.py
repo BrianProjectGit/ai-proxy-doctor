@@ -450,7 +450,7 @@ _def("qx/no-servers", "warn",
      "Add a node in [server_local] or a subscription in "
      "[server_remote].",
      "在 [server_local] 加节点，或在 [server_remote] 加订阅。")
-_def("qx/tls-verification-off", "warn",
+_def("qx/tls-verification-off", "error",
      "TLS certificate verification is off for a node",
      "节点关闭了 TLS 证书校验",
      "tls-verification=false disables the master certificate "
@@ -463,6 +463,20 @@ _def("qx/tls-verification-off", "warn",
      "self-signed certificates instead of disabling checks).",
      "设 tls-verification=true（自签证书用 tls-pubkey-sha256 固定，"
      "不要关校验）。")
+_def("qx/tls-verification-off-pinned", "warn",
+     "TLS verification off, pin present but enforcement undocumented",
+     "节点关闭了 TLS 校验，有固定哈希但是否仍生效无文档",
+     "tls-verification=false with tls-pubkey-sha256 set. The "
+     "official sample does not document whether the pin is still "
+     "enforced when the master verification switch is off, so "
+     "this cannot be graded as safely pinned.",
+     "tls-verification=false，同时设了 tls-pubkey-sha256。官方示例"
+     "没有说明总校验开关关掉时固定哈希是否仍生效，所以不能按"
+     "安全固定来评级。",
+     "Set tls-verification=true and keep tls-pubkey-sha256 for "
+     "the self-signed certificate.",
+     "设 tls-verification=true，并保留 tls-pubkey-sha256 固定"
+     "自签证书。")
 _def("qx/no-ipv6", "info",
      "no-ipv6 makes AAAA queries fail",
      "no-ipv6 会让 AAAA 查询失败",
@@ -915,8 +929,17 @@ def audit_quantumultx(config: Any) -> list[Finding]:
         if params.get("tag"):
             defined.add(params["tag"].lower())
         if params.get("tls-verification", "").lower() == "false":
-            add("qx/tls-verification-off",
-                "[server_local]")
+            if params.get("tls-pubkey-sha256"):
+                # Whether the pin is still enforced when the master
+                # verification switch is off is not documented in
+                # the official sample (evidence insufficient), so
+                # this is warn, not the info a proven pin earns in
+                # other cores (docs/STABILITY.md).
+                add("qx/tls-verification-off-pinned",
+                    "[server_local]")
+            else:
+                add("qx/tls-verification-off",
+                    "[server_local]")
         if "reality-base64-pubkey" in params and \
                 params.get("tls-verification", "").lower() \
                 not in ("", "false"):

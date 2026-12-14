@@ -425,3 +425,41 @@ schema_fields 注册表按名放行），不新增检查。
   `test_singbox_deep.py`、`test_others_expansion.py`。
 - 文档：本文件 + 四份 `field-inventory-*.md` 计数/字段表更新。
 - 未推送、未改版本号；样本保持 0 errors，全量 240 测试通过。
+
+## 2026-12-15 Tier1 第二轮：上游最新版 diff
+
+抓取日期 2026-12-15。核心最新版：Xray v26.11.9（2026-11-09）、
+sing-box v1.14.9 稳定（2026-12-11）+ v1.15.0-beta.1（2026-12-12）、
+mihomo v1.19.35（2026-12-12）、Hysteria2 app/v2.14.0
+（2026-11-15，仓库已迁 HyNetworks/hysteria）。
+
+- sing-box 官方 schema 重跑 diff：2995 path-field / 624 leaf /
+  gap 0，与 2026-12-14 完全一致。1.15 beta 的 IKEv2
+  client/server endpoint、IKEv2 DNS、MASQUE 新选项已在 schema
+  内（字段层已知），本轮补合法样本
+  `singbox-ikev2-masque-endpoints.json`；语义层新增
+  1.14.9 的 App Store `tun.loopback_address` 拒绝检查
+  （`client/ios-loopback-address`，warn：越狱/独立版可能允许）。
+- mihomo schema（meta-json-schema）重跑 diff：1089 path-field /
+  618 leaf / gap 0——但 schema 落后于核心：v1.19.35 的
+  `dns.fake-ip-disable-mapping`（PR #3496）、gost-relay
+  WebSocket（PR #3507，整个 `gost-relay` 类型此前未识别）、
+  Snell v6 `mode`/`userkey` 版本门控（PR #3460）、v1.19.34
+  Shadowsocks listener 多用户 `users` 均不在 schema 里，
+  本轮按 PR diff + 官方 docs/config.yaml 补齐。教训：schema
+  分母只能证明与 schema 一致，新字段要看 release notes/PR。
+- Hysteria2 2.14.0 expr ACL（官方 ACL 文档页核实）：
+  `acl.rules[].hijack`（IP only）、`{legacy}`/`{legacyFile}`
+  混排条目、内置 `default` 出站、出站名大小写不敏感——
+  后三者此前是 error 级误报，本轮修复并加 hijack 检查。
+- Xray XDRIVE（v26.11.9 公开 beta，官方传输文档
+  llms-full.txt 核实）：仅 VLESS、security none/tls、必须
+  VLESS Encryption，三条跨字段 error 检查新增；
+  `xdriveSettings` 内部字段官方文档未展开（仅 object），
+  不猜测字段。fingerprint 集合与官方 TLS 文档逐项一致
+  （Chrome 155+ 是默认指纹更新，配置值仍是 `chrome`）。
+- 合法样本新增 4 个（0 errors 门禁）：mihomo gost-relay+Snell
+  v6、Hysteria2 expr ACL、Xray XDRIVE、sing-box IKEv2/MASQUE。
+  注册表本轮 +21（mihomo +16、Xray +3、Hysteria2 +1、
+  client +1），实测总数 3,048（README 原标题 3,022 已落后于
+  实测 3,027，本轮一并修正）。

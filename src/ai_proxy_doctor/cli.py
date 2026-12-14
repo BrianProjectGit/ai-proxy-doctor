@@ -429,6 +429,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
             "fix": fix,
             "example": example,
             "docs_url": docs_url(finding.code),
+            "evidence_grade": finding.evidence_grade,
         })
     # Next actions: errors first, then warnings, then info; audit order
     # preserved within a severity; de-duplicated by (code, path).
@@ -456,6 +457,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
             "action": action,
             "example": example,
             "docs_url": docs_url(finding.code),
+            "evidence_grade": finding.evidence_grade,
         })
         if len(next_actions) >= _MAX_NEXT_ACTIONS:
             break
@@ -563,8 +565,10 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
                     sanitize_text(t) for t in rendered)
         head = (f"  {_ICONS[finding.severity]} "
                 f"{finding.severity.value.upper():5} {title}")
+        evidence = (f" · evidence {finding.evidence_grade}"
+                    if finding.evidence_grade else "")
         print(_paint(head, sev_color, color, bold=True)
-              + _paint(f"  ({finding.code})", "dim", color))
+              + _paint(f"  ({finding.code}{evidence})", "dim", color))
         if finding.path:
             print(f"    {labels['where']}: {finding.path}")
         print(f"    {labels['problem']}: {problem}")

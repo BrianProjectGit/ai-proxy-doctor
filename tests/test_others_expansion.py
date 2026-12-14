@@ -164,6 +164,8 @@ HY2_TRIGGERS = {
         {"outbound": "nope", "match": "all"}]}),
     "hysteria2/acl-rule-unreachable": S(acl={"rules": [
         {"outbound": "direct"}, {"outbound": "reject", "match": "all"}]}),
+    "hysteria2/acl-rule-hijack-not-ip": S(acl={"rules": [
+        {"outbound": "default", "hijack": "dns.example.com"}]}),
     "hysteria2/acl-geo-interval-absurd": S(acl={
         "rules": [{"outbound": "direct"}], "geoUpdateInterval": "1m"}),
     "hysteria2/outbound-duplicate-name": S(outbounds=[

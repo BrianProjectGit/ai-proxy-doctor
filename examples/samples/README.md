@@ -20,6 +20,10 @@ base64, not real keypairs). No third-party config was copied verbatim.
 | `singbox-inline-ruleset-endpoint.json` | sing-box client | Official docs shape: inline/local/remote rule-sets, WireGuard endpoint, urltest, `strategy: as_is`, `chrome_pq` fingerprint (schema enum regression) |
 | `mihomo-providers-groups.yaml` | mihomo client | Official wiki shape: proxy/rule providers, url-test/fallback/load-balance groups, logic rules, respect-rules DNS |
 | `xray-balancer-observatory.json` | Xray client | Official docs shape: leastPing balancer + observatory + balancerTag routing |
+| `mihomo-gost-snell.yaml` | mihomo client | Official docs/config.yaml shape: gost-relay relay+wss+mux hop + dialer-proxy, Snell v6 userkey/mode, multi-user Shadowsocks listener, fake-ip-disable-mapping (v1.19.34/35) |
+| `hysteria2-server-acl-expr.yaml` | Hysteria2 server | Official ACL docs (2.14.0 expr engine): per-user match, hijack, legacy lines mixed into rules, built-in default outbound |
+| `xray-xdrive-client.json` | Xray client | Official transport docs shape: VLESS + XDRIVE + TLS + VLESS Encryption + mux (v26.11.9) |
+| `singbox-ikev2-masque-endpoints.json` | sing-box client | Official schema shape: IKEv2 client + MASQUE client endpoints (1.15 beta), DNS detour via endpoint |
 
 Field-by-field inventory and verification notes:
 `docs/field-inventory-others.md`.

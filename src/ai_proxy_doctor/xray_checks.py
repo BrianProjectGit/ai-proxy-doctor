@@ -473,7 +473,7 @@ FIELD_SPECS: list[tuple] = [
 
 FIELD_SPECS += [
     # inbound generic / allocate / sniffing
-    ("inbound", "protocol", "inbound-protocol-unknown", E, "enum",
+    ("inbound", "protocol", "inbound-protocol-unknown", W, "enum",
      _en(INBOUND_PROTOCOLS, "vless", ci=True),
      "Inbound protocol is not a known Xray protocol",
      "入站 protocol 不是 Xray 支持的协议"),
@@ -628,7 +628,7 @@ FIELD_SPECS += [
      "Proxy account password is missing or weak",
      "代理账号 pass 缺失或太弱"),
     # outbound generic / mux / proxySettings
-    ("outbound", "protocol", "outbound-protocol-unknown", E, "enum",
+    ("outbound", "protocol", "outbound-protocol-unknown", W, "enum",
      _en(OUTBOUND_PROTOCOLS, "vless", ci=True),
      "Outbound protocol is not a known Xray protocol",
      "出站 protocol 不是 Xray 支持的协议"),
@@ -2233,6 +2233,38 @@ CROSS_CATALOG += [
      "MASQUE 不支持 mux，开了会被忽略或导致连接异常。",
      "删掉这个出站的 mux。",
      '"streamSettings": { "network": "masque", "security": "tls" }'),
+    # XDRIVE (v26.11.9 public beta; official transport docs checked
+    # 2026-12-15): VLESS only, security none/tls, and VLESS
+    # Encryption is required in both cases.
+    ("xdrive-non-vless", E, "XDRIVE transport on a non-VLESS node",
+     "XDRIVE 传输用在了非 VLESS 节点",
+     "XDRIVE only supports VLESS; with any other protocol the "
+     "connection cannot be established.",
+     "Use protocol vless with XDRIVE, or pick another transport.",
+     "XDRIVE 只支持 VLESS；配其他协议连不上。",
+     "XDRIVE 配 protocol vless，或换别的传输。",
+     '"protocol": "vless", "streamSettings": { "network": "xdrive" }'),
+    ("xdrive-reality-security", E, "XDRIVE with REALITY security",
+     "XDRIVE 配了 REALITY",
+     "XDRIVE supports security none or tls only; REALITY is not a "
+     "supported combination.",
+     "Set streamSettings.security to tls (or none with VLESS "
+     "Encryption) and remove realitySettings.",
+     "XDRIVE 只支持 security none 或 tls；不能配 REALITY。",
+     "把 streamSettings.security 改成 tls（或 none 加 VLESS "
+     "Encryption），删掉 realitySettings。",
+     '"streamSettings": { "network": "xdrive", "security": "tls" }'),
+    ("xdrive-without-encryption", E,
+     "XDRIVE without VLESS Encryption", "XDRIVE 没开 VLESS Encryption",
+     "XDRIVE requires VLESS Encryption with both security none and "
+     "tls; encryption/decryption \"none\" will not connect.",
+     "Set the VLESS user encryption (client) / settings.decryption "
+     "(server) to your generated Encryption value, not \"none\".",
+     "XDRIVE 在 security none 和 tls 下都必须开 VLESS Encryption；"
+     "encryption/decryption 写 \"none\" 连不上。",
+     "把 VLESS 用户的 encryption（客户端）/ settings.decryption"
+     "（服务端）设为生成的 Encryption 值，不要写 \"none\"。",
+     '"users": [{ "id": "...", "encryption": "<generated>" }]'),
     ("hysteria-transport-mismatch", W,
      "Hysteria protocol/transport mismatch",
      "Hysteria 协议和传输不匹配",
@@ -3777,6 +3809,27 @@ def _cross_coverage(sink, cfg, inbounds, outbounds):
                 mux = node.get("mux")
                 if isinstance(mux, dict) and mux.get("enabled"):
                     sink.cross("masque-with-mux", f"{base}.mux")
+            if network == "xdrive":
+                if proto != "vless":
+                    sink.cross("xdrive-non-vless",
+                               f"{base}.streamSettings.network", proto)
+                if _security(stream) == "reality":
+                    sink.cross("xdrive-reality-security",
+                               f"{base}.streamSettings.security")
+                settings = node.get("settings")
+                settings = settings if isinstance(settings, dict) \
+                    else {}
+                encrypted = False
+                if str(settings.get("decryption") or "none") != "none":
+                    encrypted = True
+                for vnext in _dicts(settings.get("vnext")):
+                    for user in _dicts(vnext.get("users")):
+                        if str(user.get("encryption") or "none") \
+                                != "none":
+                            encrypted = True
+                if proto == "vless" and not encrypted:
+                    sink.cross("xdrive-without-encryption",
+                               f"{base}.settings")
             if proto == "hysteria" and network != "hysteria":
                 sink.cross("hysteria-transport-mismatch",
                            f"{base}.streamSettings.network", network)

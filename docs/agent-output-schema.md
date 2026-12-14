@@ -48,6 +48,7 @@ Guarantees:
 | `fix` | string | Concrete instruction (may be `""` for info notes) |
 | `example` | string | Corrected JSON fragment to copy (may be `""`) |
 | `docs_url` | string | Additive: official/core or repo documentation for this code prefix |
+| `evidence_grade` | string | Additive: `A` measurement literature, `B` official docs, `C` community/observational, `D` inference for hardening (`leak/`/`censor/`) findings; `""` when the check is not evidence-graded |
 
 ### `summary.next_actions[]`
 
@@ -62,6 +63,7 @@ warnings, then info; audit order within a severity; de-duplicated by
 | `action` | string | The fix instruction (falls back to `title`) |
 | `example` | string | Corrected fragment, as in `findings[]` |
 | `docs_url` | string | As in `findings[]` |
+| `evidence_grade` | string | As in `findings[]` |
 
 ## Language
 

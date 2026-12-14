@@ -82,6 +82,10 @@ class Finding:
     example: str = ""
     detail: str = ""
     params: tuple[tuple[str, str], ...] = ()
+    # Evidence grade A-D for hardening (leak/censor) findings,
+    # '' when the check is not evidence-graded.  Additive output
+    # field; see hardening.evidence_grade.
+    evidence_grade: str = ""
 
     def __post_init__(self) -> None:
         # Every finding is output-bound: sanitize centrally so no
@@ -101,6 +105,10 @@ class Finding:
         object.__setattr__(self, "params", tuple(
             (str(k), sanitize_text(v, limit=200))
             for k, v in self.params))
+        object.__setattr__(
+            self, "evidence_grade",
+            self.evidence_grade
+            if self.evidence_grade in ("A", "B", "C", "D") else "")
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -111,6 +119,7 @@ class Finding:
             "path": self.path,
             "hint": self.hint,
             "example": self.example,
+            "evidence_grade": self.evidence_grade,
         }
 
 
@@ -285,12 +294,14 @@ def _enrich(findings: list[Finding]) -> list[Finding]:
     """Attach plain-language title + fix example from present.py."""
     from dataclasses import replace
 
-    from .present import EXAMPLES, FIXES, TITLES
+    from .present import EVIDENCE_GRADES, EXAMPLES, FIXES, TITLES
 
     return [
         replace(f, title=f.title or TITLES.get(f.code, f.code),
                 hint=f.hint or FIXES.get(f.code, ""),
-                example=f.example or EXAMPLES.get(f.code, ""))
+                example=f.example or EXAMPLES.get(f.code, ""),
+                evidence_grade=f.evidence_grade
+                or EVIDENCE_GRADES.get(f.code, ""))
         for f in findings
     ]
 
@@ -912,14 +923,31 @@ def _check_outbound_safety(ctx: _Context, outbounds: list[dict[str, Any]]) -> No
     for index, outbound in enumerate(outbounds):
         tls = outbound.get("tls") if isinstance(outbound.get("tls"), dict) else {}
         if tls.get("insecure") is True:
-            ctx.add(
-                Severity.ERROR,
-                "outbound/tls-insecure",
-                f"Outbound '{outbound.get('tag', index)}' sets tls.insecure: "
-                "certificate verification is off, enabling MITM.",
-                path=f"outbounds[{index}].tls",
-                hint="Remove insecure and fix the certificate/SNI instead.",
-            )
+            # Severity policy (docs/STABILITY.md): client-side
+            # certificate verification off with no compensating pin
+            # is an error in every core; with a public-key pin the
+            # MITM path is still blocked, so it is info.
+            if tls.get("certificate_public_key_sha256"):
+                ctx.add(
+                    Severity.INFO,
+                    "outbound/tls-insecure-pinned",
+                    f"Outbound '{outbound.get('tag', index)}' sets "
+                    "tls.insecure but pins the server public key "
+                    "(certificate_public_key_sha256), which still "
+                    "blocks MITM.",
+                    path=f"outbounds[{index}].tls",
+                    hint="Keep the pin accurate, or remove insecure "
+                         "and use a verifiable certificate.",
+                )
+            else:
+                ctx.add(
+                    Severity.ERROR,
+                    "outbound/tls-insecure",
+                    f"Outbound '{outbound.get('tag', index)}' sets tls.insecure: "
+                    "certificate verification is off, enabling MITM.",
+                    path=f"outbounds[{index}].tls",
+                    hint="Remove insecure and fix the certificate/SNI instead.",
+                )
 
 
 # --------------------------------------------------------------------------- #
@@ -3037,7 +3065,10 @@ def _deep_tls_transport_mux(ctx, cfg, inbounds, outbounds, services,
         _deep_quic(ctx, ib, p)
         tls = ib.get("tls") if isinstance(ib.get("tls"), dict) else {}
         if tls.get("insecure") is True:
-            ctx.add(Severity.WARN, "outbound/tls-insecure",
+            # Server-side insecure has different (weaker) semantics
+            # than client-side verification-off, and its own code:
+            # one code, one severity (docs/STABILITY.md).
+            ctx.add(Severity.WARN, "inbound/tls-insecure",
                     f"Inbound '{ib.get('tag', i)}' has tls.insecure: true.",
                     path=f"{p}.tls.insecure")
     for section, items, is_server in (("services", services, True),
@@ -3048,9 +3079,23 @@ def _deep_tls_transport_mux(ctx, cfg, inbounds, outbounds, services,
             _deep_tls(ctx, item.get("tls"), f"{p}.tls", is_server, S)
             tls = item.get("tls") if isinstance(item.get("tls"), dict) else {}
             if tls.get("insecure") is True:
-                ctx.add(Severity.WARN, "outbound/tls-insecure",
-                        f"{section}[{i}] has tls.insecure: true.",
-                        path=f"{p}.tls.insecure")
+                if is_server:
+                    ctx.add(Severity.WARN, "inbound/tls-insecure",
+                            f"{section}[{i}] has tls.insecure: true.",
+                            path=f"{p}.tls.insecure")
+                elif tls.get("certificate_public_key_sha256"):
+                    ctx.add(Severity.INFO, "outbound/tls-insecure-pinned",
+                            f"{section}[{i}] has tls.insecure: true "
+                            "but pins the server public key.",
+                            path=f"{p}.tls.insecure")
+                else:
+                    # DNS/http clients verify the upstream exactly
+                    # like an outbound: same code, same error.
+                    ctx.add(Severity.ERROR, "outbound/tls-insecure",
+                            f"{section}[{i}] has tls.insecure: true: "
+                            "certificate verification is off, "
+                            "enabling MITM.",
+                            path=f"{p}.tls.insecure")
 
 
 _STRATEGIES = {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only", "as_is"}

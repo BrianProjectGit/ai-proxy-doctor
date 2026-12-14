@@ -2513,3 +2513,99 @@ def sub_scores(findings) -> dict[str, int]:
             seen.add((cat, f.code))
             penalty[cat] += weights.get(sev, 1)
     return {cat: max(0, 100 - p) for cat, p in penalty.items()}
+
+# --------------------------------------------------------------------------- #
+# Evidence grades (docs/ROADMAP-STEALTH.md): A measurement literature,
+# B official documentation / documented core semantics, C community
+# consensus or device observation, D inference.  Every hardening
+# code carries a grade so output wording can be weighed against its
+# evidence instead of treating all findings as equally proven
+# (audit 2026-12-15: "evidence grades dropped").  Defaults: leak/*
+# checks follow documented routing/DNS semantics (B); censor/*
+# fingerprint claims are inference unless the anti-censorship
+# research (docs/research-anti-censorship-20261214.md) graded them
+# higher.  Overrides below are the exceptions; Apple split-routing
+# guidance is observational (C), never official.
+# --------------------------------------------------------------------------- #
+_EVIDENCE_OVERRIDES: dict[str, str] = {
+    # leak: observational / community (C)
+    "leak/singbox-quic-not-blocked": "C",
+    "leak/singbox-stun-not-blocked": "C",
+    "leak/singbox-store-dns-privacy": "C",
+    "leak/singbox-ntp-direct": "C",
+    "leak/singbox-direct-ipv6-preference": "C",
+    "leak/singbox-dns-ipv6-strategy": "C",
+    "leak/singbox-apple-direct-tradeoff": "C",
+    "leak/singbox-apple-auth-no-direct-exception": "C",
+    "leak/singbox-apple-cable-ua5v-not-proxy": "C",
+    "leak/singbox-apple-push-proxy-risk": "C",
+    "leak/singbox-process-direct": "C",
+    "leak/singbox-geoip-only-split": "C",
+    "leak/mihomo-respect-rules-off-foreign-dns": "C",
+    "leak/mihomo-direct-nameserver-system": "C",
+    "leak/mihomo-fallback-filter-geoip-off": "C",
+    "leak/mihomo-no-disable-qtype-65": "C",
+    "leak/mihomo-process-direct": "C",
+    "leak/mihomo-store-fake-ip-privacy": "C",
+    "leak/mihomo-ntp-no-dialer-proxy": "C",
+    "leak/mihomo-quic-stun-not-blocked": "C",
+    "leak/xray-dns-serve-stale-forever": "C",
+    "leak/xray-dns-query-strategy-ipv6": "C",
+    "leak/xray-socks-udp-disabled": "C",
+    "leak/xray-observatory-plaintext-probe": "C",
+    "leak/hysteria2-socks5-udp-disabled": "C",
+    "leak/tuic-udp-relay-quic": "C",
+    "leak/wireguard-dns-public-plaintext": "C",
+    "leak/wireguard-split-dns-full": "C",
+    "leak/shadowsocks-tcp-only-udp-leak": "C",
+    # censor: measurement literature (A) per research doc
+    "censor/plain-vless-vmess-no-tls": "A",
+    "censor/ss-no-plugin-obfs": "A",
+    "censor/wireguard-plain-fingerprint": "A",
+    # censor: official documentation (B)
+    "censor/vmess-legacy-alterid": "B",
+    "censor/vmess-security-none": "B",
+    "censor/ss-non-aead-cipher": "B",
+    "censor/reality-sni-mismatch": "B",
+    "censor/tls-min-version-old": "B",
+    "censor/tls-weak-cipher-suites": "B",
+    "censor/hysteria2-no-masquerade": "B",
+    "censor/tuic-zero-rtt": "B",
+    "censor/quic-security-none": "B",
+    "censor/http-proxy-plaintext-node": "B",
+    # censor: community consensus (C)
+    "censor/trojan-weak-password": "C",
+    "censor/unusual-port-tls": "C",
+    "censor/reality-dest-ip": "C",
+    "censor/reality-dest-port-not-443": "C",
+    "censor/reality-short-id-empty": "C",
+    "censor/utls-fingerprint-unusual": "C",
+    "censor/alpn-transport-mismatch": "C",
+    "censor/ws-path-root": "C",
+    "censor/grpc-service-name-default": "C",
+    "censor/disable-sni": "C",
+    "censor/ech-query-plaintext-dns": "C",
+    "censor/multiplex-no-padding": "C",
+    "censor/shadowtls-old-version": "C",
+    "censor/hysteria2-no-obfs": "C",
+    "censor/hysteria2-masquerade-weak": "C",
+    "censor/hysteria2-brutal-fixed-bandwidth": "C",
+    "censor/xray-fragment-weak-params": "C",
+    "censor/xray-kcp-no-header-obfs": "C",
+    "censor/wireguard-default-port": "C",
+}
+
+
+def evidence_grade(code: str) -> str:
+    """Evidence grade A-D for a hardening code, '' if not graded."""
+    if code in _EVIDENCE_OVERRIDES:
+        return _EVIDENCE_OVERRIDES[code]
+    if code.startswith("leak/"):
+        return "B"
+    if code.startswith("censor/"):
+        return "D"
+    return ""
+
+
+EVIDENCE_GRADES: dict[str, str] = {
+    code: evidence_grade(code) for code in DEFS}

@@ -1,0 +1,83 @@
+# Sanitized sample: mihomo with a GOST relay hop (relay+wss+mux,
+# v1.19.35), a Snell v6 node with userkey/mode, a multi-user
+# Shadowsocks listener (v1.19.34) and fake-ip-disable-mapping
+# (v1.19.35). Structure follows the official docs/config.yaml;
+# every host/password/key is a dummy value. See README.md.
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+ipv6: true
+external-controller: 127.0.0.1:9090
+secret: "dummy-controller-secret-123"
+
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-disable-mapping: true
+  fake-ip-filter:
+    - "*.lan"
+  default-nameserver:
+    - 223.5.5.5
+  nameserver:
+    - https://dns.example.com/dns-query
+
+listeners:
+  - name: ss-in
+    type: shadowsocks
+    port: 10813
+    listen: 127.0.0.1
+    cipher: 2022-blake3-aes-256-gcm
+    password: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    users:
+      alice: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+proxies:
+  - name: gost-relay-hop
+    type: gost-relay
+    server: relay.example.com
+    port: 443
+    udp: true
+    tls: true
+    mux: true
+    ws: true
+    ws-opts:
+      path: /ws
+      headers:
+        Host: relay.example.com
+    sni: relay.example.com
+    username: relay-user
+    password: "dummy-relay-password-123"
+
+  - name: ss-via-gost
+    type: ss
+    server: 127.0.0.1
+    port: 12345
+    cipher: chacha20-ietf-poly1305
+    password: "dummy-ss-password-12345"
+    udp: true
+    dialer-proxy: gost-relay-hop
+
+  - name: snell-v6
+    type: snell
+    server: snell.example.com
+    port: 44046
+    psk: "dummy-snell-psk-123456"
+    version: 6
+    userkey: alice
+    mode: default
+    udp: true
+    reuse: false
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - ss-via-gost
+      - snell-v6
+      - DIRECT
+
+rules:
+  - DOMAIN-SUFFIX,example.com,DIRECT
+  - MATCH,PROXY

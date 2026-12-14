@@ -1,0 +1,54 @@
+# Sanitized sample: Hysteria2 server with the 2.14.0 expr ACL
+# engine: per-user rules, a hijack rule, legacy lines mixed into
+# rules, and the built-in default outbound. Structure follows the
+# official ACL documentation; hosts/users/passwords are dummies.
+# See README.md.
+listen: :443
+
+tls:
+  cert: /etc/hysteria/cert.pem
+  key: /etc/hysteria/key.pem
+  sniGuard: strict
+
+auth:
+  type: userpass
+  userpass:
+    alice: "alice-long-random-password-1"
+    bob: "bob-long-random-password-22"
+
+masquerade:
+  type: proxy
+  proxy:
+    url: https://example.com
+    rewriteHost: true
+  listenHTTP: :80
+  listenHTTPS: :443
+  forceHTTPS: true
+
+acl:
+  rules:
+    - outbound: some_proxy
+      match: auth.id == "alice"
+    - outbound: reject
+      match: geoip("cn") || suffix("ads.example.com")
+    - legacy: reject(geosite:facebook)
+    - outbound: default
+      match: proto == "udp" && dst.port == 53 && cidr("8.8.8.8")
+      hijack: 1.1.1.1
+    - outbound: direct
+
+outbounds:
+  - name: v4_only
+    type: direct
+    direct:
+      mode: "4"
+  - name: some_proxy
+    type: socks5
+    socks5:
+      addr: 127.0.0.1:1080
+
+bandwidth:
+  up: 200 mbps
+  down: 200 mbps
+
+udpIdleTimeout: 60s

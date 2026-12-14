@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-15
+
+### Security / correctness (external-audit mindset, Task B)
+
+- **YAML subset parser silent-divergence fixes**: block scalars now
+  keep comment/blank lines as content with real chomping, folding
+  and indent-indicator semantics (dedent below the block indent is
+  rejected); comment stripping is quote-context aware (apostrophes
+  in plain scalars and escaped quotes no longer swallow the
+  comment); flow mappings keep `{x}` / `{x:}` / `{x:1}` entries and
+  `[x: 1]` single-pair mappings; BOM, `--- value`, document-end
+  `...`, colon-bearing plain keys (`a:b: 1`) parse as the core
+  reads them. Explicitly rejected instead of silently misparsed:
+  tab indentation, YAML 1.1 boolean words (yes/no/on/off -- Go
+  yaml.v3 resolves them by target type), plain scalars containing
+  `: ` / ending `:` / starting `%`/`@`/backtick, malformed
+  anchors/aliases, merge keys with non-mapping values, explicit
+  and anchored/alias keys, empty flow entries, unterminated
+  quoted/flow scalars, directives. Documented residuals:
+  unresolved aliases stay as `*name` (core would reject; checks
+  skip them), y/n stay strings, base-60/timestamps stay strings
+  (matching yaml.v3 generic decoding).
+- **Severity consistency** (philosophy in docs/STABILITY.md; one
+  code, one severity): client certificate verification off with
+  no pin is now error in every core (`mihomo/proxy-skip-cert-verify`
+  and `qx/tls-verification-off` warn -> error); with a verifiable
+  pin it is info via new `outbound/tls-insecure-pinned`,
+  `xray/tls-allow-insecure-pinned`,
+  `mihomo/proxy-skip-cert-verify-pinned` (QX pin enforcement is
+  undocumented, so `qx/tls-verification-off-pinned` is warn);
+  sing-box server-side insecure split to `inbound/tls-insecure`
+  (warn) while DNS/http-client insecure joins the outbound error;
+  Xray unknown inbound/outbound protocol error -> warn (extensible
+  registry, like sing-box/mihomo unknown type); live registry
+  severities corrected to emitted severities
+  (`live/egress-same` warn, `live/egress-proxy-auth` /
+  `live/dns-test-doh-bypass` info). Registry +5 codes.
+- **Evidence grades in hardening output**: every leak/censor
+  finding carries `evidence_grade` (A measurement literature,
+  B official docs, C community/observational, D inference) in
+  agent JSON findings/next_actions, legacy JSON, human output and
+  the MCP catalog; ungraded checks surface `""`. Additive,
+  schema 1.0 unchanged. Apple split-routing guidance is grade C
+  (observational), never official; Apple defaults unchanged.
+
+### Tier1 deepening round 2 (upstream latest, fetched 2026-12-15)
+
+- mihomo v1.19.35/v1.19.34: `gost-relay` proxy type recognised
+  with ws/mux/forward/username/password/certificate/private-key/
+  name-cert-verify fields (relay+ws/wss/mws/mwss, PR #3507) --
+  previously unknown-type warn; `dns.fake-ip-disable-mapping`
+  (PR #3496); Snell `mode` enum plus userkey/mode v6 gating and
+  the 255-byte userkey limit mihomo enforces (PR #3460);
+  multi-user Shadowsocks listener `users` map (free-form
+  usernames no longer flagged as unknown keys).
+- Hysteria2 2.14.0 expr ACL: `{legacy}`/`{legacyFile}` entries
+  mixed into `acl.rules` no longer error as missing outbound;
+  built-in `default` outbound and case-insensitive outbound
+  names recognised (both ACL engines); new
+  `hysteria2/acl-rule-hijack-not-ip` (hijack must be an IP).
+  Release feed updated apernet -> HyNetworks.
+- Xray v26.11.9 XDRIVE: `xray/xdrive-non-vless`,
+  `xray/xdrive-reality-security`, `xray/xdrive-without-encryption`
+  (VLESS only, security none/tls, VLESS Encryption required).
+- sing-box 1.14.9: `client/ios-loopback-address` warn (App Store
+  builds reject `tun.loopback_address`). Official schema re-diff
+  unchanged (2995 path-fields / 624 leaves, gap 0); 1.15 beta
+  IKEv2/MASQUE endpoint shapes already in schema.
+- Client KB: verified_up_to re-verified for ClashMetaForAndroid
+  2.11.38, OpenClash 0.48.002, Clash Party 2.0.5, sing-box MT
+  1.14.12, sing-box official 1.14.9, with official setting-name
+  renames (Bypass Private Network, DNS Override, Auto-Switch
+  Profile by WiFi SSID, Proxy IPv6 Traffic). Details:
+  docs/CLIENT-SETTINGS.md.
+- New legit samples (0 errors): mihomo gost-relay + Snell v6,
+  Hysteria2 expr ACL, Xray XDRIVE client, sing-box IKEv2/MASQUE
+  endpoints. Registry +21 codes (3,048 total; the previous
+  3,022 headline was already stale against the measured 3,027).
+
 ## [0.23.0] - 2026-12-15
 
 ### Priority tiers + Tier1 deepening

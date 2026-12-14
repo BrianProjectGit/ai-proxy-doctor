@@ -40,7 +40,7 @@ class AgentFormatTests(unittest.TestCase):
             self.assertEqual(
                 set(finding),
                 {"code", "severity", "path", "title", "problem", "fix",
-                 "example", "docs_url"})
+                 "example", "docs_url", "evidence_grade"})
             self.assertIn(finding["severity"], ("error", "warn", "info"))
             self.assertTrue(finding["title"])
             self.assertTrue(finding["problem"])
