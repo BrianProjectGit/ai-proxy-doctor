@@ -351,7 +351,7 @@ class BinaryCheckTest(unittest.TestCase):
                     [str(cfg), "--yes", "--lang", "en",
                      "--core-binary", str(script),
                      "--skip", "node,dns,fakeip"],
-                    deps=FakeDeps(run=subprocess.run).deps)
+                    deps=FakeDeps(run=subprocess.run).deps, isatty=lambda: True)
             self.assertEqual(code, 0)
             self.assertIn("live/binary-ok", out.getvalue())
 
@@ -363,7 +363,7 @@ class BinaryCheckTest(unittest.TestCase):
                     [str(cfg), "--yes", "--lang", "en", "--timeout", "0.2",
                      "--core-binary", str(script),
                      "--skip", "node,dns,fakeip"],
-                    deps=FakeDeps(run=subprocess.run).deps)
+                    deps=FakeDeps(run=subprocess.run).deps, isatty=lambda: True)
             self.assertEqual(code, 1)
             self.assertIn("live/binary-timeout", out.getvalue())
 
@@ -614,9 +614,32 @@ class ConsentAndCliTest(unittest.TestCase):
     def run_live_main(self, argv, fake=None, **kw):
         fake = fake or FakeDeps()
         out, err = io.StringIO(), io.StringIO()
+        kw.setdefault("isatty", lambda: True)
         with redirect_stdout(out), redirect_stderr(err):
             code = live_main(argv, deps=fake.deps, **kw)
         return code, out.getvalue(), err.getvalue(), fake
+
+    def test_yes_non_tty_refused_without_env(self):
+        # Audit H2: an agent adding --yes non-interactively must not
+        # self-authorise probes.
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("AI_PROXY_DOCTOR_ALLOW_LIVE", None)
+            code, out, err, fake = self.run_live_main(
+                [str(self.cfg), "--yes", "--lang", "en"],
+                isatty=lambda: False)
+        self.assertEqual(code, 2)
+        self.assertEqual(fake.calls, [])
+        self.assertIn("does not", err)
+        # Explicit user env opt-in allows it.
+        with patch.dict(os.environ,
+                        {"AI_PROXY_DOCTOR_ALLOW_LIVE": "1"}):
+            code, out, err, fake = self.run_live_main(
+                [str(self.cfg), "--yes", "--lang", "en",
+                 "--skip", "binary,node,dns,fakeip"],
+                isatty=lambda: False)
+        self.assertEqual(code, 0)
 
     def test_decline_prompt_no_probes(self):
         code, out, err, fake = self.run_live_main(
@@ -694,8 +717,12 @@ class ConsentAndCliTest(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_cli_dispatch_and_live_flag_pointer(self):
+        import os
+        from unittest.mock import patch
         out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
+        with patch.dict(os.environ,
+                        {"AI_PROXY_DOCTOR_ALLOW_LIVE": "1"}), \
+                redirect_stdout(out), redirect_stderr(err):
             code = cli_main(["live", str(self.cfg), "--yes", "--lang", "en",
                              "--skip", "binary,node,dns,fakeip"])
         self.assertEqual(code, 0)

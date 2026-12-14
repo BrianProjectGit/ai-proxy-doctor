@@ -16,7 +16,11 @@ Privacy contract
   machine (destinations, query names, SNI, URLs with secret-looking
   parts redacted in the printout).  Without ``--yes`` the user must
   confirm at a prompt; non-interactive runs without ``--yes`` abort
-  before any network activity.
+  before any network activity.  ``--yes`` itself is only honoured on
+  a TTY, or when the user has explicitly set
+  ``AI_PROXY_DOCTOR_ALLOW_LIVE=1`` in the environment: an AI agent
+  driving this tool non-interactively cannot self-authorise probes
+  by adding a flag (audit 2026-12-15 H2).
 * No credentials are ever sent: node probes are a bare TCP connect
   (plus a TLS ClientHello where the config uses TLS), local proxy
   inbounds that require auth are skipped rather than authenticated
@@ -56,7 +60,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from . import __version__
-from .checks import Finding, Severity
+from .checks import Finding, Severity, sanitize_text
 
 #: Default egress endpoint, used ONLY when the user passes --egress
 #: (or supplies their own with --egress-url).  Cloudflare's
@@ -151,9 +155,14 @@ class Node:
     path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {"name": self.name, "host": self.host, "port": self.port,
+        # Node fields are config-derived (untrusted): sanitize and
+        # cap before they reach JSON/disclosure (audit H3).
+        return {"name": sanitize_text(self.name, limit=200),
+                "host": sanitize_text(self.host, limit=200),
+                "port": self.port,
                 "transport": self.transport, "tls": self.tls,
-                "sni": self.sni or None, "path": self.path}
+                "sni": sanitize_text(self.sni, limit=200) or None,
+                "path": sanitize_text(self.path, limit=200)}
 
 
 @dataclass
@@ -967,11 +976,23 @@ def official_binary_validation(core: str, config_path: str,
         return "skipped", ("official binary not found on PATH "
                            f"({' / '.join(candidates)}); "
                            "official validation NOT run")
+    if binary is None and chosen and not os.path.isabs(chosen):
+        return "fail", ("official binary resolved to a relative "
+                        "PATH entry; refusing to execute it")
+    if binary is None and chosen and os.path.dirname(
+            os.path.abspath(chosen)) == os.getcwd():
+        return "fail", ("official binary resolved inside the "
+                        "current directory via PATH; refusing to "
+                        "execute a possibly planted binary (use "
+                        "--core-binary with an explicit path)")
     argv = _binary_argv(core, chosen, config_path) or []
     runner = run or subprocess.run
     try:
         proc = runner(argv, capture_output=True, text=True,
-                      errors="replace", timeout=timeout, check=False)
+                      errors="replace", timeout=timeout, check=False,
+                      stdin=subprocess.DEVNULL,
+                      env={"PATH": os.environ.get("PATH", ""),
+                           "HOME": os.environ.get("HOME", "")})
     except subprocess.TimeoutExpired:
         return "fail", f"{' '.join(argv)} timed out after {timeout:g}s"
     except OSError as exc:
@@ -1266,7 +1287,9 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
         f"Timeout per probe: {o.timeout:g}s. Failures are findings, "
         "not crashes.",
         f"每次探测超时：{o.timeout:g} 秒。失败会变成发现项，不会崩溃。"))
-    return lines
+    # Disclosure interpolates config-derived names/hosts: sanitize
+    # every line centrally (audit H3 live path).
+    return [sanitize_text(line, limit=1000) for line in lines]
 
 
 # --------------------------------------------------------------------------- #
@@ -1338,12 +1361,33 @@ def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
                     "include this check.",
             hint_zh="安装核心或用 --core-binary PATH 指定路径以包含此检查。")],
             {"reason": "absent", "candidates": candidates})
+    if not o.core_binary and binary and (
+            not os.path.isabs(binary)
+            or os.path.dirname(os.path.abspath(binary))
+            == os.getcwd()):
+        return LiveCheck("binary", "warn", [_finding(
+            lang, Severity.WARN, "live/binary-untrusted-path",
+            "Core binary resolved inside the current directory; "
+            "not executed",
+            "核心二进制解析到当前目录内；未执行",
+            "PATH resolved the core binary inside the current "
+            "working directory, where a planted executable could "
+            "sit in an untrusted repo. It was not run.",
+            "PATH 把核心二进制解析到当前工作目录，那里可能有不可信"
+            "仓库放置的可执行文件。未运行它。",
+            hint_en="Install the core system-wide or pass "
+                    "--core-binary with an explicit trusted path.",
+            hint_zh="把核心装到系统路径，或用 --core-binary 指定"
+                    "可信的明确路径。")],
+            {"reason": "cwd-path", "binary": binary})
     argv = _binary_argv(plan.core, binary, plan.config_path) or []
     started = time.monotonic()
     try:
         proc = deps.run(argv, capture_output=True, text=True,
                         errors="replace", timeout=o.timeout,
-                        check=False)
+                        check=False, stdin=subprocess.DEVNULL,
+                        env={"PATH": os.environ.get("PATH", ""),
+                             "HOME": os.environ.get("HOME", "")})
     except subprocess.TimeoutExpired:
         return LiveCheck("binary", "fail", [_finding(
             lang, Severity.ERROR, "live/binary-timeout",
@@ -2647,7 +2691,8 @@ def build_live_parser() -> argparse.ArgumentParser:
                         help="path to the core binary for validation "
                              "(default: look on PATH)")
     parser.add_argument("--yes", action="store_true",
-                        help="skip the confirmation prompt (the "
+                        help="skip the confirmation prompt (TTY only, "
+                             "or set AI_PROXY_DOCTOR_ALLOW_LIVE=1; the "
                              "disclosure is still printed; for agents "
                              "only after the user explicitly approved "
                              "network probes)")
@@ -2752,9 +2797,38 @@ def live_main(argv: list[str] | None = None,
         print(disclosure_text, file=sys.stderr)
     else:
         print(disclosure_text)
+    tty = isatty() if isatty is not None else bool(
+        getattr(sys.stdin, "isatty", lambda: False)())
+    if options.yes and not tty and \
+            os.environ.get("AI_PROXY_DOCTOR_ALLOW_LIVE") != "1":
+        # An agent can add --yes; it cannot set the user's env or
+        # fake a TTY.  Refuse before any probe, disclosure already
+        # printed above.
+        message = _t(
+            lang,
+            "Refused: --yes in a non-interactive session does not "
+            "count as user consent. Run live in a terminal and "
+            "confirm, or set AI_PROXY_DOCTOR_ALLOW_LIVE=1 yourself. "
+            "No live probes were run.",
+            "已拒绝：非交互会话中的 --yes 不算用户同意。请在终端中"
+            "运行 live 并确认，或由你本人设置 "
+            "AI_PROXY_DOCTOR_ALLOW_LIVE=1。没有运行任何实时探测。")
+        if fmt in ("json", "agent"):
+            print(json.dumps({
+                "schema_version": "1.0", "mode": "live",
+                "tool": {"name": "ai-proxy-doctor",
+                         "version": __version__},
+                "core": core, "ok": False, "source": args.config,
+                "error": "consent-required: " + message,
+                "disclosure": plan.disclosure, "checks": [],
+                "findings": [],
+                "summary": {"errors": 0, "warnings": 0, "info": 0,
+                            "next_actions": [], "checks": {}},
+            }, ensure_ascii=False, indent=2))
+        else:
+            print(message, file=sys.stderr)
+        return 2
     if not options.yes:
-        tty = isatty() if isatty is not None else bool(
-            getattr(sys.stdin, "isatty", lambda: False)())
         prompt = _t(lang, "Proceed with these live probes? [y/N] ",
                     "是否继续这些实时探测？[y/N] ")
         answer = ""

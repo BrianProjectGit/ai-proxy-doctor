@@ -1560,7 +1560,8 @@ def validate_fetch_url(url: str,
     return ips
 
 
-def _pinned_transport(url: str, ips: list[str]) -> tuple[int, dict, bytes]:
+def _pinned_transport(url: str, ips: list[str],
+                      deadline: float | None = None) -> tuple[int, dict, bytes]:
     """One HTTP(S) GET pinned to a validated IP.
 
     Connecting by hostname would re-resolve DNS and reopen the rebinding
@@ -1580,15 +1581,23 @@ def _pinned_transport(url: str, ips: list[str]) -> tuple[int, dict, bytes]:
         host_header += f":{parts.port}"
     last_error: OSError | None = None
     for ip in ips:
+        # Absolute deadline across connect/TLS/read: a slow-drip
+        # server resetting the per-read socket timeout must not
+        # hold the fetch past the whole-fetch budget (audit H4).
+        remaining = _FETCH_TIMEOUT if deadline is None else \
+            deadline - time.monotonic()
+        if remaining <= 0:
+            raise GenerateError("subscription fetch timed out")
+        op_timeout = min(_FETCH_TIMEOUT, remaining)
         conn = None
         try:
             sock = socket.create_connection((ip, port),
-                                            timeout=_FETCH_TIMEOUT)
+                                            timeout=op_timeout)
             if scheme == "https":
                 context = ssl.create_default_context()
                 sock = context.wrap_socket(sock, server_hostname=host)
             conn = http.client.HTTPConnection(host, port,
-                                              timeout=_FETCH_TIMEOUT)
+                                              timeout=op_timeout)
             conn.sock = sock
             conn.putrequest("GET", target, skip_host=True,
                             skip_accept_encoding=True)
@@ -1606,6 +1615,15 @@ def _pinned_transport(url: str, ips: list[str]) -> tuple[int, dict, bytes]:
                                     f"(limit {_MAX_FETCH_BYTES // 1024} KiB)")
             chunks, total = [], 0
             while True:
+                if deadline is not None:
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise GenerateError(
+                            "subscription fetch timed out")
+                    try:
+                        sock.settimeout(min(_FETCH_TIMEOUT, left))
+                    except OSError:
+                        pass
                 chunk = response.read(65536)
                 if not chunk:
                     break
@@ -1644,12 +1662,24 @@ def fetch_subscription(url: str, *, resolver: Resolver | None = None,
         if time.monotonic() > deadline:
             raise GenerateError("subscription fetch timed out")
         ips = validate_fetch_url(current, resolver)
-        status, headers, body = (transport or _pinned_transport)(current, ips)
+        if transport is not None:
+            status, headers, body = transport(current, ips)
+        else:
+            status, headers, body = _pinned_transport(
+                current, ips, deadline=deadline)
         if status in (301, 302, 303, 307, 308):
             location = headers.get("location", "")
             if not location:
                 raise GenerateError("subscription redirect has no Location")
-            current = urljoin(current, location)
+            nxt = urljoin(current, location)
+            if urlsplit(current).scheme.lower() == "https" and \
+                    urlsplit(nxt).scheme.lower() != "https":
+                # Subscription URLs are credentials: never follow
+                # a downgrade to plaintext (audit H4).
+                raise GenerateError(
+                    "subscription redirect downgrades https to "
+                    "http; refusing to follow it")
+            current = nxt
             continue
         if status != 200:
             raise GenerateError(f"subscription fetch returned HTTP {status}")
@@ -3755,6 +3785,11 @@ def generate_server_main(argv: list[str] | None = None) -> int:
     if not args.output:
         sys.stdout.write(result.text)
     if args.client_link:
+        print("ai-proxy-doctor generate-server: WARNING the client "
+              "link below contains credentials; printing it puts "
+              "them in terminal/agent logs. Prefer --client-output "
+              "FILE (mode 0600) when an agent runs this.",
+              file=sys.stderr)
         print(result.client_link)
     counts = {sev: sum(1 for f in result.findings if f.severity is sev)
               for sev in Severity}

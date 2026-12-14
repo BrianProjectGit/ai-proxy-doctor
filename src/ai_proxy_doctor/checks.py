@@ -31,7 +31,11 @@ class Severity(str, Enum):
     INFO = "info"
 
 
-_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+# C0/C1 controls (incl. CR: terminal line-overwrite), bidi overrides
+# and zero-width chars (visual spoofing in findings/disclosure).
+_CONTROL_RE = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e"
+    r"\u2066-\u2069\ufeff]")
 _URL_CRED_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s'\"]+@")
 _URL_QUERY_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^\s'\"]*?)\?[^\s'\"]*")
 _SECRET_KV_RE = re.compile(

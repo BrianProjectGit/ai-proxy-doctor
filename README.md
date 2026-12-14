@@ -16,7 +16,7 @@ AI agents write configs now. They don't make typos — they invent fields that d
 - 👤 **Readable by humans too** — colored, beginner-friendly explanations in English and 简体中文， with copy-paste fix examples
 - 🧪 **CI-friendly** — exit codes 0 pass / 1 errors / 2 unreadable or bad options
 - 📱 **Client/platform-aware** — 42 clients, 99 client×platform guide combinations, evidence-graded (see honesty note below), `--platform/--client/--client-version` checks, companion setup guide (`ai-proxy-doctor guide`). Docs: [docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md) （简体中文）
-- 🛡️ **Anti-leak + anti-censorship** — 85 semantic `leak/`+`censor/` checks, separate leak/censorship sub-scores, hardened generator profiles (`--profile stealth|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) （简体中文）
+- 🛡️ **Anti-leak + anti-censorship** — 91 semantic `leak/`+`censor/` checks, separate leak/censorship sub-scores, hardened generator profiles (`--profile stealth|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) （简体中文）
 
 ## Install — For humans
 
@@ -108,9 +108,9 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**3,021 finding codes** in the registry (mihomo 1,366 incl. clash/*; Xray 559; sing-box 457; cross-core leak/censor/client/live 148; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 30; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 41 `live/*` codes are emitted only by live mode but are registered like the rest.
+**3,022 finding codes** in the registry (mihomo 1,366 incl. clash/*; Xray 559; sing-box 457; cross-core leak/censor/client/live 149; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 30; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
 
-That headline needs its denominator: **824 of the 3,021 codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not 824 distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
+That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Client matrix honesty note
 

@@ -7,6 +7,9 @@
 > 本文档是知识库的人类版；机器版在 `src/ai_proxy_doctor/clients.py`，
 > 两者同步维护。证据等级：official=官方文档，community=社区实测，
 > inferred=平台机制推断。拿不准的只做 info 提醒，不做 error。
+> 当前计数（2026-12-15）：156 条设置中 official 76、community 70、
+> inferred 10——近一半是社区资料，可能随客户端版本过时；
+> kb-stale 只按客户端版本与已验证版本比较，不依赖当前日期。
 
 ## 总原则：配置能管的，写进配置
 

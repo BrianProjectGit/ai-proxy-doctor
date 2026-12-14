@@ -324,8 +324,12 @@ def atomic_write_bytes(path: str | Path, data: bytes, *,
             assert original is not None
             # Never wider than requested or original; owner-read so
             # the rollback copy stays usable.
-            backup_mode = (effective_mode
-                           & stat.S_IMODE(orig_stat.st_mode)) | 0o400
+            # Cap at 0600 unconditionally: a backup of a
+            # secret-bearing config must not stay group/world
+            # readable just because the original was (audit H3/M).
+            backup_mode = ((effective_mode
+                            & stat.S_IMODE(orig_stat.st_mode))
+                           & 0o600) | 0o400
             backup_name, backup_ino = _make_backup(
                 parent, name, original, backup_mode & 0o777,
                 orig_stat, dir_fd)

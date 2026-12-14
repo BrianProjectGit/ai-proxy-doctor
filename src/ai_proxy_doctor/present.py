@@ -5374,6 +5374,7 @@ _LIVE_DEFS: dict[str, tuple[str, str, str]] = {
     "live/binary-skipped-stdin": ("info", "Binary validation skipped for stdin input", "标准输入时跳过核心程序校验"),
     "live/binary-timeout": ("error", "Core binary validation timed out", "核心程序校验超时"),
     "live/binary-unsupported": ("info", "Binary validation unsupported for this core", "该核心不支持程序校验"),
+    "live/binary-untrusted-path": ("warn", "Core binary resolved in current directory, not executed", "核心程序解析到当前目录，未执行"),
     "live/dns-answers-differ": ("info", "System and reference DNS answers differ", "系统与参考 DNS 答案不同"),
     "live/dns-answers-overlap": ("info", "System and reference DNS answers overlap", "系统与参考 DNS 答案重叠"),
     "live/dns-doh-failed": ("warn", "Reference DoH query failed", "参考 DoH 查询失败"),

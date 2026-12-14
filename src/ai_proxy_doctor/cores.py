@@ -163,6 +163,10 @@ def looks_like_wireguard_ini(text: str) -> bool:
 
 _MAX_YAML_LINES = 100_000
 _MAX_YAML_DEPTH = 32
+# Total nodes materialised by alias expansion. Without a size budget
+# (not just an expansion count) nested anchors deep-copy exponentially
+# (YAML bomb): 9 aliases per level, 7 levels, hangs the auditor.
+_MAX_YAML_EXPANSION_NODES = 100_000
 
 
 def _strip_comment(line: str) -> str:
@@ -183,8 +187,35 @@ def _strip_comment(line: str) -> str:
     return line.rstrip()
 
 
-def _scalar(token: str, _depth: int = 0) -> Any:
+_UNRESOLVED = object()
+
+
+def _node_count(value: Any, cap: int) -> int:
+    count, stack = 0, [value]
+    while stack:
+        count += 1
+        if count > cap:
+            return count
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return count
+
+
+def _scalar(token: str, _depth: int = 0, _resolve_alias=None) -> Any:
     token = token.strip()
+    if token.startswith("!"):
+        # Tags (!!str, !custom) change how the core reads the value;
+        # silently keeping them as plain strings would diverge.
+        raise ValueError(
+            "YAML tags are not supported by the subset parser; "
+            "refusing to audit a possibly divergent view")
+    if _resolve_alias is not None and token.startswith("*"):
+        resolved = _resolve_alias(token)
+        if resolved is not _UNRESOLVED:
+            return resolved
     if token == "" or token in ("~", "null", "Null", "NULL"):
         return None
     if token in ("true", "True", "TRUE"):
@@ -217,7 +248,7 @@ def _scalar(token: str, _depth: int = 0) -> Any:
         inner = token[1:-1].strip()
         if not inner:
             return []
-        return [_scalar(part, _depth + 1) for part in _split_flow(inner)]
+        return [_scalar(part, _depth + 1, _resolve_alias) for part in _split_flow(inner)]
     if token.startswith("{") and token.endswith("}"):
         inner = token[1:-1].strip()
         out: dict[str, Any] = {}
@@ -225,11 +256,11 @@ def _scalar(token: str, _depth: int = 0) -> Any:
             for part in _split_flow(inner):
                 if ":" in part:
                     k, v = part.split(":", 1)
-                    key = str(_scalar(k, _depth + 1))
+                    key = str(_scalar(k, _depth + 1, _resolve_alias))
                     if key in out:
                         raise ValueError(
                             f"duplicate YAML key {key[:40]!r}")
-                    out[key] = _scalar(v, _depth + 1)
+                    out[key] = _scalar(v, _depth + 1, _resolve_alias)
         return out
     try:
         return int(token, 10)
@@ -280,8 +311,12 @@ def parse_yaml_subset(text: str) -> Any:
     Supports indentation maps/lists (including `- key: value` list items
     with following indented keys), scalars, flow collections, comments.
     Block scalars (| >) are read as opaque strings. Anchors, aliases
-    and merge keys (<<) are resolved; unresolved aliases stay as plain
-    '*name' scalars so checks can skip them instead of guessing.
+    (block and flow) and merge keys (<<, map or sequence) are resolved
+    under a total expansion-size budget; unresolved aliases stay as
+    plain '*name' scalars so checks can skip them instead of guessing.
+    Unsupported YAML features (tags, explicit keys, multi-line plain
+    scalars, multiple documents) raise ValueError rather than being
+    silently misparsed into a view the core would not share.
     """
     if not isinstance(text, str):
         raise ValueError("YAML input must be text")
@@ -355,23 +390,45 @@ def parse_yaml_subset(text: str) -> Any:
     _alias_re = re.compile(r"^\*([A-Za-z0-9_-]+)$")
 
     alias_count = [0]
+    expansion_nodes = [0]
+    anchor_sizes: dict[str, int] = {}
 
-    def _resolve(token: str) -> Any:
+    def _expand(name: str) -> Any:
+        alias_count[0] += 1
+        if alias_count[0] > 10000:
+            raise ValueError("too many YAML alias expansions")
+        # Charge by materialised size, not expansion count: nested
+        # anchors otherwise deep-copy exponentially (YAML bomb).
+        expansion_nodes[0] += anchor_sizes.get(name, 1)
+        if expansion_nodes[0] > _MAX_YAML_EXPANSION_NODES:
+            raise ValueError(
+                "YAML alias expansion too large (possible anchor bomb); "
+                "refusing to audit")
+        value = anchors[name]
+        if isinstance(value, (dict, list)):
+            import copy
+            return copy.deepcopy(value)
+        return value
+
+    def _resolve_alias(token: str) -> Any:
         m = _alias_re.match(token.strip())
         if m and m.group(1) in anchors:
-            alias_count[0] += 1
-            if alias_count[0] > 10000:
-                raise ValueError("too many YAML alias expansions")
-            value = anchors[m.group(1)]
-            if isinstance(value, (dict, list)):
-                import copy
-                return copy.deepcopy(value)
-            return value
-        return _scalar(token)
+            return _expand(m.group(1))
+        return _UNRESOLVED
+
+    def _resolve(token: str) -> Any:
+        resolved = _resolve_alias(token)
+        if resolved is not _UNRESOLVED:
+            return resolved
+        return _scalar(token, _resolve_alias=_resolve_alias)
 
     def _value_after(rest: str, indent: int, depth: int) -> Any:
         """Value for `key: <rest>` / `- <rest>`; handles anchors/aliases."""
         nonlocal pos
+        if rest.startswith("!"):
+            raise ValueError(
+                "YAML tags are not supported by the subset parser; "
+                "refusing to audit a possibly divergent view")
         anchor = None
         m = _anchor_re.match(rest)
         if m:
@@ -393,6 +450,8 @@ def parse_yaml_subset(text: str) -> Any:
             value = None
         if anchor and len(anchors) < 10000:
             anchors[anchor] = value
+            anchor_sizes[anchor] = _node_count(
+                value, _MAX_YAML_EXPANSION_NODES + 1)
         return value
 
     def parse_map(indent: int, depth: int) -> dict[str, Any]:
@@ -410,6 +469,10 @@ def parse_yaml_subset(text: str) -> Any:
             value = _value_after(rest, indent, depth)
             if key == "<<" and isinstance(value, dict):
                 merges.append(value)
+            elif key == "<<" and isinstance(value, list) and all(
+                    isinstance(v, dict) for v in value):
+                # YAML merge with a sequence: earlier maps win.
+                merges.extend(value)
             elif key in out:
                 raise ValueError(f"duplicate YAML key {key[:40]!r}")
             else:
@@ -447,6 +510,9 @@ def parse_yaml_subset(text: str) -> Any:
                 first = _value_after(value, item_indent, depth)
                 if key == "<<" and isinstance(first, dict):
                     merges.append(first)
+                elif key == "<<" and isinstance(first, list) and all(
+                        isinstance(v, dict) for v in first):
+                    merges.extend(first)
                 else:
                     item[key] = first
                 if pos < len(lines) and lines[pos][0] >= item_indent \

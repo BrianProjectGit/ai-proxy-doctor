@@ -153,8 +153,9 @@ class AtomicWriteHardeningTest(unittest.TestCase):
                              1_600_000_100_000_000_000))
         backup = atomic_write_text(target, "new\n", preserve_mode=True)
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
-        # Backup: never wider than the original, original timestamps.
-        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o640)
+        # Backup: capped at 0600 (secret-bearing config), original
+        # timestamps preserved.
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
         self.assertEqual(backup.stat().st_mtime_ns,
                          1_600_000_100_000_000_000)
         # New file mtime is fresh on purpose (watchers key on it).

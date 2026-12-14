@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-15
+
+### Security (external code-audit hypotheses H1-H4, each reproduced first)
+
+- H1 YAML: alias expansion now charged by materialised size
+  (nested-anchor bomb rejected); flow aliases and merge-key
+  sequences resolve; YAML tags raise instead of silently
+  misparsing. Unsupported features documented in the parser.
+- H2 live: `--yes` refused in non-TTY sessions unless the user
+  set `AI_PROXY_DOCTOR_ALLOW_LIVE=1`; an agent cannot
+  self-authorise probes with a flag.
+- H3 injection: long quoted config values truncated in agent
+  output, `content_trust` notice added, next_actions never carry
+  raw config strings; CR/bidi/zero-width stripped centrally;
+  live disclosure and node dict sanitized.
+- H4 SSRF residuals: absolute fetch deadline enforced during
+  body read (slow-drip), https->http redirect downgrade refused.
+  (Private-IP/redirect/size/timeout/pinned-IP guards already held.)
+- Medium: .bak capped at 0600; live binary stdin closed, minimal
+  env, cwd-planted PATH binary refused
+  (`live/binary-untrusted-path`, registry 3,022);
+  --client-link credential warning; evidence counts documented
+  (156 settings: 76 official / 70 community / 10 inferred);
+  kb-stale verified date-independent (version comparison only).
+- docs/RELEASING.md: PyPI name-squat risk, tag/release guidance.
+
 ## [0.21.1] - 2026-12-15
 
 ### Added

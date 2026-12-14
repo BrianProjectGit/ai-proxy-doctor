@@ -16,7 +16,7 @@
 - 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
 - 🧪 **适合 CI**：退出码 0 通过 / 1 有错误 / 2 读不了或参数不对
 - 📱 **懂客户端与平台**：42 个客户端、99 个客户端×平台指南组合，带证据等级（见下方诚实说明），`--platform/--client/--client-version` 检查与配套设置指南（`ai-proxy-doctor guide`）。文档：[docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md)
-- 🛡️ **防泄漏 + 抗审查**：85 条语义检查（`leak/`+`censor/`）、独立的防泄漏/抗审查子评分、生成器加固档案（`--profile stealth|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md)
+- 🛡️ **防泄漏 + 抗审查**：91 条语义检查（`leak/`+`censor/`）、独立的防泄漏/抗审查子评分、生成器加固档案（`--profile stealth|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md)
 
 ## 安装
 
@@ -106,9 +106,9 @@ cat config.json | ai-proxy-doctor --format agent -
 
 ## 到底有多少检查？（诚实计数）
 
-注册表里有 **3,021 个发现代码**（mihomo 1,366，含 clash/*；Xray 559；sing-box 457；跨核心 leak/censor/client/live 148；Hysteria2 126；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 30；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。41 个 `live/*` 代码仅 live 模式发出，但同样已注册。
+注册表里有 **3,022 个发现代码**（mihomo 1,366，含 clash/*；Xray 559；sing-box 457；跨核心 leak/censor/client/live 148；Hysteria2 126；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 30；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。41 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
-这个数字需要分母：**3,021 个代码里有 824 个是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是 824 条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/抗审查、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
+这个数字需要分母：**3,022 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/抗审查、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 客户端矩阵诚实说明
 
