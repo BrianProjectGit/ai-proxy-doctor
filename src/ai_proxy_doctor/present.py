@@ -5357,3 +5357,57 @@ SEVERITIES: dict[str, str] = {
     "xray/xhttp-uplink-chunk-invalid": "info",
     "xray/xhttp-uplink-placement-unknown": "warn",
 }
+
+
+# Live-verification codes (audit 2026-12-15: 41 live/* codes were
+# outside the registry/catalog). Titles bilingual; severity matches
+# the emit site in live.py.
+_LIVE_DEFS: dict[str, tuple[str, str, str]] = {
+    # code: (severity, title_en, title_zh)
+    "live/binary-absent": ("info", "Core binary not found for live validation", "未找到核心程序，无法做实测校验"),
+    "live/binary-error": ("warn", "Core binary reported a validation problem", "核心程序校验报告了问题"),
+    "live/binary-invalid": ("error", "Core binary rejected the config", "核心程序拒绝了该配置"),
+    "live/binary-ok": ("info", "Core binary accepted the config", "核心程序接受了该配置"),
+    "live/binary-skipped-stdin": ("info", "Binary validation skipped for stdin input", "标准输入时跳过核心程序校验"),
+    "live/binary-timeout": ("error", "Core binary validation timed out", "核心程序校验超时"),
+    "live/binary-unsupported": ("info", "Binary validation unsupported for this core", "该核心不支持程序校验"),
+    "live/dns-answers-differ": ("info", "System and reference DNS answers differ", "系统与参考 DNS 答案不同"),
+    "live/dns-answers-overlap": ("info", "System and reference DNS answers overlap", "系统与参考 DNS 答案重叠"),
+    "live/dns-doh-failed": ("warn", "Reference DoH query failed", "参考 DoH 查询失败"),
+    "live/dns-doh-ok": ("info", "Reference DoH query succeeded", "参考 DoH 查询成功"),
+    "live/dns-reference-doh": ("info", "Reference DoH result", "参考 DoH 结果"),
+    "live/dns-system-failed": ("warn", "System DNS query failed", "系统 DNS 查询失败"),
+    "live/dns-test-config-path-failed": ("warn", "DNS test through config path failed", "经配置路径的 DNS 测试失败"),
+    "live/dns-test-doh-bypass": ("warn", "DNS test bypassed the config via DoH", "DNS 测试经 DoH 绕过了配置"),
+    "live/dns-test-no-config-path": ("warn", "No DNS path through the config was found", "未找到经配置的 DNS 路径"),
+    "live/dns-test-sent": ("info", "DNS test query sent", "DNS 测试查询已发送"),
+    "live/dns-test-system-resolved": ("warn", "DNS test was resolved by the system resolver", "DNS 测试被系统解析器解析"),
+    "live/egress-direct-failed": ("warn", "Direct egress lookup failed", "直连出口查询失败"),
+    "live/egress-no-local-proxy": ("info", "No local proxy found for egress comparison", "未找到本地代理做出口对比"),
+    "live/egress-ok": ("info", "Proxy egress differs from direct egress", "代理出口与直连出口不同"),
+    "live/egress-proxy-auth": ("warn", "Local proxy requires authentication", "本地代理需要认证"),
+    "live/egress-proxy-failed": ("warn", "Proxy egress lookup failed", "代理出口查询失败"),
+    "live/egress-same": ("error", "Proxy and direct egress are the same (leak)", "代理与直连出口相同（泄漏）"),
+    "live/egress-skipped": ("info", "Egress comparison skipped", "跳过出口对比"),
+    "live/fakeip-cn-fake": ("warn", "CN domain received a FakeIP answer", "国内域名得到了 FakeIP 答案"),
+    "live/fakeip-cn-real": ("info", "CN domain received a real answer", "国内域名得到了真实答案"),
+    "live/fakeip-foreign-real": ("warn", "Foreign domain received a real answer under FakeIP", "FakeIP 下境外域名得到了真实答案"),
+    "live/fakeip-inbound-unreachable": ("warn", "FakeIP DNS inbound unreachable", "FakeIP DNS 入站不可达"),
+    "live/fakeip-no-answer": ("warn", "FakeIP DNS gave no answer", "FakeIP DNS 无答案"),
+    "live/fakeip-no-inbound": ("info", "No DNS inbound found for FakeIP test", "未找到 FakeIP 测试的 DNS 入站"),
+    "live/fakeip-no-range": ("info", "No FakeIP range configured", "未配置 FakeIP 网段"),
+    "live/fakeip-ok": ("info", "FakeIP behaviour as expected", "FakeIP 行为符合预期"),
+    "live/internal-error": ("error", "Live verification internal error", "实测验证内部错误"),
+    "live/node-invalid": ("warn", "Node endpoint looks invalid", "节点端点看起来无效"),
+    "live/node-none": ("info", "No node to probe", "没有可探测的节点"),
+    "live/node-ok": ("info", "Node reachable", "节点可达"),
+    "live/node-tls-failed": ("warn", "Node TLS handshake failed", "节点 TLS 握手失败"),
+    "live/node-truncated": ("info", "Node list truncated for probing", "节点列表已截断探测"),
+    "live/node-udp-skipped": ("info", "UDP node probing skipped", "跳过 UDP 节点探测"),
+    "live/node-unreachable": ("error", "Node unreachable", "节点不可达"),
+}
+for _code, (_sev, _en, _zh) in _LIVE_DEFS.items():
+    TITLES.setdefault(_code, _en)
+    ZH.setdefault(_code, (_zh, _zh + "。", "查看实测披露与详细输出后处理。"))
+    FIXES.setdefault(_code, "See the live disclosure and detailed output.")
+    SEVERITIES.setdefault(_code, _sev)

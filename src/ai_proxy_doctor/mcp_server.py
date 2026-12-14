@@ -334,13 +334,19 @@ _PREFIX_CORE = {
     "mihomo": "mihomo", "xray": "xray", "hysteria2": "hysteria2",
     "tuic": "tuic", "wireguard": "wireguard",
     "shadowsocks": "shadowsocks", "v2ray": "v2ray",
+    # Cross-core families keep their own name instead of inflating
+    # the sing-box count (audit 2026-12-15).
+    "leak": "cross-core", "censor": "cross-core",
+    "client": "cross-core", "live": "cross-core",
+    "clash": "mihomo",
 }
 _CATALOG: dict[str, dict[str, Any]] | None = None
 
 
 def core_for_code(code: str) -> str:
     """Core a check code belongs to ('config/*' is shared -> sing-box
-    here, but list_checks includes it for every core)."""
+    here, but list_checks includes it for every core; leak/censor/
+    client/live are cross-core)."""
     return _PREFIX_CORE.get(code.split("/", 1)[0], "sing-box")
 
 

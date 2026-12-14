@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-12-15
+
+### Fixed
+
+- **live/* codes registered; honest per-core attribution**
+  41 live/* codes join TITLES/ZH/FIXES/SEVERITIES and the MCP
+  catalog (2,894 total, severity complete). leak/censor/client/live
+  are attributed cross-core instead of inflating sing-box; clash/*
+  counts as mihomo. README/llms counts updated.
+
+
 ## [0.17.4] - 2026-12-15
 
 ### Fixed
