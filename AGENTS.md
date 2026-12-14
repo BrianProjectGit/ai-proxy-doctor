@@ -2,8 +2,12 @@
 
 proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard` if detection is wrong.
 You (the agent) write and edit configs; this tool checks them. It is
-offline, read-only, zero-dependency, and always returns the same result
-for the same config. Treat its `error` findings as failing tests.
+offline, read-only by default, zero-dependency, and always returns the
+same result for the same config. Treat its `error` findings as failing
+tests. The one writing mode is explicit: `proxy-doctor check --fix
+config` shows a dry-run diff of safe mechanical fixes, and
+`--fix=apply` writes them (`.bak` backup, re-audited first). Review
+the diff before applying; `skip [...]` lines need a human decision.
 
 ## When to run it
 

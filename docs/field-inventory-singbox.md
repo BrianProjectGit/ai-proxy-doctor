@@ -5,10 +5,11 @@ Built from the official sing-box configuration reference
 plus the sample configs in `examples/samples/`. Every field below was
 considered for a check: type, range, enum, required, cross-field and
 deprecated rules are implemented as data-driven definitions in
-`src/proxy_doctor/field_defs.py` (325 new checks) on top of the 113
-pre-existing sing-box checks — 438 sing-box checks total.
+`src/proxy_doctor/field_defs.py` (346 checks after the 2026-12-14
+coverage pass) on top of the 113 pre-existing sing-box checks —
+459 sing-box checks total.
 
-**Field rows in this inventory: 376** (counted programmatically;
+**Field rows in this inventory: 377** (+ coverage-pass rows below) (counted programmatically;
 rows grouping several sub-fields, e.g. `utls{enabled,fingerprint}`,
 count once, so the true field count is higher).
 
@@ -20,10 +21,11 @@ as errors. Unknown type/enum values are `error` only where sing-box
 itself rejects the config at startup; deliberate-but-risky designs
 are `warn`/`info` per CONTRIBUTING.md.
 
-## Top level (13)
+## Top level (14)
 
 | Field | Kind | Constraint | Notes | Verified |
 | --- | --- | --- | --- | --- |
+| `$schema` | string | JSON schema URL | editor hint only | V |
 | `log` | object | - | - | V |
 | `dns` | object | - | - | V |
 | `ntp` | object | - | - | V |
@@ -526,10 +528,40 @@ are `warn`/`info` per CONTRIBUTING.md.
 - Exact `sniffer` protocol list and route `protocol` list: generous
   set, unknown values are `warn`.
 - `network_strategy` values (`default`/`hybrid`/`fallback`): `warn`.
-- Newer types (bridge/snell/tailcat/cloudflared, openvpn/openconnect
-  endpoints and DNS servers, ccm/ocm services): accepted as known,
-  per-field checks not yet derived.
+- Newer types (bridge/snell/tailcat/cloudflared, ccm/ocm services,
+  masque-client/masque-server endpoints): accepted as known,
+  per-field checks not yet derived (docs are JS-rendered; search
+  snippets confirmed existence/purpose only). OpenVPN/OpenConnect
+  endpoints and openvpn/openconnect/ikev2 DNS servers got basic
+  checks in the coverage pass below; their full field sets remain
+  partially unverified.
 - DNS `rcode`/`hosts`/`dhcp`/`mdns` server sub-fields and predefined
   DNS action payloads: shape not verified, no checks derived.
 - `certificate` top-level object and `network_namespaces`: accepted
   as known top-level keys only.
+
+## Coverage pass 2026-12-14 (official docs crawl)
+
+Sources: configuration index, DNS rule / rule-action pages, endpoint
+index + openvpn-client / openvpn-server / openconnect pages, DNS
+server pages (openvpn / openconnect / ikev2 / tailscale), service
+index + ssm-api / ccm / ocm / hysteria-realm pages, hysteria2
+inbound/outbound pages, changelog and migration pages — all under
+https://sing-box.sagernet.org/ (JS-rendered; evidence is search
+snippets of the official pages plus the docs sitemap mirror, so
+newer-than-sitemap fields are marked U). See `docs/COVERAGE.md`.
+
+| Field | Kind | Constraint | Notes | Verified |
+| --- | --- | --- | --- | --- |
+| DNS server types `openvpn`/`openconnect`/`ikev2`/`tailscale`: `endpoint` | string | required, must reference a defined endpoint | 1.14+/1.15+ | V |
+| DNS server `accept_default_resolvers`, `accept_search_domain` | bool | - | endpoint-backed servers | V |
+| DNS rule action `evaluate` (`server` required/defined), `respond` | enum | - | 1.14+ response matching | V |
+| DNS rule `match_response`, `response_rcode/answer/ns/extra` | bool/enum/list | needs preceding `evaluate` | 1.14+ | V |
+| DNS rule `race`, `speculative`, `domain_label_count`, `search_domain_available`, `source_mac_address`, `source_hostname`, `dns_server_address`, `dns_search_domain` | mixed | inventoried, no semantic check yet | 1.14+/1.15+ | V/U |
+| service `hysteria-realm`: listen fields, `tls`, http2 fields, `users[]{name,token}` required | list | name+token required per user | 1.14+ | V |
+| hysteria2 inbound/outbound `realm{server_url,token,realm_id,stun_servers,stun_domain_resolver,ip_version,port_mapping{enabled,timeout},http_client}` | object | server_url+realm_id required; ip_version 4\|6; outbound conflicts with server/server_port/server_ports | 1.14+ | V |
+| hysteria2 `bbr_profile`, `disable_chrome_parrot`, obfs `gecko{min_packet_size,max_packet_size}`, `hop_interval_max` | mixed | inventoried; gecko/hop checks not yet derived | 1.14+ | V/U |
+| endpoint `openvpn-client`: `mode` tls\|static_key, `server`/`servers[]`, `on_demand` | enum/string | basic checks only | 1.14+/1.15+ | V/U |
+| endpoint `openvpn-server`: listen fields, `push`, routes, `block_outside_dns` | mixed | inventoried only | 1.14+ | U |
+| endpoint `openconnect`: `server` https URL required, `flavor` anyconnect\|gp\|fortinet\|f5\|pulse\|nc, `token{mode,secret,secret_path}`, `on_demand` | enum/string | basic checks only | 1.14+/1.15+ | V/U |
+| service `ccm` / `ocm`, endpoint `masque-client`/`masque-server` | - | existence confirmed, fields not extracted | newer | U |

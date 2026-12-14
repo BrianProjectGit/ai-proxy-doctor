@@ -10,11 +10,17 @@ configs; wireguard.com quickstart and wg-quick(8)/wg(8) man pages.
 Rows marked *unverified* could not be confirmed against a primary source
 (fork/panel/mihomo spellings) and only produce info/warn findings.
 
+Coverage pass 2026-12-14: added client-side `realm.*` rows and
+`acl.rules[].outbound/match` subfield rows for Hysteria2, plus the
+`hysteria2/acl-rule-outbound-undefined` check. WireGuard grouped row
+`PreUp/PostUp/PreDown/PostDown` expands to 4 fields (17 expanded).
+See `docs/COVERAGE.md` for the per-core coverage matrix.
+
 ## Counts
 
 | Core | Inventoried fields | Check codes (total) | New in this expansion |
 |---|---:|---:|---:|
-| hysteria2 | 120 | 122 | 90 |
+| hysteria2 | 127 | 123 | 91 |
 | tuic | 37 | 66 | 48 |
 | wireguard | 14 | 65 | 44 |
 
@@ -23,7 +29,7 @@ core prefix; every code has severity, path, English + 简体中文 beginner
 text, a fix example, and a trigger test in
 `tests/test_others_expansion.py`.
 
-## hysteria2 fields (120)
+## hysteria2 fields (127)
 
 | Side | Field | Type | Required | Notes |
 |---|---|---|---|---|
@@ -31,24 +37,24 @@ text, a fix example, and a trigger test in
 | server | `realm.stunServers` | list[host:port] | no | Realms P2P mode |
 | server | `realm.stunTimeout/punchTimeout/heartbeatInterval` | duration | no | 5s/5s/30s |
 | server | `realm.insecure` | bool | no | skip rendezvous TLS verify (dev) |
-| server | `realm.ipMode` | enum dual|v4|v6 | no |  |
+| server | `realm.ipMode` | enum dual\|v4\|v6 | no |  |
 | server | `realm.portMapping.enabled/timeout/lifetime` | bool/duration | no | UPnP/NAT-PMP |
 | server | `tls.cert` | path | with tls.key | xor acme; re-read per handshake |
 | server | `tls.key` | path | with tls.cert |  |
-| server | `tls.sniGuard` | enum strict|disable|dns-san | no | default dns-san |
+| server | `tls.sniGuard` | enum strict\|disable\|dns-san | no | default dns-san |
 | server | `tls.clientCA` | path | no | mTLS |
 | server | `acme.domains` | list[hostname] | with acme |  |
 | server | `acme.email` | email | no | account contact |
-| server | `acme.ca` | enum letsencrypt|zerossl | no |  |
+| server | `acme.ca` | enum letsencrypt\|zerossl | no |  |
 | server | `acme.listenHost` | host | no | no port |
 | server | `acme.dir` | path | no |  |
-| server | `acme.type` | enum http|tls|dns | no | challenge type |
+| server | `acme.type` | enum http\|tls\|dns | no | challenge type |
 | server | `acme.http.altPort` | port | no | non-80 needs forwarding |
 | server | `acme.tls.altPort` | port | no | non-443 needs forwarding |
 | server | `acme.dns.name` | string | with type=dns | DNS provider |
 | server | `acme.dns.config` | map | no | provider credentials |
 | server | `ech.keyPath` | path | no | Encrypted Client Hello |
-| both | `obfs.type` | enum salamander|gecko | with obfs | breaks HTTP/3 masquerade |
+| both | `obfs.type` | enum salamander\|gecko | with obfs | breaks HTTP/3 masquerade |
 | both | `obfs.salamander.password` | string | with type | identical both sides |
 | both | `obfs.gecko.password` | string | with type |  |
 | both | `obfs.gecko.minPacketSize` | int bytes | no (512) |  |
@@ -66,23 +72,23 @@ text, a fix example, and a trigger test in
 | client | `quic.sockopts.bindInterface` | string | no | Linux only |
 | client | `quic.sockopts.fwmark` | int | no | Linux SO_MARK |
 | client | `quic.sockopts.fdControlUnixSocket` | path | no | Linux/Android |
-| both | `mimic.enabled/interface/xdpMode/path/extraArgs` | bool/string | no | fake TCP, Linux, must match both sides; xdpMode native|skb |
+| both | `mimic.enabled/interface/xdpMode/path/extraArgs` | bool/string | no | fake TCP, Linux, must match both sides; xdpMode native\|skb |
 | both | `bandwidth.up` | rate (100 mbps) | no | Brutal; 0/omitted = no limit |
 | both | `bandwidth.down` | rate | no | server up = client down |
 | both | `bandwidth.disableLossCompensation` | bool | no | local upload only |
 | server | `ignoreClientBandwidth` | bool | no | disables Brutal, server bw limits inert |
-| both | `congestion.type` | enum bbr|reno | no (bbr) | non-Brutal only |
-| both | `congestion.bbrProfile` | enum standard|conservative|aggressive | no | only with type=bbr |
+| both | `congestion.type` | enum bbr\|reno | no (bbr) | non-Brutal only |
+| both | `congestion.bbrProfile` | enum standard\|conservative\|aggressive | no | only with type=bbr |
 | server | `speedTest` | bool | no | built-in speed test for clients |
 | server | `disableUDP` | bool | no | TCP only |
 | server | `udpIdleTimeout` | duration | no (60s) | NAT-like UDP session timeout |
-| server | `auth.type` | enum password|userpass|http|command | yes |  |
+| server | `auth.type` | enum password\|userpass\|http\|command | yes |  |
 | server | `auth.password` | string | with type=password |  |
 | server | `auth.userpass` | map user->password | with type=userpass | client auth is user:password |
 | server | `auth.http.url` | url | with type=http | POST addr/auth/tx, expects {ok,id} |
 | server | `auth.http.insecure` | bool | no | HTTPS backend only |
 | server | `auth.command` | path | with type=command | run as: command addr auth tx |
-| server | `resolver.type` | enum udp|tcp|tls|https | no | omitted = system resolver |
+| server | `resolver.type` | enum udp\|tcp\|tls\|https | no | omitted = system resolver |
 | server | `resolver.udp.addr/timeout` | host:port/duration | with type | plaintext |
 | server | `resolver.tcp.addr/timeout` | host:port/duration | with type | plaintext |
 | server | `resolver.tls.addr/timeout/sni/insecure` | host:port/duration/host/bool | with type | DoT, default port 853 |
@@ -99,18 +105,18 @@ text, a fix example, and a trigger test in
 | server | `acl.geoip/geosite` | path | no | auto-downloaded if omitted and used |
 | server | `acl.geoUpdateInterval` | duration | no (168h) |  |
 | server | `outbounds[].name` | string | with outbounds | referenced by ACL |
-| server | `outbounds[].type` | enum direct|socks5|http | with outbounds | no ACL = only first used |
+| server | `outbounds[].type` | enum direct\|socks5\|http | with outbounds | no ACL = only first used |
 | server | `outbounds[].socks5.addr/username/password` | host:port/string | addr with type |  |
 | server | `outbounds[].http.url/insecure` | url/bool | url with type | HTTP outbound rejects UDP |
-| server | `outbounds[].direct.mode` | enum auto|64|46|6|4 | no | YAML parses 64/46/6/4 as ints |
+| server | `outbounds[].direct.mode` | enum auto\|64\|46\|6\|4 | no | YAML parses 64/46/6/4 as ints |
 | server | `outbounds[].direct.bindIPv4/bindIPv6` | IP | no | xor bindDevice |
 | server | `outbounds[].direct.bindDevice` | string | no | xor bindIPv4/6 |
 | server | `outbounds[].direct.fastOpen` | bool | no | TCP fast open |
 | server | `trafficStats.listen` | host:port | with trafficStats | HTTP API, can kick users |
 | server | `trafficStats.secret` | string | no (strongly advised) | Authorization header |
-| server | `masquerade.type` | enum file|proxy|string | with masquerade | omitted = 404 for probers |
+| server | `masquerade.type` | enum file\|proxy\|string | with masquerade | omitted = 404 for probers |
 | server | `masquerade.file.dir` | path | with type=file |  |
-| server | `masquerade.proxy.url` | url|unix socket | with type=proxy |  |
+| server | `masquerade.proxy.url` | url\|unix socket | with type=proxy |  |
 | server | `masquerade.proxy.rewriteHost` | bool | no | needed for vhost upstreams |
 | server | `masquerade.proxy.insecure` | bool | no |  |
 | server | `masquerade.proxy.xForwarded` | bool | no | X-Forwarded-* headers |
@@ -120,14 +126,21 @@ text, a fix example, and a trigger test in
 | server | `masquerade.listenHTTP` | host:port | no | TCP HTTP masquerade, :80 typical |
 | server | `masquerade.listenHTTPS` | host:port | no | TCP HTTPS masquerade, :443 typical |
 | server | `masquerade.forceHTTPS` | bool | no | redirect HTTP->HTTPS |
-| client | `server` | host[:port]|hysteria2:// URI|realm URI | yes | port defaults 443; URI form forbids separate auth/tls |
+| client | `server` | host[:port]\|hysteria2:// URI\|realm URI | yes | port defaults 443; URI form forbids separate auth/tls |
+| client | `realm.stunServers` | list[host:port] | no | Realms P2P mode (client page; same tuning as server) |
+| client | `realm.stunTimeout/punchTimeout` | duration | no | no heartbeatInterval on client |
+| client | `realm.insecure` | bool | no | skip rendezvous TLS verify (dev) |
+| client | `realm.ipMode` | enum dual\|v4\|v6 | no |  |
+| client | `realm.portMapping.enabled/timeout/lifetime` | bool/duration | no | UPnP/NAT-PMP |
+| server | `acl.rules[].outbound` | string | yes per rule | direct/reject built-in or a named outbound |
+| server | `acl.rules[].match` | string | no | omitted = catch-all |
 | client | `auth` | string | yes (non-URI) | user:password for userpass |
 | client | `tls.sni` | hostname | no | defaults to server host |
 | client | `tls.insecure` | bool | no | disable verification |
 | client | `tls.pinSHA256` | hex fingerprint | no | 64 hex chars, colons optional |
 | client | `tls.ca` | path | no | custom CA |
 | client | `tls.clientCertificate/clientKey` | path | pair | mTLS |
-| client | `tls.ech` | base64|path | no | server must enable ECH |
+| client | `tls.ech` | base64\|path | no | server must enable ECH |
 | client | `transport.type` | enum udp | no | only udp exists |
 | client | `transport.udp.hopInterval` | duration | no (30s) | xor min/maxHopInterval |
 | client | `transport.udp.minHopInterval/maxHopInterval` | duration | pair | random hop interval |
@@ -161,8 +174,8 @@ text, a fix example, and a trigger test in
 | client | `relay.sni` | hostname | no | mihomo-style; unverified in reference client |
 | client | `relay.disable_sni` | bool | no | mihomo-style; unverified in reference client |
 | client | `relay.skip_cert_verify` | bool | no | also spelled insecure/allow_insecure in panels |
-| both | `udp_relay_mode` | enum native|quic | no (native) | client relay.* / server top-level in some forks |
-| both | `congestion_control` | enum cubic|new_reno|bbr | no | also congestion-controller in old configs |
+| both | `udp_relay_mode` | enum native\|quic | no (native) | client relay.* / server top-level in some forks |
+| both | `congestion_control` | enum cubic\|new_reno\|bbr | no | also congestion-controller in old configs |
 | both | `alpn` | list[string] | no (empty) | h3 expected; spdy/3.1 is v4-era |
 | both | `zero_rtt_handshake` | bool | no (false) | replay risk; reduce-rtt in old configs |
 | client | `relay.heartbeat` | duration | no (3s) | heartbeat-interval ms in mihomo/old configs |
@@ -188,7 +201,7 @@ text, a fix example, and a trigger test in
 | server | `max_external_packet_size` | int bytes | no (1500) | outbound UDP socket cap |
 | server | `restful_server` | host:port | no | fork/panel field, unverified in reference; online-user API |
 | server | `restful.token/secret` | string | advised with restful | fork field, unverified |
-| both | `log_level` | enum trace|debug|info|warn|error|off | no (warn) |  |
+| both | `log_level` | enum trace\|debug\|info\|warn\|error\|off | no (warn) |  |
 
 ## wireguard fields (14)
 
@@ -198,9 +211,9 @@ text, a fix example, and a trigger test in
 | interface | `ListenPort` | port 1-65535 | no | random if omitted; servers set it |
 | interface | `FwMark` | uint32 | no | 0/off clears; wg-quick sets one for /0 routes |
 | interface | `Address` | list[IP[/prefix]] | wg-quick yes | repeatable; no prefix = host route |
-| interface | `DNS` | list[IP|search-domain] | no | repeatable; resolvconf |
+| interface | `DNS` | list[IP\|search-domain] | no | repeatable; resolvconf |
 | interface | `MTU` | int | no (auto) | auto = route MTU-80; PPPoE 1492->1412 |
-| interface | `Table` | auto|off|number|name | no (auto) | off = no routes installed |
+| interface | `Table` | auto\|off\|number\|name | no (auto) | off = no routes installed |
 | interface | `PreUp/PostUp/PreDown/PostDown` | shell command | no | run via bash as root, %i = interface; repeatable |
 | interface | `SaveConfig` | bool | no (false) | true rewrites file from live state on down |
 | peer | `PublicKey` | 44-char base64 (32B) | yes | wg pubkey of peer private key |

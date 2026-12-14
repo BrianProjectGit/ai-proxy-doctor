@@ -160,6 +160,8 @@ HY2_TRIGGERS = {
     "hysteria2/acl-legacy-syntax": S(acl={"inline": ["direct(all)"]}),
     "hysteria2/acl-empty": S(acl={}),
     "hysteria2/acl-rule-no-outbound": S(acl={"rules": [{"match": "all"}]}),
+    "hysteria2/acl-rule-outbound-undefined": S(acl={"rules": [
+        {"outbound": "nope", "match": "all"}]}),
     "hysteria2/acl-rule-unreachable": S(acl={"rules": [
         {"outbound": "direct"}, {"outbound": "reject", "match": "all"}]}),
     "hysteria2/acl-geo-interval-absurd": S(acl={

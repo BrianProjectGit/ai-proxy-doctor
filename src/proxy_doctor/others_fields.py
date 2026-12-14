@@ -122,6 +122,13 @@ HY2_FIELDS: list[tuple[str, str, str, str, str]] = [
     ("server", "masquerade.listenHTTPS", "host:port", "no", "TCP HTTPS masquerade, :443 typical"),
     ("server", "masquerade.forceHTTPS", "bool", "no", "redirect HTTP->HTTPS"),
     ("client", "server", "host[:port]|hysteria2:// URI|realm URI", "yes", "port defaults 443; URI form forbids separate auth/tls"),
+    ("client", "realm.stunServers", "list[host:port]", "no", "Realms P2P mode (client page; same tuning as server)"),
+    ("client", "realm.stunTimeout/punchTimeout", "duration", "no", "no heartbeatInterval on client"),
+    ("client", "realm.insecure", "bool", "no", "skip rendezvous TLS verify (dev)"),
+    ("client", "realm.ipMode", "enum dual|v4|v6", "no", ""),
+    ("client", "realm.portMapping.enabled/timeout/lifetime", "bool/duration", "no", "UPnP/NAT-PMP"),
+    ("server", "acl.rules[].outbound", "string", "yes per rule", "direct/reject built-in or a named outbound"),
+    ("server", "acl.rules[].match", "string", "no", "omitted = catch-all"),
     ("client", "auth", "string", "yes (non-URI)", "user:password for userpass"),
     ("client", "tls.sni", "hostname", "no", "defaults to server host"),
     ("client", "tls.insecure", "bool", "no", "disable verification"),
@@ -253,6 +260,7 @@ DEFS.update(_d([
  ("hysteria2/acl-legacy-syntax","info","ACL uses the legacy syntax","ACL 用的是旧语法","acl.file/inline use the legacy ACL syntax; the rules/rulesFile form is the current one.","acl.file/inline 是旧 ACL 语法；现在的写法是 rules/rulesFile。","Migrate when convenient; legacy still works.","方便时迁移；旧语法还能用。","acl:\n  rules:\n    - outbound: direct"),
  ("hysteria2/acl-empty","warn","ACL section is empty","ACL 段是空的","An acl section with no rules source does nothing; traffic all goes to the default outbound.","没有规则来源的 acl 段不起作用；流量全走默认出站。","Add rules, or delete the acl section.","加上规则，或删掉 acl 段。","acl:\n  rules:\n    - outbound: reject\n      match: geoip(\"cn\")"),
  ("hysteria2/acl-rule-no-outbound","error","ACL rule has no outbound","ACL 规则没写出站","An acl.rules entry has no outbound, so matching traffic has nowhere to go.","有一条 acl.rules 没写 outbound，匹配的流量没地方去。","Give every rule an outbound (direct/reject/yours).","每条规则都给出站（direct/reject/你定义的）。","- outbound: direct"),
+ ("hysteria2/acl-rule-outbound-undefined","error","ACL rule outbound is not defined","ACL 规则的出站不存在","An acl.rules entry points at an outbound that is neither direct/reject nor a named outbound, so matching traffic has nowhere to go.","有一条 acl.rules 指向的出站既不是 direct/reject，也不是已定义的出站名，匹配的流量没地方去。","Use direct, reject, or the name of a defined outbound.","用 direct、reject，或已定义出站的名字。","acl:\n  rules:\n    - outbound: direct"),
  ("hysteria2/acl-rule-unreachable","warn","ACL rule can never be reached","ACL 规则永远匹配不到","A rule with no match condition catches everything, so rules after it never run.","没有 match 条件的规则会兜住全部流量，后面的规则永远不执行。","Move the catch-all rule to the end.","把兜底规则移到最后。","acl:\n  rules:\n    - outbound: reject\n      match: geoip(\"cn\")\n    - outbound: direct"),
  ("hysteria2/acl-geo-interval-absurd","warn","Geo database update interval is extreme","Geo 数据库更新间隔太极端","acl.geoUpdateInterval far from the 168h default either hammers the download source or leaves geo data stale for months.","acl.geoUpdateInterval 离默认 168h 太远，要么频繁下载，要么 geo 数据几个月不更新。","Keep 168h (weekly).","保持 168h（每周）。","geoUpdateInterval: 168h"),
  ("hysteria2/outbound-duplicate-name","error","Two outbounds share a name","两个出站重名","Outbound names must be unique; ACL rules refer to them by name.","出站名字必须唯一；ACL 规则按名字引用。","Rename one outbound.","给其中一个改名。","outbounds:\n  - name: direct-main\n    type: direct"),
@@ -731,9 +739,17 @@ def _hy2_server_extra(e: _Emit, cfg: dict) -> None:
         if not any(acl.get(k) for k in ("rules", "rulesFile", "file", "inline")):
             e("hysteria2/acl-empty", "acl")
         rules = [_dict(r) for r in _list(acl.get("rules"))]
+        _ob_names = {"direct", "reject"} | {
+            str(o.get("name")) for o in
+            (_dict(x) for x in _list(cfg.get("outbounds")))
+            if o.get("name")}
         for i, rule in enumerate(rules):
             if not rule.get("outbound"):
                 e("hysteria2/acl-rule-no-outbound", f"acl.rules[{i}]")
+            elif str(rule["outbound"]) not in _ob_names:
+                e("hysteria2/acl-rule-outbound-undefined",
+                  f"acl.rules[{i}].outbound",
+                  f"outbound={rule['outbound']!r}.")
             if i < len(rules) - 1 and not rule.get("match"):
                 e("hysteria2/acl-rule-unreachable", f"acl.rules[{i}]",
                   "Catch-all rule is not last.")
@@ -973,7 +989,8 @@ _TUIC_TOP = {
 }
 _TUIC_RELAY = {
     "server", "ip", "server_ip", "uuid", "password", "token",
-    "certificates", "sni", "disable_sni", "skip_cert_verify",
+    "certificates", "disable_native_certs", "sni", "disable_sni",
+    "skip_cert_verify",
     "skip-cert-verify", "insecure", "allow_insecure", "udp_relay_mode",
     "udp-relay-mode", "congestion_control", "congestion-controller",
     "alpn", "zero_rtt_handshake", "reduce-rtt", "heartbeat",

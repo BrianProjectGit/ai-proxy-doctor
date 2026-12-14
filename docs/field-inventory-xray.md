@@ -1,64 +1,64 @@
 # Xray-core field inventory
 
-Built from the official Xray documentation (https://xtls.github.io/en/config/ and its per-module pages: log, api, dns, routing, policy, inbound, outbound, transport, TLS, REALITY, sockopt, fakedns; verified 2026-12-14) plus the config shapes in XTLS/Xray-examples. Both config eras are inventoried as aliases (network/method, dest/target, publicKey/password, clients/users, dokodemo-door/tunnel, tcpSettings/rawSettings, loglevel/logLevel).
+Built from the official Xray documentation (https://xtls.github.io/en/config/ and its per-module pages; verified 2026-12-14) plus the config shapes in XTLS/Xray-examples. Coverage pass 2026-12-14 additionally crawled https://xtls.github.io/llms-full.txt page by page (66 config pages) and added: `env` cross checks, `geodata` + asset contexts, hysteria/masque/tun inbound settings, hysteria/masque outbound settings, `hysteriaSettings` + masquerade, `masqueSettings`, `finalmask` + item + `quicParams` + `udpHop`, REALITY limit objects, and scattered fields (burst `httpMethod`, tunnel `allowedNetwork`/`portMap`, http/socks `users` alias, shadowsocks `level`/`email`, mKCP `cwndMultiplier`/`maxSendingWindow`, xhttp placement fields, sockopt toggles). Both config eras are inventoried as aliases (network/method, dest/target, publicKey/password, clients/users, dokodemo-door/tunnel, tcpSettings/rawSettings, loglevel/logLevel). See `docs/COVERAGE.md` for the coverage matrix and remaining gaps (finalmask per-mask settings internals, masque `warp` internals, xhttp `xmux`/`downloadSettings` internals, sockopt `happyEyeballs`/`customSockopt` internals, freedom fragment/noise/firewall internals).
 
 ## Counts
 
-- Contexts (documented objects): **71**
-- Field entries across contexts: **420**
-- Unique field names: **284**
-- Executable field specs (type/range/enum/required): **255 rows, 254 distinct codes**
-- Cross-field / security checks: **92**
-- Unknown-field checks (one per context, INFO): **70**
+- Contexts (documented objects): **88**
+- Field entries across contexts: **505**
+- Unique field names: **328**
+- Executable field specs (type/range/enum/required): **350 rows, 349 distinct codes**
+- Cross-field / security checks: **100**
+- Unknown-field checks (one per context, INFO): **87**
 - Original hand-written Xray checks (cores.py): **16**
-- **Total xray/* codes: 432**
+- **Total xray/* codes: 552**
 
 ## How the inventory becomes checks
 
 - `src/proxy_doctor/xray_checks.py` holds `ALLOWLISTS` (this inventory), `FIELD_SPECS` (one row per checked field: context, field, code, severity, validator kind, enum/range params, en + 简体中文 titles) and `CROSS_CATALOG` (cross-field, security and deprecated checks with full bilingual text).
-- Validators cover enums, booleans, integer ranges, ports and port ranges, UUIDs, 32-byte base64 keys, REALITY shortIds, IPs/CIDRs, host:port, URLs, paths, durations, x.y.z versions, weak/placeholder credentials and required fields (required only fires when the parent object is present, so stub configs stay clean).
+- Validators cover enums, booleans, integer ranges, ports and port ranges, UUIDs, 32-byte base64 keys, REALITY shortIds, IPs/CIDRs, host:port, URLs, paths, durations, x.y.z versions, weak/placeholder credentials, cron expressions, plain filenames, bandwidth strings and required fields (required only fires when the parent object is present, so stub configs stay clean).
 - Unknown fields are INFO only (typo hint, never an error), so fields from a newer Xray than the docs snapshot do not break CI.
 - Semantics that could not be verified from the docs (e.g. XHTTP downloadSettings matching, tcpcongestion names, sc* range strings) are INFO severity.
-- Beginner text in `present.py` is generated from the catalog by `scripts/generate_xray_present.py`; do not edit the generated block by hand.
+- Beginner text in `present.py` is generated from the catalog by `scripts/generate_xray_present.py`; codes added after the last generator run are registered at import time from the same catalogs (setdefault, generated entries win). Do not edit the generated block by hand.
 - Legit sample corpus: `examples/samples/xray-*.json` (0 errors, enforced by tests/test_xray_checks.py).
 
 ## Fields by context
 
 ### top (17)
 
-`env`, `log`, `api`, `dns`, `routing`, `policy`, `inbounds`, `outbounds`, `stats`, `fakedns`, `metrics`, `observatory`, `burstObservatory`, `geodata`, `version`, `reverse`, `transport`
+`api`, `burstObservatory`, `dns`, `env`, `fakedns`, `geodata`, `inbounds`, `log`, `metrics`, `observatory`, `outbounds`, `policy`, `reverse`, `routing`, `stats`, `transport`, `version`
 
 ### log (6)
 
-`access`, `error`, `logLevel`, `loglevel`, `dnsLog`, `maskAddress`
+`access`, `dnsLog`, `error`, `logLevel`, `loglevel`, `maskAddress`
 
 ### api (3)
 
-`tag`, `listen`, `services`
+`listen`, `services`, `tag`
 
 ### dns (14)
 
-`hosts`, `servers`, `clientIp`, `clientIP`, `queryStrategy`, `disableCache`, `serveStale`, `serveExpiredTTL`, `disableFallback`, `disableFallbackIfMatch`, `enableParallelQuery`, `useSystemHosts`, `tag`, `script`
+`clientIP`, `clientIp`, `disableCache`, `disableFallback`, `disableFallbackIfMatch`, `enableParallelQuery`, `hosts`, `queryStrategy`, `script`, `serveExpiredTTL`, `serveStale`, `servers`, `tag`, `useSystemHosts`
 
 ### dns-server (11)
 
-`address`, `port`, `domains`, `expectedIPs`, `expectIPs`, `unexpectedIPs`, `skipFallback`, `queryStrategy`, `clientIP`, `clientIp`, `finalQuery`
+`address`, `clientIP`, `clientIp`, `domains`, `expectIPs`, `expectedIPs`, `finalQuery`, `port`, `queryStrategy`, `skipFallback`, `unexpectedIPs`
 
 ### routing (4)
 
-`domainStrategy`, `rules`, `balancers`, `script`
+`balancers`, `domainStrategy`, `rules`, `script`
 
 ### rule (20)
 
-`type`, `domain`, `ip`, `port`, `sourcePort`, `localPort`, `network`, `sourceIP`, `source`, `localIP`, `user`, `vlessRoute`, `inboundTag`, `protocol`, `attrs`, `process`, `outboundTag`, `balancerTag`, `ruleTag`, `webhook`
+`attrs`, `balancerTag`, `domain`, `inboundTag`, `ip`, `localIP`, `localPort`, `network`, `outboundTag`, `port`, `process`, `protocol`, `ruleTag`, `source`, `sourceIP`, `sourcePort`, `type`, `user`, `vlessRoute`, `webhook`
 
 ### balancer (4)
 
-`tag`, `selector`, `strategy`, `fallbackTag`
+`fallbackTag`, `selector`, `strategy`, `tag`
 
 ### balancer-strategy (2)
 
-`type`, `settings`
+`settings`, `type`
 
 ### policy (2)
 
@@ -66,11 +66,11 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### policy-level (8)
 
-`handshake`, `connIdle`, `uplinkOnly`, `downlinkOnly`, `statsUserUplink`, `statsUserDownlink`, `statsUserOnline`, `bufferSize`
+`bufferSize`, `connIdle`, `downlinkOnly`, `handshake`, `statsUserDownlink`, `statsUserOnline`, `statsUserUplink`, `uplinkOnly`
 
 ### policy-system (4)
 
-`statsInboundUplink`, `statsInboundDownlink`, `statsOutboundUplink`, `statsOutboundDownlink`
+`statsInboundDownlink`, `statsInboundUplink`, `statsOutboundDownlink`, `statsOutboundUplink`
 
 ### fakedns-pool (2)
 
@@ -78,19 +78,19 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### metrics (2)
 
-`tag`, `listen`
+`listen`, `tag`
 
 ### observatory (4)
 
-`subjectSelector`, `probeURL`, `probeInterval`, `enableConcurrency`
+`enableConcurrency`, `probeInterval`, `probeURL`, `subjectSelector`
 
 ### burst (2)
 
-`subjectSelector`, `pingConfig`
+`pingConfig`, `subjectSelector`
 
-### burst-ping (4)
+### burst-ping (5)
 
-`destination`, `interval`, `sampling`, `timeout`
+`destination`, `httpMethod`, `interval`, `sampling`, `timeout`
 
 ### reverse (2)
 
@@ -98,31 +98,31 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### reverse-endpoint (2)
 
-`tag`, `domain`
+`domain`, `tag`
 
 ### version (2)
 
-`min`, `max`
+`max`, `min`
 
 ### inbound (8)
 
-`listen`, `port`, `protocol`, `settings`, `streamSettings`, `tag`, `sniffing`, `allocate`
+`allocate`, `listen`, `port`, `protocol`, `settings`, `sniffing`, `streamSettings`, `tag`
 
 ### allocate (3)
 
-`strategy`, `refresh`, `concurrency`
+`concurrency`, `refresh`, `strategy`
 
 ### sniffing (6)
 
-`enabled`, `destOverride`, `metadataOnly`, `domainsExcluded`, `ipsExcluded`, `routeOnly`
+`destOverride`, `domainsExcluded`, `enabled`, `ipsExcluded`, `metadataOnly`, `routeOnly`
 
 ### outbound (8)
 
-`sendThrough`, `protocol`, `settings`, `tag`, `streamSettings`, `mux`, `proxySettings`, `targetStrategy`
+`mux`, `protocol`, `proxySettings`, `sendThrough`, `settings`, `streamSettings`, `tag`, `targetStrategy`
 
 ### mux (4)
 
-`enabled`, `concurrency`, `xudpConcurrency`, `xudpProxyUDP443`
+`concurrency`, `enabled`, `xudpConcurrency`, `xudpProxyUDP443`
 
 ### proxySettings (2)
 
@@ -130,107 +130,107 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### stream (19)
 
-`network`, `method`, `security`, `tcpSettings`, `rawSettings`, `kcpSettings`, `wsSettings`, `httpSettings`, `grpcSettings`, `httpupgradeSettings`, `xhttpSettings`, `hysteriaSettings`, `masqueSettings`, `xdriveSettings`, `tlsSettings`, `realitySettings`, `xtlsSettings`, `sockopt`, `finalmask`
+`finalmask`, `grpcSettings`, `httpSettings`, `httpupgradeSettings`, `hysteriaSettings`, `kcpSettings`, `masqueSettings`, `method`, `network`, `rawSettings`, `realitySettings`, `security`, `sockopt`, `tcpSettings`, `tlsSettings`, `wsSettings`, `xdriveSettings`, `xhttpSettings`, `xtlsSettings`
 
 ### tcpSettings (2)
 
 `acceptProxyProtocol`, `header`
 
-### kcpSettings (9)
+### kcpSettings (11)
 
-`mtu`, `tti`, `uplinkCapacity`, `downlinkCapacity`, `congestion`, `readBufferSize`, `writeBufferSize`, `seed`, `header`
+`congestion`, `cwndMultiplier`, `downlinkCapacity`, `header`, `maxSendingWindow`, `mtu`, `readBufferSize`, `seed`, `tti`, `uplinkCapacity`, `writeBufferSize`
 
 ### wsSettings (7)
 
-`acceptProxyProtocol`, `path`, `host`, `headers`, `maxEarlyData`, `useBrowserForwarding`, `heartbeatPeriod`
+`acceptProxyProtocol`, `headers`, `heartbeatPeriod`, `host`, `maxEarlyData`, `path`, `useBrowserForwarding`
 
 ### httpSettings (6)
 
-`host`, `path`, `read_idle_timeout`, `health_check_timeout`, `method`, `headers`
+`headers`, `health_check_timeout`, `host`, `method`, `path`, `read_idle_timeout`
 
 ### grpcSettings (8)
 
-`serviceName`, `multiMode`, `idle_timeout`, `health_check_timeout`, `permit_without_stream`, `initial_windows_size`, `authority`, `user_agent`
+`authority`, `health_check_timeout`, `idle_timeout`, `initial_windows_size`, `multiMode`, `permit_without_stream`, `serviceName`, `user_agent`
 
 ### httpupgradeSettings (4)
 
-`acceptProxyProtocol`, `path`, `host`, `headers`
+`acceptProxyProtocol`, `headers`, `host`, `path`
 
 ### xhttpSettings (20)
 
-`host`, `path`, `mode`, `headers`, `scMaxEachPostBytes`, `scMaxConcurrentPosts`, `scMinPostsIntervalMs`, `scStreamUpServerSecs`, `xmux`, `downloadSettings`, `noGRPCHeader`, `noSSEHeader`, `keepAlivePeriod`, `sessionPlacement`, `sessionKey`, `seqPlacement`, `seqKey`, `uplinkDataPlacement`, `uplinkDataKey`, `uplinkChunkSize`
+`downloadSettings`, `headers`, `host`, `keepAlivePeriod`, `mode`, `noGRPCHeader`, `noSSEHeader`, `path`, `scMaxConcurrentPosts`, `scMaxEachPostBytes`, `scMinPostsIntervalMs`, `scStreamUpServerSecs`, `seqKey`, `seqPlacement`, `sessionKey`, `sessionPlacement`, `uplinkChunkSize`, `uplinkDataKey`, `uplinkDataPlacement`, `xmux`
 
 ### tlsSettings (19)
 
-`serverName`, `verifyPeerCertByName`, `rejectUnknownSni`, `allowInsecure`, `alpn`, `minVersion`, `maxVersion`, `cipherSuites`, `certificates`, `useSystemCA`, `disableSystemRoot`, `enableSessionResumption`, `fingerprint`, `pinnedPeerCertSha256`, `curvePreferences`, `masterKeyLog`, `echServerKeys`, `echConfigList`, `echSockopt`
+`allowInsecure`, `alpn`, `certificates`, `cipherSuites`, `curvePreferences`, `disableSystemRoot`, `echConfigList`, `echServerKeys`, `echSockopt`, `enableSessionResumption`, `fingerprint`, `masterKeyLog`, `maxVersion`, `minVersion`, `pinnedPeerCertSha256`, `rejectUnknownSni`, `serverName`, `useSystemCA`, `verifyPeerCertByName`
 
 ### tls-cert (8)
 
-`ocspStapling`, `oneTimeLoading`, `usage`, `buildChain`, `certificateFile`, `keyFile`, `certificate`, `key`
+`buildChain`, `certificate`, `certificateFile`, `key`, `keyFile`, `ocspStapling`, `oneTimeLoading`, `usage`
 
 ### realitySettings (20)
 
-`show`, `dest`, `target`, `xver`, `serverNames`, `privateKey`, `minClientVer`, `maxClientVer`, `maxTimeDiff`, `shortIds`, `mldsa65Seed`, `limitFallbackUpload`, `limitFallbackDownload`, `serverName`, `fingerprint`, `publicKey`, `password`, `shortId`, `mldsa65Verify`, `spiderX`
+`dest`, `fingerprint`, `limitFallbackDownload`, `limitFallbackUpload`, `maxClientVer`, `maxTimeDiff`, `minClientVer`, `mldsa65Seed`, `mldsa65Verify`, `password`, `privateKey`, `publicKey`, `serverName`, `serverNames`, `shortId`, `shortIds`, `show`, `spiderX`, `target`, `xver`
 
 ### sockopt (20)
 
-`mark`, `tcpMaxSeg`, `tcpFastOpen`, `tproxy`, `domainStrategy`, `dialerProxy`, `acceptProxyProtocol`, `trustedXForwardedFor`, `tcpKeepAliveInterval`, `tcpKeepAliveIdle`, `tcpUserTimeout`, `tcpcongestion`, `interface`, `V6Only`, `v6only`, `tcpWindowClamp`, `tcpMptcp`, `addressPortStrategy`, `customSockopt`, `happyEyeballs`
+`V6Only`, `acceptProxyProtocol`, `addressPortStrategy`, `customSockopt`, `dialerProxy`, `domainStrategy`, `happyEyeballs`, `interface`, `mark`, `tcpFastOpen`, `tcpKeepAliveIdle`, `tcpKeepAliveInterval`, `tcpMaxSeg`, `tcpMptcp`, `tcpUserTimeout`, `tcpWindowClamp`, `tcpcongestion`, `tproxy`, `trustedXForwardedFor`, `v6only`
 
 ### in-vless (5)
 
-`clients`, `users`, `decryption`, `fallbacks`, `flow`
+`clients`, `decryption`, `fallbacks`, `flow`, `users`
 
 ### in-vmess (5)
 
-`clients`, `users`, `default`, `detour`, `disableInsecureEncryption`
+`clients`, `default`, `detour`, `disableInsecureEncryption`, `users`
 
 ### in-trojan (3)
 
-`clients`, `users`, `fallbacks`
+`clients`, `fallbacks`, `users`
 
-### in-shadowsocks (6)
+### in-shadowsocks (8)
 
-`method`, `password`, `network`, `clients`, `users`, `ivCheck`
+`clients`, `email`, `ivCheck`, `level`, `method`, `network`, `password`, `users`
 
-### in-socks (5)
+### in-socks (6)
 
-`auth`, `accounts`, `udp`, `ip`, `userLevel`
+`accounts`, `auth`, `ip`, `udp`, `userLevel`, `users`
 
-### in-http (3)
+### in-http (4)
 
-`accounts`, `allowTransparent`, `userLevel`
+`accounts`, `allowTransparent`, `userLevel`, `users`
 
-### in-tunnel (8)
+### in-tunnel (10)
 
-`address`, `port`, `network`, `timeout`, `followRedirect`, `userLevel`, `rewriteAddress`, `rewritePort`
+`address`, `allowedNetwork`, `followRedirect`, `network`, `port`, `portMap`, `rewriteAddress`, `rewritePort`, `timeout`, `userLevel`
 
 ### in-wireguard (4)
 
-`secretKey`, `peers`, `mtu`, `workers`
+`mtu`, `peers`, `secretKey`, `workers`
 
 ### client-vless (5)
 
-`id`, `flow`, `email`, `level`, `reverse`
+`email`, `flow`, `id`, `level`, `reverse`
 
 ### client-vmess (5)
 
-`id`, `alterId`, `email`, `level`, `security`
+`alterId`, `email`, `id`, `level`, `security`
 
 ### client-trojan (3)
 
-`password`, `email`, `level`
+`email`, `level`, `password`
 
 ### client-shadowsocks (4)
 
-`method`, `password`, `email`, `level`
+`email`, `level`, `method`, `password`
 
 ### fallback (6)
 
-`name`, `alpn`, `path`, `dest`, `xver`, `type`
+`alpn`, `dest`, `name`, `path`, `type`, `xver`
 
 ### account (3)
 
-`user`, `pass`, `level`
+`level`, `pass`, `user`
 
 ### out-blackhole (1)
 
@@ -238,11 +238,11 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### out-dns (7)
 
-`network`, `address`, `port`, `rewriteAddress`, `rewritePort`, `userLevel`, `rules`
+`address`, `network`, `port`, `rewriteAddress`, `rewritePort`, `rules`, `userLevel`
 
 ### out-freedom (7)
 
-`domainStrategy`, `redirect`, `userLevel`, `fragment`, `noise`, `firewall`, `proxyProtocol`
+`domainStrategy`, `firewall`, `fragment`, `noise`, `proxyProtocol`, `redirect`, `userLevel`
 
 ### out-loopback (2)
 
@@ -274,7 +274,7 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### out-wireguard (8)
 
-`secretKey`, `address`, `peers`, `mtu`, `workers`, `reserved`, `kernelMode`, `domainStrategy`
+`address`, `domainStrategy`, `kernelMode`, `mtu`, `peers`, `reserved`, `secretKey`, `workers`
 
 ### server-basic (3)
 
@@ -282,11 +282,11 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### server-shadowsocks (7)
 
-`address`, `port`, `method`, `password`, `level`, `ota`, `email`
+`address`, `email`, `level`, `method`, `ota`, `password`, `port`
 
 ### server-trojan (6)
 
-`address`, `port`, `password`, `level`, `email`, `flow`
+`address`, `email`, `flow`, `level`, `password`, `port`
 
 ### vnext (3)
 
@@ -294,17 +294,84 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 
 ### user-vless (6)
 
-`id`, `encryption`, `flow`, `level`, `email`, `reverse`
+`email`, `encryption`, `flow`, `id`, `level`, `reverse`
 
 ### user-vmess (5)
 
-`id`, `alterId`, `security`, `level`, `email`
+`alterId`, `email`, `id`, `level`, `security`
 
 ### wg-peer (5)
 
-`publicKey`, `preSharedKey`, `allowedIPs`, `endpoint`, `keepAlive`
+`allowedIPs`, `endpoint`, `keepAlive`, `preSharedKey`, `publicKey`
+
+### geodata (3)
+
+`assets`, `cron`, `outbound`
+
+### geodata-asset (2)
+
+`file`, `url`
+
+### in-hysteria (2)
+
+`users`, `version`
+
+### client-hysteria (3)
+
+`auth`, `email`, `level`
+
+### in-masque (4)
+
+`address`, `clients`, `mtu`, `users`
+
+### client-masque (3)
+
+`email`, `level`, `pass`
+
+### in-tun (11)
+
+`autoOutboundsInterface`, `autoSystemDnsToGateway`, `autoSystemRoutingTable`, `autoSystemWfpBlockLeak`, `desc`, `dns`, `gateway`, `guid`, `mtu`, `name`, `userLevel`
+
+### out-hysteria (3)
+
+`address`, `port`, `version`
+
+### out-masque (3)
+
+`address`, `port`, `remoteDNS`
+
+### hysteriaSettings (4)
+
+`auth`, `masquerade`, `udpIdleTimeout`, `version`
+
+### hysteria-masquerade (8)
+
+`content`, `dir`, `headers`, `insecure`, `rewriteHost`, `statusCode`, `type`, `url`
+
+### masqueSettings (6)
+
+`headers`, `host`, `pass`, `path`, `user`, `warp`
+
+### finalmask (3)
+
+`quicParams`, `tcp`, `udp`
+
+### finalmask-item (2)
+
+`settings`, `type`
+
+### quicParams (14)
+
+`bbrProfile`, `brutalDown`, `brutalUp`, `congestion`, `debug`, `disablePathMTUDiscovery`, `initConnectionReceiveWindow`, `initStreamReceiveWindow`, `keepAlivePeriod`, `maxConnectionReceiveWindow`, `maxIdleTimeout`, `maxIncomingStreams`, `maxStreamReceiveWindow`, `udpHop`
+
+### quic-udphop (2)
+
+`interval`, `ports`
+
+### reality-limit (3)
+
+`afterBytes`, `burstBytesPerSec`, `bytesPerSec`
 
 ### stats (0)
 
-(empty object; any field is unknown)
 

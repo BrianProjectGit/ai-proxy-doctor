@@ -1101,6 +1101,429 @@ FIELD_SPECS += [
      "trustedXForwardedFor 列表写错了"),
 ]
 
+
+# --------------------------------------------------------------------------- #
+# Coverage pass 2026-12-14: contexts/fields found by crawling the
+# official docs (xtls.github.io, incl. llms-full.txt) that the first
+# inventory missed: env, geodata, hysteria/masque/tun inbounds,
+# hysteria/masque outbounds, hysteriaSettings/masqueSettings,
+# finalmask + quicParams, REALITY limit objects, plus scattered
+# fields (burst httpMethod, tunnel allowedNetwork/portMap, http/socks
+# users alias, shadowsocks level/email, mKCP cwndMultiplier /
+# maxSendingWindow, xhttp placement fields, sockopt toggles).
+# --------------------------------------------------------------------------- #
+
+ALLOWLISTS.update({
+    "geodata": {"cron", "outbound", "assets"},
+    "geodata-asset": {"url", "file"},
+    "in-hysteria": {"version", "users"},
+    "client-hysteria": {"auth", "level", "email"},
+    "in-masque": {"users", "clients", "address", "mtu"},
+    "client-masque": {"email", "pass", "level"},
+    "in-tun": {"name", "desc", "guid", "mtu", "gateway", "dns",
+               "userLevel", "autoSystemRoutingTable",
+               "autoOutboundsInterface", "autoSystemDnsToGateway",
+               "autoSystemWfpBlockLeak"},
+    "out-hysteria": {"version", "address", "port"},
+    "out-masque": {"address", "port", "remoteDNS"},
+    "hysteriaSettings": {"version", "auth", "udpIdleTimeout",
+                         "masquerade"},
+    "hysteria-masquerade": {"type", "dir", "url", "rewriteHost",
+                            "insecure", "content", "headers",
+                            "statusCode"},
+    "masqueSettings": {"host", "path", "user", "pass", "headers",
+                       "warp"},
+    "finalmask": {"tcp", "udp", "quicParams"},
+    "finalmask-item": {"type", "settings"},
+    "quicParams": {"congestion", "bbrProfile", "debug", "brutalUp",
+                   "brutalDown", "udpHop", "initStreamReceiveWindow",
+                   "maxStreamReceiveWindow",
+                   "initConnectionReceiveWindow",
+                   "maxConnectionReceiveWindow", "maxIdleTimeout",
+                   "keepAlivePeriod", "disablePathMTUDiscovery",
+                   "maxIncomingStreams"},
+    "quic-udphop": {"ports", "interval"},
+    "reality-limit": {"afterBytes", "bytesPerSec", "burstBytesPerSec"},
+})
+for _ctx, _extra in (
+        ("burst-ping", {"httpMethod"}),
+        ("in-tunnel", {"allowedNetwork", "portMap"}),
+        ("in-http", {"users"}), ("in-socks", {"users"}),
+        ("in-shadowsocks", {"level", "email"}),
+        ("kcpSettings", {"cwndMultiplier", "maxSendingWindow"})):
+    ALLOWLISTS[_ctx] = set(ALLOWLISTS[_ctx]) | _extra
+
+FIELD_SPECS += [
+    # geodata
+    ("geodata", "cron", "geodata-cron-invalid", E, "cron5",
+     {"good": "0 4 * * *"}, "geodata cron is not a 5-field cron",
+     "geodata cron 不是 5 段 cron 表达式"),
+    ("geodata", "outbound", "geodata-outbound-type", E, "str",
+     {"good": "direct"}, "geodata outbound must be an outbound tag",
+     "geodata outbound 必须是出站 tag"),
+    ("geodata", "assets", "geodata-assets-type", E, "listtype",
+     {"good": [{"url": "https://example.com/geoip.dat",
+                "file": "geoip.dat"}]},
+     "geodata assets must be a list", "geodata assets 必须是列表"),
+    ("geodata-asset", "url", "geodata-asset-url-invalid", E,
+     "httpsdat", {"good": "https://example.com/geoip.dat"},
+     "geodata asset url must be https and end .dat/.dat.gz",
+     "geodata asset url 必须是 https 且以 .dat/.dat.gz 结尾"),
+    ("geodata-asset", "file", "geodata-asset-file-invalid", E,
+     "plainfile", {"good": "geoip.dat"},
+     "geodata asset file must be a plain filename",
+     "geodata asset file 只能是纯文件名"),
+    # hysteria / masque / tun inbounds + outbounds
+    ("in-hysteria", "version", "hysteria-inbound-version-invalid", E,
+     "version2", {"good": 2}, "Hysteria inbound version must be 2",
+     "Hysteria 入站 version 必须是 2"),
+    ("in-hysteria", "users", "hysteria-inbound-users-type", E,
+     "listtype", {"good": [{"auth": "fake-auth-123456"}]},
+     "Hysteria inbound users must be a list",
+     "Hysteria 入站 users 必须是列表"),
+    ("client-hysteria", "auth", "hysteria-client-auth-weak", W,
+     "weak", {"good": "fake-auth-123456"},
+     "Hysteria user auth is missing or weak",
+     "Hysteria 用户 auth 缺失或太弱"),
+    ("client-hysteria", "level", "hysteria-client-level-invalid", E,
+     "nonnegint", {"good": 0}, "Hysteria user level must be >= 0",
+     "Hysteria 用户 level 不能是负数"),
+    ("client-hysteria", "email", "hysteria-client-email-type", E,
+     "str", {"good": "user@example.com"},
+     "Hysteria user email must be a string",
+     "Hysteria 用户 email 必须是字符串"),
+    ("in-masque", "users", "masque-inbound-users-type", E, "listtype",
+     {"good": [{"email": "user@example.com",
+                "pass": "fake-pass-123456"}]},
+     "MASQUE inbound users must be a list",
+     "MASQUE 入站 users 必须是列表"),
+    ("in-masque", "clients", "masque-inbound-clients-type", E,
+     "listtype", {"good": [{"email": "user@example.com",
+                            "pass": "fake-pass-123456"}]},
+     "MASQUE inbound clients must be a list",
+     "MASQUE 入站 clients 必须是列表"),
+    ("in-masque", "address", "masque-inbound-address-invalid", E,
+     "cidrlist", {"good": ["10.0.0.1/30"]},
+     "MASQUE inbound address list is invalid",
+     "MASQUE 入站 address 列表写错了"),
+    ("in-masque", "mtu", "masque-inbound-mtu-out-of-range", E,
+     "intrange", {"lo": 1280, "hi": 65535, "good": 1280},
+     "MASQUE inbound mtu is out of range",
+     "MASQUE 入站 mtu 超出范围"),
+    ("client-masque", "email", "masque-client-email-invalid", E,
+     "nocolon", {"good": "user@example.com"},
+     "MASQUE user email is missing or contains a colon",
+     "MASQUE 用户 email 缺失或含冒号"),
+    ("client-masque", "pass", "masque-client-pass-weak", W, "weak",
+     {"good": "fake-pass-123456"},
+     "MASQUE user pass is missing or weak",
+     "MASQUE 用户 pass 缺失或太弱"),
+    ("client-masque", "level", "masque-client-level-invalid", E,
+     "nonnegint", {"good": 0}, "MASQUE user level must be >= 0",
+     "MASQUE 用户 level 不能是负数"),
+    ("in-tun", "name", "tun-name-type", E, "str", {"good": "xray0"},
+     "TUN name must be a string", "TUN name 必须是字符串"),
+    ("in-tun", "desc", "tun-desc-type", E, "str", {"good": "xray tun"},
+     "TUN desc must be a string", "TUN desc 必须是字符串"),
+    ("in-tun", "guid", "tun-guid-invalid", E, "uuid",
+     {"good": "11111111-2222-4333-8444-555555555555"},
+     "TUN guid is not a UUID", "TUN guid 不是 UUID"),
+    ("in-tun", "mtu", "tun-mtu-out-of-range", E, "intrange",
+     {"lo": 576, "hi": 65535, "good": 1500},
+     "TUN mtu is out of range", "TUN mtu 超出范围"),
+    ("in-tun", "gateway", "tun-gateway-invalid", E, "cidrlist",
+     {"good": ["10.0.0.1/24"]}, "TUN gateway list is invalid",
+     "TUN gateway 列表写错了"),
+    ("in-tun", "dns", "tun-dns-invalid", E, "iplist",
+     {"good": ["1.1.1.1"]}, "TUN dns list is invalid",
+     "TUN dns 列表写错了"),
+    ("in-tun", "userLevel", "tun-user-level-invalid", E, "nonnegint",
+     {"good": 0}, "TUN userLevel must be >= 0",
+     "TUN userLevel 不能是负数"),
+    ("in-tun", "autoSystemRoutingTable", "tun-auto-route-invalid", E,
+     "cidrlist", {"good": ["0.0.0.0/0"]},
+     "TUN autoSystemRoutingTable list is invalid",
+     "TUN autoSystemRoutingTable 列表写错了"),
+    ("in-tun", "autoOutboundsInterface",
+     "tun-auto-outbounds-interface-type", E, "str", {"good": "eth0"},
+     "TUN autoOutboundsInterface must be a string",
+     "TUN autoOutboundsInterface 必须是字符串"),
+    ("in-tun", "autoSystemDnsToGateway", "tun-auto-dns-type", E,
+     "bool", {"good": True},
+     "TUN autoSystemDnsToGateway must be true or false",
+     "TUN autoSystemDnsToGateway 必须是 true 或 false"),
+    ("in-tun", "autoSystemWfpBlockLeak", "tun-wfp-block-type", E,
+     "strlist", {"good": ["dns"]},
+     "TUN autoSystemWfpBlockLeak list is invalid",
+     "TUN autoSystemWfpBlockLeak 列表写错了"),
+    ("out-hysteria", "version", "hysteria-outbound-version-invalid",
+     E, "version2", {"good": 2},
+     "Hysteria outbound version must be 2",
+     "Hysteria 出站 version 必须是 2"),
+    ("out-hysteria", "address", "hysteria-outbound-address-missing",
+     E, "required", {"good": "example.com"},
+     "Hysteria outbound has no address", "Hysteria 出站没有 address"),
+    ("out-hysteria", "port", "hysteria-outbound-port-invalid", E,
+     "port", {"good": 443}, "Hysteria outbound port is invalid",
+     "Hysteria 出站 port 写错了"),
+    ("out-masque", "address", "masque-outbound-address-missing", E,
+     "required", {"good": "example.com"},
+     "MASQUE outbound has no address", "MASQUE 出站没有 address"),
+    ("out-masque", "port", "masque-outbound-port-invalid", E, "port",
+     {"good": 443}, "MASQUE outbound port is invalid",
+     "MASQUE 出站 port 写错了"),
+    ("out-masque", "remoteDNS", "masque-remote-dns-invalid", E,
+     "iplist", {"good": ["1.1.1.1"]},
+     "MASQUE remoteDNS list is invalid",
+     "MASQUE remoteDNS 列表写错了"),
+    # hysteria / masque transports
+    ("hysteriaSettings", "version", "hysteria-transport-version-invalid",
+     E, "version2", {"good": 2},
+     "hysteriaSettings version must be 2",
+     "hysteriaSettings version 必须是 2"),
+    ("hysteriaSettings", "auth", "hysteria-transport-auth-weak", W,
+     "weak", {"good": "fake-auth-123456"},
+     "hysteriaSettings auth is missing or weak",
+     "hysteriaSettings auth 缺失或太弱"),
+    ("hysteriaSettings", "udpIdleTimeout",
+     "hysteria-udp-idle-timeout-invalid", E, "posint", {"good": 60},
+     "hysteriaSettings udpIdleTimeout must be > 0",
+     "hysteriaSettings udpIdleTimeout 必须大于 0"),
+    ("hysteriaSettings", "masquerade", "hysteria-masquerade-type", E,
+     "dict", {"good": {"type": "string", "content": "hello"}},
+     "hysteriaSettings masquerade must be an object",
+     "hysteriaSettings masquerade 必须是对象"),
+    ("hysteria-masquerade", "type", "hysteria-masquerade-type-unknown",
+     E, "enum", _en(("file", "proxy", "string"), "string"),
+     "Masquerade type is not file/proxy/string",
+     "masquerade type 不是 file/proxy/string"),
+    ("hysteria-masquerade", "dir", "hysteria-masquerade-dir-type", E,
+     "str", {"good": "/var/www"},
+     "Masquerade dir must be a string",
+     "masquerade dir 必须是字符串"),
+    ("hysteria-masquerade", "url", "hysteria-masquerade-url-invalid",
+     E, "url", {"good": "https://example.com"},
+     "Masquerade url is invalid", "masquerade url 写错了"),
+    ("hysteria-masquerade", "rewriteHost",
+     "hysteria-masquerade-rewrite-host-type", E, "bool",
+     {"good": True}, "Masquerade rewriteHost must be true or false",
+     "masquerade rewriteHost 必须是 true 或 false"),
+    ("hysteria-masquerade", "insecure",
+     "hysteria-masquerade-insecure-type", E, "bool", {"good": False},
+     "Masquerade insecure must be true or false",
+     "masquerade insecure 必须是 true 或 false"),
+    ("hysteria-masquerade", "content",
+     "hysteria-masquerade-content-type", E, "str", {"good": "hello"},
+     "Masquerade content must be a string",
+     "masquerade content 必须是字符串"),
+    ("hysteria-masquerade", "headers",
+     "hysteria-masquerade-headers-invalid", E, "strmap",
+     {"good": {"Content-Type": "text/html"}},
+     "Masquerade headers must be a string map",
+     "masquerade headers 必须是字符串映射"),
+    ("hysteria-masquerade", "statusCode",
+     "hysteria-masquerade-status-out-of-range", E, "intrange",
+     {"lo": 100, "hi": 599, "good": 200},
+     "Masquerade statusCode is out of range",
+     "masquerade statusCode 超出范围"),
+    ("masqueSettings", "host", "masque-host-type", E, "str",
+     {"good": "example.com"}, "masqueSettings host must be a string",
+     "masqueSettings host 必须是字符串"),
+    ("masqueSettings", "path", "masque-path-invalid", E, "path",
+     {"good": "/.well-known/masque/ip/{target}/{ipproto}/"},
+     "masqueSettings path must start with /",
+     "masqueSettings path 必须以 / 开头"),
+    ("masqueSettings", "user", "masque-user-invalid", E, "nocolon",
+     {"good": "user"}, "masqueSettings user contains a colon",
+     "masqueSettings user 含冒号"),
+    ("masqueSettings", "pass", "masque-pass-weak", W, "weak",
+     {"good": "fake-pass-123456"},
+     "masqueSettings pass is missing or weak",
+     "masqueSettings pass 缺失或太弱"),
+    ("masqueSettings", "headers", "masque-headers-invalid", E,
+     "strmap", {"good": {"X-Test": "1"}},
+     "masqueSettings headers must be a string map",
+     "masqueSettings headers 必须是字符串映射"),
+    ("masqueSettings", "warp", "masque-warp-type", E, "dict",
+     {"good": {}}, "masqueSettings warp must be an object",
+     "masqueSettings warp 必须是对象"),
+    # finalmask / quicParams
+    ("finalmask", "tcp", "finalmask-tcp-type", E, "listtype",
+     {"good": [{"type": "fragment", "settings": {}}]},
+     "finalmask tcp must be a list", "finalmask tcp 必须是列表"),
+    ("finalmask", "udp", "finalmask-udp-type", E, "listtype",
+     {"good": [{"type": "salamander",
+                "settings": {"password": "fake-pass-123456"}}]},
+     "finalmask udp must be a list", "finalmask udp 必须是列表"),
+    ("finalmask", "quicParams", "finalmask-quic-params-type", E,
+     "dict", {"good": {"congestion": "bbr"}},
+     "finalmask quicParams must be an object",
+     "finalmask quicParams 必须是对象"),
+    ("finalmask-item", "type", "finalmask-item-type-missing", E,
+     "required", {"good": "fragment"},
+     "FinalMask item has no type", "finalmask 条目没有 type"),
+    ("finalmask-item", "settings", "finalmask-item-settings-type", E,
+     "dict", {"good": {}},
+     "FinalMask item settings must be an object",
+     "finalmask 条目 settings 必须是对象"),
+    ("quicParams", "congestion", "quic-congestion-unknown", E,
+     "enum", _en(("reno", "bbr", "brutal", "force-brutal"), "bbr"),
+     "quicParams congestion is not known",
+     "quicParams congestion 不认识"),
+    ("quicParams", "bbrProfile", "quic-bbr-profile-unknown", E,
+     "enum", _en(("conservative", "standard", "aggressive"),
+                 "standard"),
+     "quicParams bbrProfile is not known",
+     "quicParams bbrProfile 不认识"),
+    ("quicParams", "debug", "quic-debug-type", E, "bool",
+     {"good": False}, "quicParams debug must be true or false",
+     "quicParams debug 必须是 true 或 false"),
+    ("quicParams", "brutalUp", "quic-brutal-up-invalid", E,
+     "bandwidth", {"good": "100 mbps"},
+     "quicParams brutalUp is not a bandwidth",
+     "quicParams brutalUp 不是带宽值"),
+    ("quicParams", "brutalDown", "quic-brutal-down-invalid", E,
+     "bandwidth", {"good": "100 mbps"},
+     "quicParams brutalDown is not a bandwidth",
+     "quicParams brutalDown 不是带宽值"),
+    ("quicParams", "udpHop", "quic-udp-hop-type", E, "dict",
+     {"good": {"ports": "20000-30000", "interval": 30}},
+     "quicParams udpHop must be an object",
+     "quicParams udpHop 必须是对象"),
+    ("quicParams", "initStreamReceiveWindow",
+     "quic-init-stream-window-invalid", E, "posint",
+     {"good": 8388608},
+     "quicParams initStreamReceiveWindow must be > 0",
+     "quicParams initStreamReceiveWindow 必须大于 0"),
+    ("quicParams", "maxStreamReceiveWindow",
+     "quic-max-stream-window-invalid", E, "posint",
+     {"good": 8388608},
+     "quicParams maxStreamReceiveWindow must be > 0",
+     "quicParams maxStreamReceiveWindow 必须大于 0"),
+    ("quicParams", "initConnectionReceiveWindow",
+     "quic-init-conn-window-invalid", E, "posint",
+     {"good": 20971520},
+     "quicParams initConnectionReceiveWindow must be > 0",
+     "quicParams initConnectionReceiveWindow 必须大于 0"),
+    ("quicParams", "maxConnectionReceiveWindow",
+     "quic-max-conn-window-invalid", E, "posint",
+     {"good": 20971520},
+     "quicParams maxConnectionReceiveWindow must be > 0",
+     "quicParams maxConnectionReceiveWindow 必须大于 0"),
+    ("quicParams", "maxIdleTimeout", "quic-max-idle-out-of-range", E,
+     "intrange", {"lo": 4, "hi": 120, "good": 30},
+     "quicParams maxIdleTimeout is out of range",
+     "quicParams maxIdleTimeout 超出范围"),
+    ("quicParams", "keepAlivePeriod", "quic-keep-alive-out-of-range",
+     E, "intrange", {"lo": 2, "hi": 60, "good": 10},
+     "quicParams keepAlivePeriod is out of range",
+     "quicParams keepAlivePeriod 超出范围"),
+    ("quicParams", "disablePathMTUDiscovery",
+     "quic-disable-pmtu-type", E, "bool", {"good": False},
+     "quicParams disablePathMTUDiscovery must be true or false",
+     "quicParams disablePathMTUDiscovery 必须是 true 或 false"),
+    ("quicParams", "maxIncomingStreams",
+     "quic-max-incoming-streams-invalid", E, "minint",
+     {"lo": 8, "good": 1024},
+     "quicParams maxIncomingStreams is out of range",
+     "quicParams maxIncomingStreams 超出范围"),
+    ("quic-udphop", "ports", "quic-udp-hop-ports-invalid", E,
+     "portspec", {"good": "20000-30000"},
+     "udpHop ports is not a port range",
+     "udpHop ports 不是端口范围"),
+    ("quic-udphop", "interval", "quic-udp-hop-interval-out-of-range",
+     E, "intrange", {"lo": 5, "hi": 86400, "good": 30},
+     "udpHop interval is out of range",
+     "udpHop interval 超出范围"),
+    # REALITY limit objects
+    ("reality-limit", "afterBytes", "reality-limit-after-bytes-invalid",
+     E, "nonnegint", {"good": 0},
+     "REALITY limit afterBytes must be >= 0",
+     "REALITY limit afterBytes 不能是负数"),
+    ("reality-limit", "bytesPerSec",
+     "reality-limit-bytes-per-sec-invalid", E, "nonnegint",
+     {"good": 0}, "REALITY limit bytesPerSec must be >= 0",
+     "REALITY limit bytesPerSec 不能是负数"),
+    ("reality-limit", "burstBytesPerSec",
+     "reality-limit-burst-invalid", E, "nonnegint", {"good": 0},
+     "REALITY limit burstBytesPerSec must be >= 0",
+     "REALITY limit burstBytesPerSec 不能是负数"),
+    # scattered documented fields
+    ("burst-ping", "httpMethod", "burst-http-method-unknown", W,
+     "enum", _en(("HEAD", "GET"), "HEAD"),
+     "burstObservatory httpMethod is unusual",
+     "burstObservatory httpMethod 不常见"),
+    ("in-tunnel", "allowedNetwork", "tunnel-allowed-network-unknown",
+     E, "enum", _en(("tcp", "udp", "tcp,udp"), "tcp,udp"),
+     "Tunnel allowedNetwork is not tcp/udp",
+     "tunnel allowedNetwork 写错了"),
+    ("in-tunnel", "portMap", "tunnel-port-map-invalid", E, "strmap",
+     {"good": {"8080": "127.0.0.1:80"}},
+     "Tunnel portMap must be a string map",
+     "tunnel portMap 必须是字符串映射"),
+    ("in-tunnel", "address", "tunnel-address-type", E, "str",
+     {"good": "example.com"}, "Tunnel address must be a string",
+     "tunnel address 必须是字符串"),
+    ("in-tunnel", "rewriteAddress", "tunnel-rewrite-address-type", E,
+     "str", {"good": "127.0.0.1"},
+     "Tunnel rewriteAddress must be a string",
+     "tunnel rewriteAddress 必须是字符串"),
+    ("in-tunnel", "userLevel", "tunnel-user-level-invalid", E,
+     "nonnegint", {"good": 0}, "Tunnel userLevel must be >= 0",
+     "tunnel userLevel 不能是负数"),
+    ("in-http", "users", "http-users-type", E, "listtype",
+     {"good": [{"user": "u", "pass": "fake-pass-123456"}]},
+     "HTTP inbound users must be a list",
+     "HTTP 入站 users 必须是列表"),
+    ("in-socks", "users", "socks-users-type", E, "listtype",
+     {"good": [{"user": "u", "pass": "fake-pass-123456"}]},
+     "SOCKS inbound users must be a list",
+     "SOCKS 入站 users 必须是列表"),
+    ("in-shadowsocks", "level", "ss-inbound-level-invalid", E,
+     "nonnegint", {"good": 0},
+     "Shadowsocks inbound level must be >= 0",
+     "Shadowsocks 入站 level 不能是负数"),
+    ("in-shadowsocks", "email", "ss-inbound-email-type", E, "str",
+     {"good": "user@example.com"},
+     "Shadowsocks inbound email must be a string",
+     "Shadowsocks 入站 email 必须是字符串"),
+    ("kcpSettings", "cwndMultiplier", "kcp-cwnd-multiplier-invalid",
+     E, "posint", {"good": 1},
+     "mKCP cwndMultiplier must be >= 1",
+     "mKCP cwndMultiplier 必须 >= 1"),
+    ("kcpSettings", "maxSendingWindow",
+     "kcp-max-sending-window-invalid", E, "posint",
+     {"good": 2097152}, "mKCP maxSendingWindow must be > 0",
+     "mKCP maxSendingWindow 必须大于 0"),
+    ("xhttpSettings", "headers", "xhttp-headers-invalid", E,
+     "strmap", {"good": {"X-Test": "1"}},
+     "xhttp headers must be a string map",
+     "xhttp headers 必须是字符串映射"),
+    ("xhttpSettings", "sessionPlacement",
+     "xhttp-session-placement-unknown", W, "enum",
+     _en(("path", "query", "header", "cookie"), "path"),
+     "xhttp sessionPlacement is unusual",
+     "xhttp sessionPlacement 不常见"),
+    ("xhttpSettings", "seqPlacement", "xhttp-seq-placement-unknown",
+     W, "enum", _en(("path", "query", "header", "cookie"), "path"),
+     "xhttp seqPlacement is unusual", "xhttp seqPlacement 不常见"),
+    ("xhttpSettings", "uplinkDataPlacement",
+     "xhttp-uplink-placement-unknown", W, "enum",
+     _en(("body", "cookie", "header"), "body"),
+     "xhttp uplinkDataPlacement is unusual",
+     "xhttp uplinkDataPlacement 不常见"),
+    ("sockopt", "tcpFastOpen", "sockopt-tcp-fast-open-type", E,
+     "bool", {"good": True},
+     "sockopt tcpFastOpen must be true or false",
+     "sockopt tcpFastOpen 必须是 true 或 false"),
+    ("sockopt", "v6only", "sockopt-v6only-type", E, "bool",
+     {"good": False}, "sockopt v6only must be true or false",
+     "sockopt v6only 必须是 true 或 false"),
+    ("sockopt", "V6Only", "sockopt-v6-only-type", E, "bool",
+     {"good": False}, "sockopt V6Only must be true or false",
+     "sockopt V6Only 必须是 true 或 false"),
+]
+
 # --------------------------------------------------------------------------- #
 # Cross-field / security catalog:
 # (suffix, severity, en_title, zh_title, en_problem, en_fix,
@@ -1768,6 +2191,64 @@ CROSS_CATALOG += [
      "tcp/kcp 的 header type http 是旧版伪装，现代 DPI 很容易看穿。",
      "改用 TLS/REALITY 或 XHTTP，不要靠包头伪装。",
      '"streamSettings": { "network": "tcp", "security": "reality" }'),
+    ("env-not-mapping", E, "env is not an object", "env 不是对象",
+     "The env section must be an object mapping variable names to string values.",
+     "Write \"env\": { \"XRAY_LOCATION_ASSET\": \"/usr/share/xray\" }.",
+     "env 段必须是对象，把变量名映射到字符串值。",
+     "写成 \"env\": { \"XRAY_LOCATION_ASSET\": \"/usr/share/xray\" }。",
+     '"env": { "XRAY_LOCATION_ASSET": "/usr/share/xray" }'),
+    ("env-value-not-string", E, "env value is not a string",
+     "env 的值不是字符串",
+     "Every env value must be a string; numbers and booleans are rejected.",
+     "Quote the value, e.g. \"XRAY_RAY_BUFFER_SIZE\": \"64\".",
+     "env 的每个值都必须是字符串，数字和布尔值会被拒绝。",
+     "给值加引号，比如 \"XRAY_RAY_BUFFER_SIZE\": \"64\"。",
+     '"env": { "XRAY_RAY_BUFFER_SIZE": "64" }'),
+    ("env-ineffective-var", I, "env variable has no effect here",
+     "这个 env 变量写在这里没用",
+     "This variable is read before the config file loads, so setting it in env does nothing. Set it in the real process environment instead.",
+     "Export it before starting Xray and remove it from env.",
+     "这个变量在配置文件加载之前就被读取了，写在 env 里不起作用。要在真正的进程环境里设置。",
+     "启动 Xray 前先 export 它，并从 env 里删掉。",
+     'XRAY_LOCATION_CONFIG=/etc/xray/config.json xray run'),
+    ("geodata-outbound-undefined", W,
+     "geodata outbound tag is not defined",
+     "geodata outbound tag 不存在",
+     "geodata downloads go through the named outbound, but no outbound has that tag, so updates will fail.",
+     "Set geodata.outbound to an existing outbound tag (often direct).",
+     "geodata 下载走指定的出站，但没有出站带这个 tag，更新会失败。",
+     "把 geodata.outbound 改成已有的出站 tag（常用 direct）。",
+     '"geodata": { "outbound": "direct" }'),
+    ("masque-without-tls", E, "MASQUE without TLS security",
+     "MASQUE 没有配 TLS",
+     "MASQUE transport only works with security tls; without it the connection cannot be established.",
+     "Set streamSettings.security to tls and fill tlsSettings.",
+     "MASQUE 传输只能配 security tls，没有它连不上。",
+     "把 streamSettings.security 改成 tls 并填好 tlsSettings。",
+     '"streamSettings": { "network": "masque", "security": "tls" }'),
+    ("masque-with-mux", W, "MASQUE with mux enabled",
+     "MASQUE 开了 mux",
+     "Mux is not supported over MASQUE and will be ignored or break the connection.",
+     "Remove mux from this outbound.",
+     "MASQUE 不支持 mux，开了会被忽略或导致连接异常。",
+     "删掉这个出站的 mux。",
+     '"streamSettings": { "network": "masque", "security": "tls" }'),
+    ("hysteria-transport-mismatch", W,
+     "Hysteria protocol/transport mismatch",
+     "Hysteria 协议和传输不匹配",
+     "Hysteria users/auth only take effect with the hysteria transport; with another transport they are silently ignored.",
+     "Use network hysteria with hysteriaSettings, or remove the hysteria settings.",
+     "Hysteria 的 users/auth 只在 hysteria 传输下生效；配其他传输会被静默忽略。",
+     "改用 network hysteria 并填 hysteriaSettings，或删掉 hysteria 设置。",
+     '"streamSettings": { "network": "hysteria", "security": "tls" }'),
+    ("finalmask-mask-type-unknown", W, "Unknown FinalMask mask type",
+     "finalmask 掩码类型不认识",
+     "This FinalMask type is not in the documented list for its direction; Xray may reject it or it belongs to a newer version.",
+     "Check the spelling against the FinalMask docs (tcp: header-custom/proxy-protocol/fragment/sudoku/filter; udp: header-custom/mkcp-legacy/noise/salamander/sudoku/xdns/xicmp/realm/udphop/filter).",
+     "这个 finalmask 类型不在文档列出的该方向类型里；Xray 可能拒绝它，或它属于更新版本。",
+     "对照 FinalMask 文档检查拼写（tcp：header-custom/proxy-protocol/fragment/sudoku/filter；udp：header-custom/mkcp-legacy/noise/salamander/sudoku/xdns/xicmp/realm/udphop/filter）。",
+     '"finalmask": { "udp": [{ "type": "salamander", "settings": { "password": "..." } }] }'),
+
 ]
 
 ALLOWLISTS["stats"] = ()
@@ -1805,7 +2286,10 @@ BAD_VALUES: dict[str, Any] = {
     "url": "not a url", "path": "no-slash", "weak": "123456",
     "duration": "soon", "version3": "1.2", "hex64list": "xyz",
     "fingerprint": "__bogus__", "range_or_num": "abc",
-    "reserved": [1, 2], "required": None,
+    "reserved": [1, 2], "required": None, "cron5": "every day",
+    "httpsdat": "http://example.com/geoip.txt",
+    "plainfile": "../geoip.dat", "version2": 1, "minint": 0,
+    "nocolon": "a:b", "dict": "nope", "bandwidth": "fast",
 }
 
 _PLACEHOLDERS = {"password", "123456", "12345678", "changeme",
@@ -1984,6 +2468,30 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
             return v >= 0
         return isinstance(v, str) and bool(
             re.fullmatch(r"\d+(-\d+)?", v.strip()))
+    if kind == "minint":
+        return _is_int(v) and v >= p.get("lo", 0)
+    if kind == "cron5":
+        return isinstance(v, str) and len(v.split()) == 5 and all(
+            re.fullmatch(r"[\d*,/\-A-Za-z]+", part)
+            for part in v.split())
+    if kind == "httpsdat":
+        return isinstance(v, str) and v.startswith("https://") and \
+            v.split("?")[0].lower().endswith((".dat", ".dat.gz"))
+    if kind == "plainfile":
+        return isinstance(v, str) and bool(v.strip()) and \
+            "/" not in v and "\\" not in v and v not in (".", "..")
+    if kind == "version2":
+        return v == 2
+    if kind == "nocolon":
+        return isinstance(v, str) and bool(v.strip()) and ":" not in v
+    if kind == "dict":
+        return isinstance(v, dict)
+    if kind == "bandwidth":
+        if _is_int(v):
+            return v >= 65535 or v == 0
+        return isinstance(v, str) and bool(re.fullmatch(
+            r"\d+(\.\d+)?\s*(bps|kbps|mbps|gbps|B/s|KB/s|MB/s|GB/s)?",
+            v.strip(), re.IGNORECASE))
     if kind == "reserved":
         return isinstance(v, list) and len(v) == 3 and all(
             _is_int(x) and 0 <= x <= 255 for x in v)
@@ -1999,20 +2507,25 @@ _IN_SETTINGS = {"vless": "in-vless", "vmess": "in-vmess",
                 "trojan": "in-trojan", "shadowsocks": "in-shadowsocks",
                 "socks": "in-socks", "http": "in-http",
                 "tunnel": "in-tunnel", "dokodemo-door": "in-tunnel",
-                "wireguard": "in-wireguard"}
+                "wireguard": "in-wireguard", "hysteria": "in-hysteria",
+                "masque": "in-masque", "tun": "in-tun"}
 _OUT_SETTINGS = {"blackhole": "out-blackhole", "dns": "out-dns",
                  "freedom": "out-freedom", "loopback": "out-loopback",
                  "http": "out-http", "socks": "out-socks",
                  "shadowsocks": "out-shadowsocks",
                  "trojan": "out-trojan", "vless": "out-vless",
-                 "vmess": "out-vmess", "wireguard": "out-wireguard"}
+                 "vmess": "out-vmess", "wireguard": "out-wireguard",
+                 "hysteria": "out-hysteria", "masque": "out-masque"}
 _CLIENT_CTX = {"vless": "client-vless", "vmess": "client-vmess",
                "trojan": "client-trojan",
-               "shadowsocks": "client-shadowsocks"}
+               "shadowsocks": "client-shadowsocks",
+               "hysteria": "client-hysteria",
+               "masque": "client-masque"}
 _STREAM_SUB = ("tcpSettings", "rawSettings", "kcpSettings",
                "wsSettings", "httpSettings", "grpcSettings",
                "httpupgradeSettings", "xhttpSettings", "tlsSettings",
-               "realitySettings", "sockopt")
+               "realitySettings", "sockopt", "hysteriaSettings",
+               "masqueSettings", "finalmask")
 
 
 def _protocol_of(node: dict) -> str:
@@ -2044,6 +2557,12 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
             for i, ep in enumerate(_dicts(reverse.get(key))):
                 yield ("reverse-endpoint", ep, f"reverse.{key}[{i}]",
                        {"kind": key})
+    geodata = cfg.get("geodata")
+    if isinstance(geodata, dict):
+        yield "geodata", geodata, "geodata", {}
+        for i, asset in enumerate(_dicts(geodata.get("assets"))):
+            yield ("geodata-asset", asset,
+                   f"geodata.assets[{i}]", {})
     fakedns = cfg.get("fakedns")
     pools = fakedns if isinstance(fakedns, list) else [fakedns]
     for i, pool in enumerate(pools):
@@ -2110,6 +2629,41 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                         continue
                     ctx = "tcpSettings" if sub == "rawSettings" else sub
                     yield ctx, obj, f"{base}.streamSettings.{sub}", meta
+                    if sub == "hysteriaSettings":
+                        masq = obj.get("masquerade")
+                        if isinstance(masq, dict):
+                            yield ("hysteria-masquerade", masq,
+                                   f"{base}.streamSettings"
+                                   ".hysteriaSettings.masquerade",
+                                   meta)
+                    if sub == "finalmask":
+                        for direction in ("tcp", "udp"):
+                            for j, item in enumerate(
+                                    _dicts(obj.get(direction))):
+                                yield ("finalmask-item", item,
+                                       f"{base}.streamSettings"
+                                       f".finalmask.{direction}[{j}]",
+                                       meta)
+                        qp = obj.get("quicParams")
+                        if isinstance(qp, dict):
+                            yield ("quicParams", qp,
+                                   f"{base}.streamSettings.finalmask"
+                                   ".quicParams", meta)
+                            hop = qp.get("udpHop")
+                            if isinstance(hop, dict):
+                                yield ("quic-udphop", hop,
+                                       f"{base}.streamSettings"
+                                       ".finalmask.quicParams.udpHop",
+                                       meta)
+                    if sub == "realitySettings":
+                        for key in ("limitFallbackUpload",
+                                    "limitFallbackDownload"):
+                            lim = obj.get(key)
+                            if isinstance(lim, dict):
+                                yield ("reality-limit", lim,
+                                       f"{base}.streamSettings"
+                                       f".realitySettings.{key}",
+                                       meta)
                     if sub == "tlsSettings":
                         for j, cert in enumerate(
                                 _dicts(obj.get("certificates"))):
@@ -2244,6 +2798,35 @@ for _ctx, _proto in (("out-blackhole", "blackhole"),
 for _sub in _STREAM_SUB:
     CONTEXT_TEMPLATES[_sub] = {"outbounds": [
         {"protocol": "vless", "streamSettings": {_sub: _M}}]}
+CONTEXT_TEMPLATES.update({
+    "geodata": {"geodata": _M},
+    "geodata-asset": {"geodata": {"assets": [_M]}},
+    "in-hysteria": {"inbounds": [{"protocol": "hysteria",
+                                  "settings": _M}]},
+    "in-masque": {"inbounds": [{"protocol": "masque",
+                                "settings": _M}]},
+    "in-tun": {"inbounds": [{"protocol": "tun", "settings": _M}]},
+    "client-hysteria": {"inbounds": [{"protocol": "hysteria",
+                                      "settings": {"users": [_M]}}]},
+    "client-masque": {"inbounds": [{"protocol": "masque",
+                                    "settings": {"users": [_M]}}]},
+    "out-hysteria": {"outbounds": [{"protocol": "hysteria",
+                                    "settings": _M}]},
+    "out-masque": {"outbounds": [{"protocol": "masque",
+                                  "settings": _M}]},
+    "hysteria-masquerade": {"outbounds": [{"protocol": "hysteria",
+        "streamSettings": {"hysteriaSettings": {"masquerade": _M}}}]},
+    "finalmask-item": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"finalmask": {"udp": [_M]}}}]},
+    "quicParams": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"finalmask": {"quicParams": _M}}}]},
+    "quic-udphop": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"finalmask": {"quicParams": {
+            "udpHop": _M}}}}]},
+    "reality-limit": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"realitySettings": {
+            "limitFallbackUpload": _M}}}]},
+})
 
 
 # --------------------------------------------------------------------------- #
@@ -3148,6 +3731,69 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
             sink.cross("reality-server-in-client-fields", rpath)
 
 
+_ENV_INEFFECTIVE = {"XRAY_JSON_STRICT", "XRAY_LOCATION_CONFIG",
+                    "XRAY_LOCATION_CONFDIR", "GOGC", "GOMEMLIMIT",
+                    "GOMAXPROCS", "GOTRACEBACK"}
+_FINALMASK_TYPES = {
+    "tcp": {"header-custom", "proxy-protocol", "fragment", "sudoku",
+            "filter"},
+    "udp": {"header-custom", "mkcp-legacy", "noise", "salamander",
+            "sudoku", "xdns", "xicmp", "realm", "udphop", "filter"},
+}
+
+
+def _cross_coverage(sink, cfg, inbounds, outbounds):
+    """Coverage pass 2026-12-14 cross checks (env/geodata/masque/
+    hysteria/finalmask)."""
+    env = cfg.get("env")
+    if env is not None:
+        if not isinstance(env, dict):
+            sink.cross("env-not-mapping", "env")
+        else:
+            for key, value in env.items():
+                if not isinstance(value, str):
+                    sink.cross("env-value-not-string", f"env.{key}",
+                               str(key))
+                if str(key) in _ENV_INEFFECTIVE:
+                    sink.cross("env-ineffective-var", f"env.{key}",
+                               str(key))
+    geodata = cfg.get("geodata")
+    if isinstance(geodata, dict):
+        outbound = _scalar_str(geodata.get("outbound"))
+        if outbound and outbound not in set(_tags_of(outbounds)):
+            sink.cross("geodata-outbound-undefined", "geodata.outbound",
+                       outbound)
+    for side, nodes in (("inbounds", inbounds),
+                        ("outbounds", outbounds)):
+        for i, node in enumerate(nodes):
+            base = f"{side}[{i}]"
+            proto = _protocol_of(node)
+            stream = _stream(node)
+            network = _network(stream)
+            if proto == "masque" or network == "masque":
+                if _security(stream) != "tls":
+                    sink.cross("masque-without-tls",
+                               f"{base}.streamSettings.security")
+                mux = node.get("mux")
+                if isinstance(mux, dict) and mux.get("enabled"):
+                    sink.cross("masque-with-mux", f"{base}.mux")
+            if proto == "hysteria" and network != "hysteria":
+                sink.cross("hysteria-transport-mismatch",
+                           f"{base}.streamSettings.network", network)
+            finalmask = stream.get("finalmask")
+            if isinstance(finalmask, dict):
+                for direction in ("tcp", "udp"):
+                    for j, item in enumerate(
+                            _dicts(finalmask.get(direction))):
+                        mtype = _scalar_str(item.get("type"))
+                        if mtype and mtype not in \
+                                _FINALMASK_TYPES[direction]:
+                            sink.cross(
+                                "finalmask-mask-type-unknown",
+                                f"{base}.streamSettings.finalmask"
+                                f".{direction}[{j}].type", mtype)
+
+
 def audit_xray_extra(cfg: dict, inbounds: list,
                      outbounds: list) -> list[Finding]:
     """All inventory-driven + cross-field Xray findings."""
@@ -3158,6 +3804,7 @@ def audit_xray_extra(cfg: dict, inbounds: list,
     dns_tag = _cross_dns(sink, cfg, inbounds)
     _cross_routing(sink, cfg, inbounds, outbounds, dns_tag)
     _cross_nodes(sink, cfg, inbounds, outbounds)
+    _cross_coverage(sink, cfg, inbounds, outbounds)
     return sink.findings
 
 

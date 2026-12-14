@@ -5,7 +5,7 @@ description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray, Hyste
 
 # proxy-doctor
 
-Deterministic, offline, read-only verifier for proxy core configs (sing-box/Xray/TUIC JSON, mihomo/Hysteria2 YAML, WireGuard .conf; core auto-detected, `--core` to force).
+Deterministic, offline, read-only-by-default verifier for proxy core configs (sing-box/Xray/TUIC JSON, mihomo/Hysteria2 YAML, WireGuard .conf; core auto-detected, `--core` to force).
 Zero dependencies (Python 3.10+ standard library). You write the config;
 this skill checks it. Treat `error` findings as failing tests.
 

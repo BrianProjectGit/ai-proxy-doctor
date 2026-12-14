@@ -2281,6 +2281,61 @@ FIXES.update({
 })
 # --- END generated xray catalog ---
 
+# Coverage pass 2026-12-14: register any xray code the generated
+# block above does not know yet, deriving bilingual text from
+# xray_checks catalogs (single source) with setdefault so generated
+# entries always win.  This keeps TITLES/ZH/EXAMPLES/FIXES complete
+# when new field specs / cross checks land before the generator is
+# re-run.
+from .xray_checks import (  # noqa: E402
+    ALLOWLISTS as _XRAY_ALLOWLISTS,
+    CROSS_CATALOG as _XRAY_CROSS,
+    FIELD_SPECS as _XRAY_SPECS,
+    kind_text as _xray_kind_text,
+)
+
+for _ctx, _field, _suffix, _sev, _kind, _params, _en_t, _zh_t in \
+        _XRAY_SPECS:
+    _code = f"xray/{_suffix}"
+    if _code in TITLES:
+        continue
+    _en_p, _en_f = _xray_kind_text(_kind, _field, _params, "en")
+    _zh_p, _zh_f = _xray_kind_text(_kind, _field, _params, "zh")
+    TITLES[_code] = _en_t
+    ZH[_code] = (_zh_t, _zh_p, _zh_f)
+    FIXES[_code] = _en_f
+    import json as _json
+    _ex = '"%s": %s' % (_field, _json.dumps(
+        _params.get("good"), ensure_ascii=False))
+    EXAMPLES[_code] = _ex
+    EXAMPLES_ZH.setdefault(_code, _ex)
+for _row in _XRAY_CROSS:
+    _code = f"xray/{_row[0]}"
+    if _code in TITLES:
+        continue
+    TITLES[_code] = _row[2]
+    ZH[_code] = (_row[3], _row[6], _row[7])
+    FIXES[_code] = _row[5]
+    EXAMPLES[_code] = _row[8]
+    EXAMPLES_ZH.setdefault(_code, _row[8])
+for _ctx in _XRAY_ALLOWLISTS:
+    if _ctx == "top":
+        continue
+    _code = f"xray/unknown-field-{_ctx}"
+    if _code in TITLES:
+        continue
+    TITLES[_code] = f"Unknown field in {_ctx}"
+    ZH[_code] = (f"{_ctx} 里有不认识的字段",
+                 "这个字段不是文档里这一段的字段，多半是拼写错误，"
+                 "Xray 会忽略它（或它属于更新版本）。",
+                 "对照 Xray 官方配置文档检查这一段的拼写。")
+    FIXES[_code] = ("Check the spelling against the official Xray "
+                    "config docs for this section.")
+    EXAMPLES[_code] = '"tag": "proxy"'
+    EXAMPLES_ZH.setdefault(_code, '"tag": "proxy"')
+del _ctx, _field, _suffix, _sev, _kind, _params, _en_t, _zh_t
+del _row, _code
+
 # Deep sing-box field checks: definitions live in field_defs.py
 # (data-driven; see docs/field-inventory-singbox.md).
 from .field_defs import DEFS as _FIELD_DEFS
@@ -2301,6 +2356,31 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
             _example) in _OTHER_DEFS.items():
     TITLES[_code] = _title
     ZH[_code] = (_ztitle, _zprob, _zfix)
+    if _example:
+        EXAMPLES[_code] = _example
+        EXAMPLES_ZH.setdefault(_code, _example)
+del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
+
+# --- Community-pitfall checks (docs/COMMUNITY-PITFALLS.md) ------------------ #
+from .community_checks import DEFS as _COMMUNITY_DEFS  # noqa: E402
+
+for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
+            _example) in _COMMUNITY_DEFS.items():
+    TITLES[_code] = _title
+    ZH[_code] = (_ztitle, _zprob, _zfix)
+    FIXES.setdefault(_code, _fix)
+    if _example:
+        EXAMPLES[_code] = _example
+        EXAMPLES_ZH.setdefault(_code, _example)
+
+# --- Shadowsocks / V2Ray engines (shadowsocks.py) -------------------------- #
+from .shadowsocks import DEFS as _SS_DEFS  # noqa: E402
+
+for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
+            _example) in _SS_DEFS.items():
+    TITLES[_code] = _title
+    ZH[_code] = (_ztitle, _zprob, _zfix)
+    FIXES.setdefault(_code, _fix)
     if _example:
         EXAMPLES[_code] = _example
         EXAMPLES_ZH.setdefault(_code, _example)

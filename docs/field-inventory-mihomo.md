@@ -8,28 +8,36 @@ registry the engine runs), so counts here always match the code.
 
 Official mihomo documentation at <https://wiki.metacubex.one>,
 accessed 2026-12-14: general, DNS (+ process diagram), TUN, sniffer,
-proxies (common / TLS / transport + per-type pages for ss, vmess,
-vless, trojan, hysteria2, tuic, wireguard, snell, anytls),
-proxy-groups, rules, sub-rules, rule-providers, proxy-providers,
-inbound/listeners, experimental, and the official example config
-(<https://wiki.metacubex.one/en/example/conf/>). NTP / iptables
-fields cross-checked against the mihomo config reference.
+proxies (common / TLS / transport / dialer-proxy + per-type pages),
+proxy-groups, rules, sub-rules, rule-providers, proxy-providers
+(config + content), inbound/listeners (common + per-type), tunnels,
+NTP, experimental, and the official example config
+(<https://wiki.metacubex.one/en/example/conf/>). Docs navigation was
+cross-checked against the Meta-Docs `mkdocs.yml`
+(<https://raw.githubusercontent.com/MetaCubeX/Meta-Docs/main/mkdocs.yml>).
+Coverage pass 2026-12-14 added the newer proxy types (masque,
+easytier, shadowquic, sudoku, trusttunnel, zerotier, tailscale,
+openvpn), nested transport/TLS option objects (http/h2/xhttp/mkcp/
+mekya/ech/shadow-tls/restls/jls/smux/ip-stack/httpmask/realm-opts),
+per-listener-type fields, provider `override`, quick inbound
+`ss-config`/`vmess-config`/`tuic-server`, DNS `fake-ip-range`, TUN
+route-address(-set) fields, and the `REMATCH-NAME` rule type.
 Fields that could not be verified against the docs are marked
 *unverified* below and their generated checks are capped at `info`
-severity.
+severity. See `docs/COVERAGE.md` for the coverage matrix and gaps.
 
 ## Counts
 
-- Documented fields in inventory: **329** section.field entries
+- Documented fields in inventory: **673** section.field entries
   (the same field name under different proxy types counts once per
   type, because validation context differs).
 - Generated per-field checks (type / enum / range / format /
-  required): **486**
-- Explicit cross-field / semantic checks: **178**
-- New mihomo checks in this expansion: **664**
+  required): **962**
+- Explicit cross-field / semantic checks: **186**
+- New mihomo checks in this expansion: **1148**
 - Pre-existing mihomo checks kept: **15**
-- **Total mihomo checks registered: 679**
-- Severity mix of new checks: 244 error / 319 warn / 101 info
+- **Total mihomo checks registered: 1163**
+- Severity mix of new checks: 265 error / 743 warn / 140 info
 
 False-positive guards: provider node names are unknown offline, so
 undefined-name checks that could point at provider nodes are
@@ -40,7 +48,7 @@ warn instead of erroring (forward compatibility).
 
 ## Fields by section
 
-### general — top-level setting (顶层设置), 39 fields
+### general — top-level setting (顶层设置), 43 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -83,6 +91,10 @@ warn instead of erroring (forward compatibility).
 | `geo-update-interval` | int | range 1..8760 |  | docs |
 | `global-ua` | str |  |  | docs |
 | `etag-support` | bool |  |  | docs |
+| `inbound-tfo` | bool |  |  | docs |
+| `inbound-mptcp` | bool |  |  | docs |
+| `ss-config` | str |  |  | docs |
+| `vmess-config` | str |  |  | docs |
 
 ### controller-cors — controller CORS setting (控制面板 CORS 设置), 2 fields
 
@@ -108,7 +120,7 @@ warn instead of erroring (forward compatibility).
 | `mmdb` | str | format: https-url |  | docs |
 | `asn` | str | format: https-url |  | docs |
 
-### dns — DNS setting (DNS 设置), 23 fields
+### dns — DNS setting (DNS 设置), 24 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -135,6 +147,7 @@ warn instead of erroring (forward compatibility).
 | `direct-nameserver-follow-policy` | bool |  |  | docs |
 | `fallback-filter` | dict |  |  | docs |
 | `fallback-lazy-query` | bool |  |  | docs |
+| `fake-ip-range` | str | format: cidr |  | docs |
 
 ### dns-fallback-filter — DNS fallback-filter setting (DNS fallback-filter 设置), 5 fields
 
@@ -146,7 +159,7 @@ warn instead of erroring (forward compatibility).
 | `ipcidr` | list_str | format: cidr |  | docs |
 | `domain` | list_str |  |  | docs |
 
-### tun — TUN setting (TUN 设置), 30 fields
+### tun — TUN setting (TUN 设置), 39 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -166,20 +179,29 @@ warn instead of erroring (forward compatibility).
 | `inet6-address` | list_str | format: cidr |  | docs |
 | `inet4-route-address` | list_str | format: cidr |  | docs |
 | `inet6-route-address` | list_str | format: cidr |  | docs |
-| `inet4-route-exclude-address` | list_str | format: cidr |  | unverified (info) |
-| `inet6-route-exclude-address` | list_str | format: cidr |  | unverified (info) |
+| `inet4-route-exclude-address` | list_str | format: cidr |  | *unverified* |
+| `inet6-route-exclude-address` | list_str | format: cidr |  | *unverified* |
 | `udp-timeout` | int | range 0..86400 |  | docs |
 | `iproute2-table-index` | int | range 0..4294967295 |  | docs |
 | `iproute2-rule-index` | int | range 0..4294967295 |  | docs |
 | `endpoint-independent-nat` | bool |  |  | docs |
 | `include-interface` | list_str |  |  | docs |
 | `exclude-interface` | list_str |  |  | docs |
-| `include-address-set` | list_str |  |  | unverified (info) |
-| `exclude-address-set` | list_str |  |  | unverified (info) |
-| `include-package` | list_str |  |  | unverified (info) |
-| `exclude-package` | list_str |  |  | unverified (info) |
-| `include-uid` | list |  |  | unverified (info) |
-| `exclude-uid` | list |  |  | unverified (info) |
+| `include-address-set` | list_str |  |  | *unverified* |
+| `exclude-address-set` | list_str |  |  | *unverified* |
+| `include-package` | list_str |  |  | *unverified* |
+| `exclude-package` | list_str |  |  | *unverified* |
+| `include-uid` | list |  |  | *unverified* |
+| `exclude-uid` | list |  |  | *unverified* |
+| `route-address-set` | list_str |  |  | docs |
+| `route-exclude-address-set` | list_str |  |  | docs |
+| `route-address` | list_str | format: cidr |  | docs |
+| `route-exclude-address` | list_str | format: cidr |  | docs |
+| `exclude-uid-range` | list_str |  |  | docs |
+| `include-mac-address` | list_str |  |  | docs |
+| `exclude-mac-address` | list_str |  |  | docs |
+| `include-android-user` | list |  |  | docs |
+| `exclude-android-user` | list |  |  | docs |
 
 ### sniffer — sniffer setting (域名嗅探设置), 9 fields
 
@@ -231,7 +253,7 @@ warn instead of erroring (forward compatibility).
 | `bypass` | list_str | format: cidr |  | docs |
 | `dns-redirect` | bool |  |  | docs |
 
-### proxy — proxy node field (节点字段), 27 fields
+### proxy — proxy node field (节点字段), 36 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -262,21 +284,37 @@ warn instead of erroring (forward compatibility).
 | `reality-opts` | dict |  |  | docs |
 | `ech-opts` | dict |  |  | docs |
 | `smux` | dict |  |  | docs |
+| `name-cert-verify` | str |  |  | docs |
+| `certificate` | str |  |  | docs |
+| `private-key` | str |  |  | docs |
+| `mkcp-opts` | dict |  |  | docs |
+| `mekya-opts` | dict |  |  | docs |
+| `shadow-tls-opts` | dict |  |  | docs |
+| `restls-opts` | dict |  |  | docs |
+| `jls-opts` | dict |  |  | docs |
+| `tlsmirror-opts` | dict |  |  | *unverified* |
 
-### proxy-ws-opts — WebSocket option (WebSocket 选项), 4 fields
+### proxy-ws-opts — WebSocket option (WebSocket 选项), 6 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
 | `path` | str |  |  | docs |
 | `headers` | dict |  |  | docs |
-| `max-early-data` | int | range 0..1048576 |  | unverified (info) |
-| `early-data-header-name` | str |  |  | unverified (info) |
+| `max-early-data` | int | range 0..1048576 |  | *unverified* |
+| `early-data-header-name` | str |  |  | *unverified* |
+| `v2ray-http-upgrade` | bool |  |  | docs |
+| `v2ray-http-upgrade-fast-open` | bool |  |  | docs |
 
-### proxy-grpc-opts — gRPC option (gRPC 选项), 1 fields
+### proxy-grpc-opts — gRPC option (gRPC 选项), 6 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
 | `grpc-service-name` | str |  |  | docs |
+| `grpc-user-agent` | str |  |  | docs |
+| `ping-interval` | int | range 0..86400 |  | docs |
+| `max-connections` | int | range 0..100000 |  | docs |
+| `min-streams` | int | range 0..100000 |  | docs |
+| `max-streams` | int | range 0..100000 |  | docs |
 
 ### proxy-reality-opts — REALITY option (REALITY 选项), 3 fields
 
@@ -284,7 +322,7 @@ warn instead of erroring (forward compatibility).
 |---|---|---|---|---|
 | `public-key` | str |  | yes | docs |
 | `short-id` | str |  |  | docs |
-| `support-x25519mlkem768` | bool |  |  | unverified (info) |
+| `support-x25519mlkem768` | bool |  |  | *unverified* |
 
 ### proxy-ss — ss node field (ss 节点字段), 6 fields
 
@@ -326,7 +364,7 @@ warn instead of erroring (forward compatibility).
 | `uuid` | str | format: uuid | yes | docs |
 | `flow` | str | one of: , xtls-rprx-vision |  | docs |
 | `packet-encoding` | str | one of: , packetaddr, xudp |  | docs |
-| `encryption` | str |  |  | unverified (info) |
+| `encryption` | str |  |  | *unverified* |
 
 ### proxy-trojan — trojan node field (trojan 节点字段), 1 fields
 
@@ -339,16 +377,16 @@ warn instead of erroring (forward compatibility).
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
 | `auth-str` | str |  |  | docs |
-| `auth` | str |  |  | unverified (info) |
+| `auth` | str |  |  | *unverified* |
 | `obfs` | str |  |  | docs |
-| `protocol` | str | one of: udp, wechat-video, faketcp |  | unverified (info) |
+| `protocol` | str | one of: udp, wechat-video, faketcp |  | *unverified* |
 | `up` | any | format: bandwidth |  | docs |
 | `down` | any | format: bandwidth |  | docs |
-| `recv-window-conn` | int | range 0..1073741824 |  | unverified (info) |
-| `recv-window` | int | range 0..1073741824 |  | unverified (info) |
-| `disable-mtu-discovery` | bool |  |  | unverified (info) |
+| `recv-window-conn` | int | range 0..1073741824 |  | *unverified* |
+| `recv-window` | int | range 0..1073741824 |  | *unverified* |
+| `disable-mtu-discovery` | bool |  |  | *unverified* |
 
-### proxy-hysteria2 — hysteria2 node field (hysteria2 节点字段), 11 fields
+### proxy-hysteria2 — hysteria2 node field (hysteria2 节点字段), 18 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -359,10 +397,17 @@ warn instead of erroring (forward compatibility).
 | `down` | any | format: bandwidth |  | docs |
 | `obfs` | str | one of: , salamander, gecko |  | docs |
 | `obfs-password` | str |  |  | docs |
-| `obfs-min-packet-size` | int | range 0..2048 |  | unverified (info) |
-| `obfs-max-packet-size` | int | range 0..2048 |  | unverified (info) |
-| `cwnd` | int | range 0..1073741824 |  | unverified (info) |
-| `udp-mtu` | int | range 576..65535 |  | unverified (info) |
+| `obfs-min-packet-size` | int | range 0..2048 |  | *unverified* |
+| `obfs-max-packet-size` | int | range 0..2048 |  | *unverified* |
+| `cwnd` | int | range 0..1073741824 |  | *unverified* |
+| `udp-mtu` | int | range 576..65535 |  | *unverified* |
+| `name-cert-verify` | str |  |  | docs |
+| `realm-opts` | dict |  |  | docs |
+| `handshake-timeout` | int | range 0..86400 |  | docs |
+| `initial-stream-receive-window` | int | range 0..1073741824 |  | docs |
+| `max-stream-receive-window` | int | range 0..1073741824 |  | docs |
+| `initial-connection-receive-window` | int | range 0..1073741824 |  | docs |
+| `max-connection-receive-window` | int | range 0..1073741824 |  | docs |
 
 ### proxy-tuic — tuic node field (tuic 节点字段), 12 fields
 
@@ -378,10 +423,10 @@ warn instead of erroring (forward compatibility).
 | `max-udp-relay-packet-size` | int | range 576..65535 |  | docs |
 | `fast-open` | bool |  |  | docs |
 | `max-open-streams` | int | range 0..100000 |  | docs |
-| `disable-sni` | bool |  |  | unverified (info) |
-| `heartbeat-interval` | int | range 0..120000 |  | unverified (info) |
+| `disable-sni` | bool |  |  | *unverified* |
+| `heartbeat-interval` | int | range 0..120000 |  | *unverified* |
 
-### proxy-wireguard — wireguard node field (wireguard 节点字段), 13 fields
+### proxy-wireguard — wireguard node field (wireguard 节点字段), 14 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -397,7 +442,8 @@ warn instead of erroring (forward compatibility).
 | `peers` | list |  |  | docs |
 | `remote-dns-resolve` | bool |  |  | docs |
 | `dns` | list_str |  |  | docs |
-| `amnezia-wg-option` | dict |  |  | unverified (info) |
+| `amnezia-wg-option` | dict |  |  | *unverified* |
+| `ip-stack` | dict |  |  | docs |
 
 ### proxy-snell — snell node field (snell 节点字段), 5 fields
 
@@ -407,7 +453,7 @@ warn instead of erroring (forward compatibility).
 | `userkey` | str |  |  | docs |
 | `version` | int | one of: 1, 2, 3, 4, 5, 6 |  | docs |
 | `obfs-opts` | dict |  |  | docs |
-| `reuse` | bool |  |  | unverified (info) |
+| `reuse` | bool |  |  | *unverified* |
 
 ### proxy-socks5 — socks5 node field (socks5 节点字段), 2 fields
 
@@ -422,7 +468,7 @@ warn instead of erroring (forward compatibility).
 |---|---|---|---|---|
 | `username` | str |  |  | docs |
 | `password` | str |  |  | docs |
-| `headers` | dict |  |  | unverified (info) |
+| `headers` | dict |  |  | *unverified* |
 
 ### proxy-ssh — ssh node field (ssh 节点字段), 6 fields
 
@@ -432,8 +478,8 @@ warn instead of erroring (forward compatibility).
 | `password` | str |  |  | docs |
 | `private-key` | str |  |  | docs |
 | `private-key-passphrase` | str |  |  | docs |
-| `host-key` | list_str |  |  | unverified (info) |
-| `host-key-algorithms` | list_str |  |  | unverified (info) |
+| `host-key` | list_str |  |  | *unverified* |
+| `host-key-algorithms` | list_str |  |  | *unverified* |
 
 ### proxy-mieru — mieru node field (mieru 节点字段), 7 fields
 
@@ -441,21 +487,21 @@ warn instead of erroring (forward compatibility).
 |---|---|---|---|---|
 | `username` | str |  | yes | docs |
 | `password` | str |  | yes | docs |
-| `port-range` | str | format: port-range |  | unverified (info) |
-| `transport` | str | one of: TCP, UDP |  | unverified (info) |
-| `multiplexing` | str |  |  | unverified (info) |
-| `handshake-mode` | str |  |  | unverified (info) |
-| `traffic-pattern` | str |  |  | unverified (info) |
+| `port-range` | str | format: port-range |  | *unverified* |
+| `transport` | str | one of: TCP, UDP |  | *unverified* |
+| `multiplexing` | str |  |  | *unverified* |
+| `handshake-mode` | str |  |  | *unverified* |
+| `traffic-pattern` | str |  |  | *unverified* |
 
 ### proxy-anytls — anytls node field (anytls 节点字段), 5 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
 | `password` | str |  | yes | docs |
-| `idle-session-check-interval` | int | range 0..86400 |  | unverified (info) |
-| `idle-session-timeout` | int | range 0..86400 |  | unverified (info) |
-| `min-idle-session` | int | range 0..1000 |  | unverified (info) |
-| `client-metadata` | str |  |  | unverified (info) |
+| `idle-session-check-interval` | int | range 0..86400 |  | *unverified* |
+| `idle-session-timeout` | int | range 0..86400 |  | *unverified* |
+| `min-idle-session` | int | range 0..1000 |  | *unverified* |
+| `client-metadata` | str |  |  | *unverified* |
 
 ### group — proxy-group field (代理组字段), 22 fields
 
@@ -477,7 +523,7 @@ warn instead of erroring (forward compatibility).
 | `exclude-type` | str |  |  | docs |
 | `include-all` | bool |  |  | docs |
 | `include-all-providers` | bool |  |  | docs |
-| `include-all-proxies` | bool |  |  | unverified (info) |
+| `include-all-proxies` | bool |  |  | *unverified* |
 | `empty-fallback` | str |  |  | docs |
 | `disable-udp` | bool |  |  | docs |
 | `hidden` | bool |  |  | docs |
@@ -529,7 +575,7 @@ warn instead of erroring (forward compatibility).
 | `lazy` | bool |  |  | docs |
 | `expected-status` | any | format: expected-status |  | docs |
 
-### listener — listener field (入站监听字段), 11 fields
+### listener — listener field (入站监听字段), 16 fields
 
 | field | kind | enum / range / format | required | verified |
 |---|---|---|---|---|
@@ -544,6 +590,11 @@ warn instead of erroring (forward compatibility).
 | `certificate` | str |  |  | docs |
 | `private-key` | str |  |  | docs |
 | `routing-mark` | int | range 0..4294967295 |  | docs |
+| `alpn` | list_str |  |  | docs |
+| `ech-key` | str |  |  | docs |
+| `client-auth-type` | str | one of: , request, require-any, verify-if-given, require-and-verify |  | docs |
+| `client-auth-cert` | str |  |  | docs |
+| `mux-option` | dict |  |  | docs |
 
 ### tunnel — tunnel field (端口转发字段), 4 fields
 
@@ -554,21 +605,506 @@ warn instead of erroring (forward compatibility).
 | `target` | str | format: hostport | yes | docs |
 | `proxy` | str |  |  | docs |
 
-## Proxy types recognised
+### proxy-http-opts — HTTP transport option (HTTP 传输选项), 3 fields
 
-`anytls`, `compatible`, `direct`, `dns`, `easytier`, `http`, `hysteria`, `hysteria2`, `masque`, `mieru`, `openvpn`, `pass`, `reject`, `rematch`, `shadowquic`, `snell`, `socks5`, `ss`, `ssh`, `ssr`, `sudoku`, `tailscale`, `trojan`, `trusttunnel`, `tuic`, `vless`, `vmess`, `wireguard`, `zerotier`
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `method` | str |  |  | docs |
+| `path` | list_str |  |  | docs |
+| `headers` | dict |  |  | docs |
 
-Per-field specs exist for: ss, ssr, vmess, vless, trojan, hysteria,
-hysteria2, tuic, wireguard, snell, socks5, http, ssh, mieru, anytls
-(plus common fields for every type).
+### proxy-h2-opts — HTTP/2 transport option (HTTP/2 传输选项), 2 fields
 
-## Rule types recognised
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `host` | list_str |  |  | docs |
+| `path` | str |  |  | docs |
 
-`AND`, `DOMAIN`, `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `DOMAIN-SUFFIX`, `DOMAIN-WILDCARD`, `DSCP`, `DST-PORT`, `GEOIP`, `GEOSITE`, `IN-NAME`, `IN-PORT`, `IN-TYPE`, `IN-USER`, `IP-ASN`, `IP-CIDR`, `IP-CIDR6`, `IP-SUFFIX`, `MATCH`, `NETWORK`, `NOT`, `OR`, `PROCESS-NAME`, `PROCESS-NAME-REGEX`, `PROCESS-PATH`, `PROCESS-PATH-REGEX`, `RULE-SET`, `SRC-GEOIP`, `SRC-IP-ASN`, `SRC-IP-CIDR`, `SRC-IP-SUFFIX`, `SRC-PORT`, `SUB-RULE`, `UID`
+### proxy-mkcp-opts — mKCP transport option (mKCP 传输选项), 9 fields
 
-## Listener types recognised
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `mtu` | int | range 576..9000 |  | docs |
+| `tti` | int | range 0..1000 |  | docs |
+| `uplink-capacity` | int | range 0..100000 |  | docs |
+| `downlink-capacity` | int | range 0..100000 |  | docs |
+| `congestion` | bool |  |  | docs |
+| `write-buffer` | int | range 0..1073741824 |  | docs |
+| `read-buffer` | int | range 0..1073741824 |  | docs |
+| `seed` | str |  |  | docs |
+| `header` | str | one of: , none, srtp, utp, wechat-video, dtls, wireguard |  | docs |
 
-`anytls`, `http`, `hysteria2`, `mieru`, `mixed`, `redir`, `shadowquic`, `shadowsocks`, `snell`, `socks`, `ss`, `sudoku`, `tproxy`, `trojan`, `trusttunnel`, `tuic`, `tun`, `tunnel`, `vless`, `vmess`
+### proxy-mekya-opts — Mekya transport option (Mekya 传输选项), 6 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `url` | str | format: url |  | docs |
+| `max-write-delay` | int | range 0..86400000 |  | docs |
+| `max-request-size` | int | range 0..1073741824 |  | docs |
+| `polling-interval-initial` | int | range 0..86400000 |  | docs |
+| `h2-pool-size` | int | range 0..10000 |  | docs |
+| `kcp` | dict |  |  | docs |
+
+### proxy-xhttp-opts — XHTTP transport option (XHTTP 传输选项), 26 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `path` | str |  |  | docs |
+| `host` | str |  |  | docs |
+| `mode` | str | one of: , auto, stream-one, stream-up, packet-up |  | docs |
+| `headers` | dict |  |  | docs |
+| `no-grpc-header` | bool |  |  | docs |
+| `max-receive-buffer-per-stream` | int | range 0..2147483647 |  | docs |
+| `x-padding-bytes` | str |  |  | docs |
+| `x-padding-obfs-mode` | bool |  |  | docs |
+| `x-padding-key` | str |  |  | docs |
+| `x-padding-header` | str |  |  | docs |
+| `x-padding-placement` | str | one of: , queryInHeader, cookie, header, query |  | docs |
+| `x-padding-method` | str | one of: , repeat-x, tokenish |  | docs |
+| `uplink-http-method` | str |  |  | docs |
+| `session-placement` | str | one of: , path, query, cookie, header |  | docs |
+| `session-key` | str |  |  | docs |
+| `session-table` | str | one of: , uuid, ALPHABET, Alphabet, BASE36, Base62, HEX, alphabet, base36, hex, number |  | docs |
+| `session-length` | int | range 0..10000 |  | docs |
+| `seq-placement` | str | one of: , path, query, cookie, header |  | docs |
+| `seq-key` | str |  |  | docs |
+| `uplink-data-placement` | str | one of: , body, cookie, header |  | docs |
+| `uplink-data-key` | str |  |  | docs |
+| `uplink-chunk-size` | int | range 0..1073741824 |  | docs |
+| `sc-max-each-post-bytes` | int | range 0..1073741824 |  | docs |
+| `sc-min-posts-interval-ms` | int | range 0..86400000 |  | docs |
+| `reuse-settings` | dict |  |  | docs |
+| `download-settings` | dict |  |  | docs |
+
+### proxy-xhttp-reuse — XHTTP reuse (XMUX) option (XHTTP 复用（XMUX）选项), 6 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `max-concurrency` | int | range 0..100000 |  | docs |
+| `max-connections` | int | range 0..100000 |  | docs |
+| `c-max-reuse-times` | int | range 0..1000000 |  | docs |
+| `h-max-request-times` | int | range 0..1000000 |  | docs |
+| `h-max-reusable-secs` | int | range 0..86400000 |  | docs |
+| `h-keep-alive-period` | int | range 0..86400000 |  | docs |
+
+### proxy-xhttp-download — XHTTP download-settings option (XHTTP download-settings 选项), 21 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `path` | str |  |  | docs |
+| `host` | str |  |  | docs |
+| `headers` | dict |  |  | docs |
+| `max-receive-buffer-per-stream` | int | range 0..2147483647 |  | docs |
+| `reuse-settings` | dict |  |  | docs |
+| `server` | str |  |  | docs |
+| `port` | int | range 1..65535 |  | docs |
+| `tls` | bool |  |  | docs |
+| `alpn` | list_str |  |  | docs |
+| `skip-cert-verify` | bool |  |  | docs |
+| `name-cert-verify` | str |  |  | docs |
+| `fingerprint` | str |  |  | docs |
+| `certificate` | str |  |  | docs |
+| `private-key` | str |  |  | docs |
+| `servername` | str |  |  | docs |
+| `client-fingerprint` | str |  |  | docs |
+| `ech-opts` | dict |  |  | docs |
+| `shadow-tls-opts` | dict |  |  | docs |
+| `restls-opts` | dict |  |  | docs |
+| `jls-opts` | dict |  |  | docs |
+| `reality-opts` | dict |  |  | docs |
+
+### proxy-ech-opts — ECH option (ECH 选项), 3 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `enable` | bool |  |  | docs |
+| `config` | str |  |  | docs |
+| `query-server-name` | str |  |  | docs |
+
+### proxy-shadow-tls-opts — ShadowTLS option (ShadowTLS 选项), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `version` | any | one of: 1, 2, 3, v1, v2, v3 |  | docs |
+| `password` | str |  |  | docs |
+
+### proxy-restls-opts — RESTLS option (RESTLS 选项), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `password` | str |  |  | docs |
+| `version-hint` | str | one of: , tls12, tls13 |  | docs |
+
+### proxy-jls-opts — JLS option (JLS 选项), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `username` | str |  |  | docs |
+| `password` | str |  |  | docs |
+
+### proxy-smux — smux multiplex option (smux 多路复用选项), 9 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `enabled` | bool |  |  | docs |
+| `protocol` | str | one of: , smux, yamux, h2mux |  | docs |
+| `max-connections` | int | range 0..100000 |  | docs |
+| `min-streams` | int | range 0..100000 |  | docs |
+| `max-streams` | int | range 0..100000 |  | docs |
+| `statistic` | bool |  |  | docs |
+| `only-tcp` | bool |  |  | docs |
+| `padding` | bool |  |  | docs |
+| `brutal-opts` | dict |  |  | docs |
+
+### proxy-smux-brutal — smux brutal option (smux brutal 选项), 3 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `enabled` | bool |  |  | docs |
+| `up` | any | format: bandwidth |  | docs |
+| `down` | any | format: bandwidth |  | docs |
+
+### proxy-ip-stack — ip-stack option (ip-stack 选项), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `mode` | str | one of: , auto, gvisor, mips |  | docs |
+| `congestion-controller` | str | one of: , cubic, reno, bbr, bbr3 |  | docs |
+
+### proxy-realm-opts — Hysteria2 realm option (Hysteria2 realm 选项), 6 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `enable` | bool |  |  | docs |
+| `server-url` | str | format: url |  | docs |
+| `token` | str |  |  | docs |
+| `realm-id` | str |  |  | docs |
+| `stun-servers` | list_str |  |  | docs |
+| `proxy` | str |  |  | docs |
+
+### proxy-amnezia — AmneziaWG option (AmneziaWG 选项), 1 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `version` | any |  |  | *unverified* |
+
+### proxy-masque — masque node field (masque 节点字段), 12 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `private-key` | str |  | yes | docs |
+| `public-key` | str |  | yes | docs |
+| `ip` | str | format: cidr |  | docs |
+| `ipv6` | str | format: cidr |  | docs |
+| `mtu` | int | range 576..9000 |  | docs |
+| `ip-stack` | dict |  |  | docs |
+| `remote-dns-resolve` | bool |  |  | docs |
+| `dns` | list_str |  |  | docs |
+| `congestion-controller` | str | one of: , cubic, reno, bbr, bbr3 |  | docs |
+| `bbr-profile` | str | one of: , standard, conservative, aggressive |  | docs |
+| `handshake-timeout` | int | range 0..86400 |  | docs |
+| `network` | str | one of: , quic, h2, h3-l4proxy |  | docs |
+
+### proxy-easytier — easytier node field (easytier 节点字段), 29 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `network-name` | str |  | yes | docs |
+| `network-secret` | str |  |  | docs |
+| `hostname` | str |  |  | docs |
+| `ipv4` | str | format: cidr |  | docs |
+| `dhcp` | bool |  |  | docs |
+| `peers` | list_str |  |  | docs |
+| `secure-mode` | bool |  |  | docs |
+| `local-private-key` | str |  |  | docs |
+| `local-public-key` | str |  |  | docs |
+| `listeners` | list_str |  |  | docs |
+| `no-listener` | bool |  |  | docs |
+| `mapped-listeners` | list_str |  |  | docs |
+| `exit-nodes` | list_str |  |  | docs |
+| `proxy-networks` | list_str | format: cidr |  | docs |
+| `instance-name` | str |  |  | docs |
+| `state-dir` | str |  |  | docs |
+| `accept-dns` | bool |  |  | docs |
+| `enable-exit-node` | bool |  |  | docs |
+| `enable-encryption` | bool |  |  | docs |
+| `encryption-algorithm` | str |  |  | docs |
+| `private-mode` | bool |  |  | docs |
+| `latency-first` | bool |  |  | docs |
+| `disable-p2p` | bool |  |  | docs |
+| `enable-kcp-proxy` | bool |  |  | docs |
+| `disable-kcp-input` | bool |  |  | docs |
+| `enable-quic-proxy` | bool |  |  | docs |
+| `disable-quic-input` | bool |  |  | docs |
+| `mtu` | int | range 576..9000 |  | docs |
+| `tld-dns-zone` | str |  |  | docs |
+
+### proxy-shadowquic — shadowquic node field (shadowquic 节点字段), 17 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `username` | str |  | yes | docs |
+| `password` | str |  | yes | docs |
+| `quic-versions` | list_str |  |  | docs |
+| `udp-over-stream` | bool |  |  | docs |
+| `zero-rtt` | bool |  |  | docs |
+| `keep-alive-interval` | int | range 0..86400000 |  | docs |
+| `congestion-controller` | str | one of: , cubic, new_reno, bbr |  | docs |
+| `up` | any | format: bandwidth |  | docs |
+| `down` | any | format: bandwidth |  | docs |
+| `cwnd` | int | range 0..1000000 |  | docs |
+| `bbr-profile` | str | one of: , standard, conservative, aggressive |  | docs |
+| `max-datagram-frame-size` | int | range 0..65535 |  | docs |
+| `max-open-streams` | int | range 0..1000000 |  | docs |
+| `recv-window-conn` | int | range 0..1073741824 |  | docs |
+| `recv-window` | int | range 0..1073741824 |  | docs |
+| `disable-mtu-discovery` | bool |  |  | docs |
+| `jls-opts` | dict |  |  | docs |
+
+### proxy-sudoku — sudoku node field (sudoku 节点字段), 10 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `key` | str |  | yes | docs |
+| `aead-method` | str | one of: , chacha20-poly1305, aes-128-gcm, none |  | docs |
+| `padding-min` | int | range 0..100 |  | docs |
+| `padding-max` | int | range 0..100 |  | docs |
+| `table-type` | str | one of: , prefer_ascii, prefer_entropy, up_ascii_down_entropy, up_entropy_down_ascii |  | docs |
+| `custom-table` | str |  |  | docs |
+| `custom-tables` | list_str |  |  | docs |
+| `multiplex` | str | one of: , off, auto, on |  | docs |
+| `httpmask` | dict |  |  | docs |
+| `enable-pure-downlink` | bool |  |  | docs |
+
+### proxy-httpmask — Sudoku httpmask option (Sudoku httpmask 选项), 6 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `disable` | bool |  |  | docs |
+| `mode` | str | one of: , legacy, stream, poll, auto, ws |  | docs |
+| `tls` | bool |  |  | docs |
+| `host` | str |  |  | docs |
+| `path-root` | str |  |  | docs |
+| `multiplex` | str | one of: , off, auto, on |  | docs |
+
+### proxy-trusttunnel — trusttunnel node field (trusttunnel 节点字段), 9 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `username` | str |  |  | docs |
+| `password` | str |  |  | docs |
+| `health-check` | bool |  |  | docs |
+| `quic` | bool |  |  | docs |
+| `congestion-controller` | str |  |  | docs |
+| `bbr-profile` | str | one of: , standard, conservative, aggressive |  | docs |
+| `max-connections` | int | range 0..100000 |  | docs |
+| `min-streams` | int | range 0..100000 |  | docs |
+| `max-streams` | int | range 0..100000 |  | docs |
+
+### proxy-zerotier — zerotier node field (zerotier 节点字段), 18 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `network` | str |  | yes | docs |
+| `state-dir` | str |  |  | docs |
+| `identity-secret` | str |  |  | docs |
+| `planet` | str |  |  | docs |
+| `mtu` | int | range 576..9000 |  | docs |
+| `physical-mtu` | int | range 510..10324 |  | docs |
+| `ip-stack` | dict |  |  | docs |
+| `primary-port` | int | range 0..65535 |  | docs |
+| `secondary-port` | int | range -1..65535 |  | docs |
+| `tcp-fallback-mode` | str | one of: , auto, force, disable |  | docs |
+| `tcp-fallback-relay` | str | format: hostport |  | docs |
+| `remote-trace-target` | str |  |  | docs |
+| `remote-trace-level` | int | one of: 0, 10, 15, 20, 30 |  | docs |
+| `low-bandwidth` | bool |  |  | docs |
+| `encrypted-hello` | bool |  |  | docs |
+| `orbit` | list |  |  | docs |
+| `remote-dns-resolve` | bool |  |  | docs |
+| `dns` | list_str |  |  | docs |
+
+### proxy-tailscale — tailscale node field (tailscale 节点字段), 8 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `hostname` | str |  |  | docs |
+| `auth-key` | str |  |  | docs |
+| `control-url` | str | format: url |  | docs |
+| `state-dir` | str |  |  | docs |
+| `ephemeral` | bool |  |  | docs |
+| `accept-routes` | bool |  |  | docs |
+| `exit-node` | str |  |  | docs |
+| `exit-node-allow-lan-access` | bool |  |  | docs |
+
+### proxy-openvpn — openvpn node field (openvpn 节点字段), 25 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `proto` | str | one of: , udp, tcp |  | docs |
+| `username` | str |  |  | docs |
+| `password` | str |  |  | docs |
+| `cert` | str |  |  | docs |
+| `key` | str |  |  | docs |
+| `tls-auth` | str |  |  | docs |
+| `key-direction` | any | one of: , 0, 1, 0, 1 |  | docs |
+| `ca` | str |  | yes | docs |
+| `tls-crypt` | str |  |  | docs |
+| `tls-crypt-v2` | str |  |  | docs |
+| `peer-info` | dict |  |  | docs |
+| `ping` | int | range 0..86400 |  | docs |
+| `ping-restart` | int | range 0..86400 |  | docs |
+| `tran-window` | int | range 0..86400 |  | docs |
+| `handshake-timeout` | int | range 0..86400 |  | docs |
+| `dev` | str | one of: , tun |  | docs |
+| `cipher` | str | one of: , AES-128-GCM, AES-256-GCM, AES-128-CBC, AES-256-CBC, CHACHA20-POLY1305, AES-CBC |  | docs |
+| `data-ciphers` | list_str |  |  | docs |
+| `data-ciphers-fallback` | str |  |  | docs |
+| `auth` | str | one of: , MD5, SHA1, SHA256, SHA384, SHA512 |  | docs |
+| `comp-lzo` | str | one of: , yes, no, adaptive |  | docs |
+| `mtu` | int | range 576..9000 |  | docs |
+| `ip-stack` | dict |  |  | docs |
+| `remote-dns-resolve` | bool |  |  | docs |
+| `dns` | list_str |  |  | docs |
+
+### provider-override — provider override field (节点订阅覆盖字段), 12 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `skip-cert-verify` | bool |  |  | docs |
+| `name-cert-verify` | str |  |  | docs |
+| `dialer-proxy` | str |  |  | docs |
+| `interface-name` | str |  |  | docs |
+| `routing-mark` | int | range 0..4294967295 |  | docs |
+| `ip-version` | str | one of: dual, ipv4, ipv6, ipv4-prefer, ipv6-prefer |  | docs |
+| `proxy-name` | str |  |  | *unverified* |
+| `udp` | bool |  |  | *unverified* |
+| `tfo` | bool |  |  | *unverified* |
+| `mptcp` | bool |  |  | *unverified* |
+| `additional-prefix` | str |  |  | *unverified* |
+| `additional-suffix` | str |  |  | *unverified* |
+
+### tuic-server — TUIC server field (TUIC 服务端字段), 11 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `enable` | bool |  |  | docs |
+| `listen` | str | format: hostport |  | docs |
+| `token` | list_str |  |  | docs |
+| `users` | dict |  |  | docs |
+| `certificate` | str |  |  | docs |
+| `private-key` | str |  |  | docs |
+| `congestion-controller` | str | one of: , cubic, new_reno, bbr |  | *unverified* |
+| `max-idle-time` | int | range 0..86400000 |  | *unverified* |
+| `authentication-timeout` | int | range 0..86400000 |  | *unverified* |
+| `alpn` | list_str |  |  | *unverified* |
+| `max-udp-relay-packet-size` | int | range 576..65535 |  | *unverified* |
+
+### listener-hysteria2 — hysteria2 listener field (hysteria2 入站监听字段), 8 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `up` | any | format: bandwidth |  | docs |
+| `down` | any | format: bandwidth |  | docs |
+| `ignore-client-bandwidth` | bool |  |  | docs |
+| `obfs` | str | one of: , salamander, gecko |  | docs |
+| `obfs-password` | str |  |  | docs |
+| `masquerade` | str |  |  | docs |
+| `bbr-profile` | str | one of: , standard, conservative, aggressive |  | docs |
+| `realm-opts` | dict |  |  | docs |
+
+### listener-sudoku — sudoku listener field (sudoku 入站监听字段), 11 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `key` | str |  |  | docs |
+| `aead-method` | str | one of: , chacha20-poly1305, aes-128-gcm, none |  | docs |
+| `padding-min` | int | range 0..100 |  | docs |
+| `padding-max` | int | range 0..100 |  | docs |
+| `table-type` | str | one of: , prefer_ascii, prefer_entropy, up_ascii_down_entropy, up_entropy_down_ascii |  | docs |
+| `custom-table` | str |  |  | docs |
+| `custom-tables` | list_str |  |  | docs |
+| `httpmask` | dict |  |  | docs |
+| `handshake-timeout` | int | range 0..86400 |  | docs |
+| `disable-http-mask` | bool |  |  | *unverified* |
+| `http-mask-mode` | str |  |  | *unverified* |
+
+### listener-trusttunnel — trusttunnel listener field (trusttunnel 入站监听字段), 3 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `network` | list_str |  |  | docs |
+| `congestion-controller` | str |  |  | docs |
+| `bbr-profile` | str | one of: , standard, conservative, aggressive |  | docs |
+
+### listener-vless — vless listener field (vless 入站监听字段), 3 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | list |  |  | docs |
+| `decryption` | str |  |  | *unverified* |
+| `reality-opts` | dict |  |  | *unverified* |
+
+### listener-vmess — vmess listener field (vmess 入站监听字段), 1 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | list |  |  | *unverified* |
+
+### listener-trojan — trojan listener field (trojan 入站监听字段), 1 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | list |  |  | *unverified* |
+
+### listener-anytls — anytls listener field (anytls 入站监听字段), 1 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | dict |  |  | *unverified* |
+
+### listener-snell — snell listener field (snell 入站监听字段), 3 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `psk` | str |  |  | *unverified* |
+| `version` | int | one of: 1, 2, 3, 4, 5, 6 |  | *unverified* |
+| `obfs-opts` | dict |  |  | *unverified* |
+
+### listener-mieru — mieru listener field (mieru 入站监听字段), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | list |  |  | *unverified* |
+| `transport` | str |  |  | *unverified* |
+
+### listener-shadowquic — shadowquic listener field (shadowquic 入站监听字段), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | dict |  |  | *unverified* |
+| `congestion-controller` | str |  |  | *unverified* |
+
+### listener-tuic — tuic listener field (tuic 入站监听字段), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `users` | dict |  |  | *unverified* |
+| `congestion-controller` | str |  |  | *unverified* |
+
+### listener-shadowsocks — shadowsocks listener field (shadowsocks 入站监听字段), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `cipher` | str |  |  | *unverified* |
+| `password` | str |  |  | *unverified* |
+
+### listener-ss — ss listener field (ss 入站监听字段), 2 fields
+
+| field | kind | enum / range / format | required | verified |
+|---|---|---|---|---|
+| `cipher` | str |  |  | *unverified* |
+| `password` | str |  |  | *unverified* |
 
 ## Explicit cross-field checks
 
@@ -752,3 +1288,11 @@ hysteria2, tuic, wireguard, snell, socks5, http, ssh, mieru, anytls
 | `mihomo/tunnel-address-public` | warn | Tunnel listens on all interfaces |
 | `mihomo/tunnel-proxy-undefined` | warn | Tunnel proxy does not exist |
 | `mihomo/tunnel-network-missing` | info | Tunnel has no network |
+| `mihomo/proxy-sudoku-padding-order` | warn | Sudoku padding-min is above padding-max |
+| `mihomo/proxy-sudoku-custom-table-invalid` | warn | Sudoku custom-table shape is wrong |
+| `mihomo/proxy-trusttunnel-streams-conflict` | warn | TrustTunnel max-streams conflicts with connection limits |
+| `mihomo/proxy-smux-streams-conflict` | warn | smux max-streams conflicts with connection limits |
+| `mihomo/proxy-openvpn-no-auth` | warn | OpenVPN node has no authentication |
+| `mihomo/proxy-openvpn-tls-wrap-conflict` | warn | OpenVPN tls-auth/tls-crypt/tls-crypt-v2 conflict |
+| `mihomo/proxy-masque-h3-l4proxy-udp` | info | MASQUE h3-l4proxy does not carry UDP |
+| `mihomo/proxy-zerotier-network-invalid` | warn | ZeroTier network ID shape is wrong |

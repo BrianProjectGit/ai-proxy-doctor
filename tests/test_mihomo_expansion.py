@@ -105,6 +105,43 @@ def place(spec, value=MISSING):
     if sec == "proxy-provider":
         return {"proxy-providers": {"pp": item(
             {"type": "http", "url": "https://example.com/sub"})}}
+    if sec in ("tuic-server",):
+        return {sec: item({})}
+    if sec == "provider-override":
+        return {"proxy-providers": {"pp": {
+            "type": "http", "url": "https://example.com/sub",
+            "override": item({})}}}
+    _nested = {
+        "proxy-http-opts": "http-opts", "proxy-h2-opts": "h2-opts",
+        "proxy-xhttp-opts": "xhttp-opts", "proxy-mkcp-opts": "mkcp-opts",
+        "proxy-mekya-opts": "mekya-opts", "proxy-ech-opts": "ech-opts",
+        "proxy-shadow-tls-opts": "shadow-tls-opts",
+        "proxy-restls-opts": "restls-opts", "proxy-jls-opts": "jls-opts",
+        "proxy-smux": "smux", "proxy-ip-stack": "ip-stack",
+        "proxy-httpmask": "httpmask", "proxy-realm-opts": "realm-opts",
+        "proxy-amnezia": "amnezia-wg-option",
+    }
+    if sec in _nested:
+        return {"proxies": [P(ptype="vless",
+                              uuid="11111111-2222-4333-8444-555555555555",
+                              **{_nested[sec]: item({})})]}
+    if sec == "proxy-xhttp-reuse":
+        return {"proxies": [P(ptype="vless",
+                              uuid="11111111-2222-4333-8444-555555555555",
+                              **{"xhttp-opts": {"reuse-settings": item({})}})]}
+    if sec == "proxy-xhttp-download":
+        return {"proxies": [P(ptype="vless",
+                              uuid="11111111-2222-4333-8444-555555555555",
+                              **{"xhttp-opts": {
+                                  "download-settings": item({})}})]}
+    if sec == "proxy-smux-brutal":
+        return {"proxies": [P(ptype="vless",
+                              uuid="11111111-2222-4333-8444-555555555555",
+                              **{"smux": {"brutal-opts": item({})}})]}
+    if sec.startswith("listener-"):
+        return {"listeners": [item({"name": "in1",
+                                    "type": sec[len("listener-"):],
+                                    "port": 1080, "listen": "127.0.0.1"})]}
     if sec.startswith("proxy-"):
         return {"proxies": [item(P(ptype=sec[len("proxy-"):]))]}
     if sec == "group":
@@ -607,6 +644,30 @@ EXPLICIT_CASES = {
         "tcp,127.0.0.1:5353,8.8.8.8:53,NOPE"]),
     "mihomo/tunnel-network-missing": cfg(tunnels=[
         {"address": "127.0.0.1:5353", "target": "8.8.8.8:53"}]),
+    # coverage pass 2026-12-14: newer proxy types
+    "mihomo/proxy-sudoku-padding-order": cfg(proxies=[
+        P(ptype="sudoku", key="k", **{"padding-min": 50,
+                                      "padding-max": 10})]),
+    "mihomo/proxy-sudoku-custom-table-invalid": cfg(proxies=[
+        P(ptype="sudoku", key="k", **{"custom-table": "abc"})]),
+    "mihomo/proxy-trusttunnel-streams-conflict": cfg(proxies=[
+        P(ptype="trusttunnel", **{"max-streams": 4,
+                                  "max-connections": 2})]),
+    "mihomo/proxy-smux-streams-conflict": cfg(proxies=[
+        P(ptype="vless", uuid=UUID,
+          smux={"enabled": True, "max-streams": 4,
+                "max-connections": 2})]),
+    "mihomo/proxy-openvpn-no-auth": cfg(proxies=[
+        P(ptype="openvpn", ca="ca.pem")]),
+    "mihomo/proxy-openvpn-tls-wrap-conflict": cfg(proxies=[
+        P(ptype="openvpn", ca="ca.pem", username="u",
+          password="fake-password-1",
+          **{"tls-auth": "a", "tls-crypt": "b"})]),
+    "mihomo/proxy-masque-h3-l4proxy-udp": cfg(proxies=[
+        P(ptype="masque", udp=True, network="h3-l4proxy",
+          **{"private-key": "k", "public-key": "k"})]),
+    "mihomo/proxy-zerotier-network-invalid": cfg(proxies=[
+        {"name": "zt", "type": "zerotier", "network": "not-hex"}]),
 }
 
 
@@ -724,6 +785,32 @@ class FuzzTest(unittest.TestCase):
                 except ValueError:
                     continue
                 audit_mihomo(config)  # must not raise
+
+
+class CoveragePassTest(unittest.TestCase):
+    """2026-12-14 docs-coverage additions."""
+
+    def test_overlay_types_need_no_server_or_port(self):
+        for proxy in (
+                {"name": "et", "type": "easytier",
+                 "network-name": "net"},
+                {"name": "zt", "type": "zerotier",
+                 "network": "8056c2e21c000001"},
+                {"name": "ts", "type": "tailscale"}):
+            found = codes(cfg(proxies=[proxy]))
+            self.assertNotIn("mihomo/proxy-server-missing", found, proxy)
+            self.assertNotIn("mihomo/proxy-port-missing", found, proxy)
+
+    def test_dns_fake_ip_range_format(self):
+        found = codes(cfg(dns={"enable": True,
+                               "fake-ip-range": "not-a-cidr",
+                               "nameserver": ["223.5.5.5"]}))
+        self.assertIn("mihomo/dns-fake-ip-range-invalid", found)
+
+    def test_rematch_name_rule_type_known(self):
+        found = codes(cfg(rules=["REMATCH-NAME,node-1,DIRECT",
+                                 "MATCH,DIRECT"]))
+        self.assertNotIn("mihomo/rule-type-unknown", found)
 
 
 if __name__ == "__main__":

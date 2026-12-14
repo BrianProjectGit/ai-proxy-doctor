@@ -1,0 +1,302 @@
+# 官方文档覆盖矩阵
+
+2026-12-14 逐页爬取/抓取各核心官方文档，与 `docs/field-inventory-*.md`
+对比后整理。本轮同时把发现的缺失字段补进清单，并为可直接落地的字段
+新增数据驱动检查（英文 + 简体中文文案 + 测试）。
+
+## 口径（先读这一段，否则百分比没有意义）
+
+- **字段** = 某个具体上下文（context/section）里文档记载的配置键。
+  同名字段出现在不同上下文（如不同代理类型）分别计数，因为校验
+  上下文不同。
+- **已清单** = 字段已进入对应 `field-inventory-*.md`（含分组行；
+  分组行展开后真实字段数更高，文中会注明）。
+- **有检查** = 字段至少有一条可执行检查（类型/枚举/范围/格式/
+  必填/跨字段语义）。仅被识别（如 Xray 未知字段 INFO 提示）不算
+  语义检查，单独注明。
+- **覆盖率**给两个数：清单覆盖率（已清单 ÷ 文档字段）和检查覆盖率
+  （有检查 ÷ 文档字段）。分母能精确枚举时给精确值；文档是
+  JS 渲染、只能靠搜索摘要/sitemap 枚举时给估算并注明分母口径，
+  不冒充 100%。
+- 别名/旧拼写（如 Xray `clients`/`users`、mihomo TUN
+  `route-address-set` 与 `include-address-set`）单独计数并注明。
+- 未知/新版字段一律 warn/info，不报 error，避免新版核心被误杀。
+
+## 汇总
+
+| 核心 | 文档页（已枚举） | 文档字段（分母口径） | 已清单 | 有检查 | 清单覆盖率 | 检查覆盖率 |
+|---|---|---:|---:|---:|---:|---:|
+| sing-box | 约 109（sitemap 镜像约 102 + 1.14/1.15 新页） | 清单行 377（分组行，展开更高）+ 缺口 | 377 行 | 459 条检查（346 数据驱动 + 113 原有） | 约 90–95%（估算） | 约 85%（估算） |
+| mihomo | 约 78 个配置页（mkdocs 导航） | 约 720（估算：673 已清单 + 已知缺口约 47） | 673 | 673（每个已清单字段都有生成检查）+ 186 跨字段 | 约 93%（估算） | 约 93%（估算） |
+| Xray | 66 个配置页（llms-full.txt） | 505 已清单 + 缺口约 75 ≈ 580（估算） | 505（88 上下文，328 个不同字段名） | 350 个字段有规格检查；505 全部有未知字段识别 | 约 87%（估算） | 约 60% 语义 / 87% 含识别 |
+| Hysteria2 | 2 个完整配置页（服务端/客户端）+ 高级页 | 127 行（分组行，展开更高） | 127 行 | 123 条检查代码 | 约 98–100%（完整配置页口径） | 约 95%（估算） |
+| TUIC | 参考实现 client/server README + 安装器样本 | 37 行（含 fork/面板拼写） | 37 行 | 66 条检查代码 | 参考实现口径约 95%（估算） | 约 90%（估算） |
+| WireGuard | quickstart + wg(8) + wg-quick(8) | 17（展开计数） | 17 | 65 条检查代码 | 100%（wg+wg-quick 口径） | 100% |
+
+验证结果（2026-12-14 本轮结束时）：全量测试 240 个全部通过
+（`PYTHONPATH=src python3 -m unittest discover -s tests`）；
+`examples/samples/` 19 个样本逐个运行 CLI 退出码均为 0（0 errors）。
+未推送、未改版本号。
+
+---
+
+## sing-box（sing-box.sagernet.org）
+
+- 文档页：配置索引、DNS rule/rule-action、endpoint 索引及
+  openvpn-client/openvpn-server/openconnect、DNS server
+  （openvpn/openconnect/ikev2/tailscale）、service 索引及
+  ssm-api/ccm/ocm/hysteria-realm、hysteria2 入站/出站、changelog、
+  migration 等。站点 JS 渲染，直接抓取只返回标题，证据为官方页
+  搜索摘要 + sitemap 镜像
+  （https://forgejo.acnas.net/libs/sing-box/raw/branch/docs/sitemap.xml，
+  lastmod 2026-05-31，早于部分 1.14/1.15 页面）。因此分母是估算，
+  不宣称 100%。
+- 来源（节选）：
+  - https://sing-box.sagernet.org/configuration/
+  - https://sing-box.sagernet.org/configuration/dns/rule/
+  - https://sing-box.sagernet.org/configuration/dns/rule_action/
+  - https://sing-box.sagernet.org/configuration/endpoint/
+  - https://sing-box.sagernet.org/configuration/endpoint/openvpn-client/
+  - https://sing-box.sagernet.org/configuration/endpoint/openvpn-server/
+  - https://sing-box.sagernet.org/configuration/endpoint/openconnect/
+  - https://sing-box.sagernet.org/configuration/dns/server/openvpn/
+  - https://sing-box.sagernet.org/configuration/dns/server/openconnect/
+  - https://sing-box.sagernet.org/configuration/dns/server/ikev2/
+  - https://sing-box.sagernet.org/configuration/dns/server/tailscale/
+  - https://sing-box.sagernet.org/configuration/service/hysteria-realm/
+  - https://sing-box.sagernet.org/configuration/service/ccm/
+  - https://sing-box.sagernet.org/configuration/service/ocm/
+  - https://sing-box.sagernet.org/configuration/inbound/hysteria2/
+  - https://sing-box.sagernet.org/configuration/outbound/hysteria2/
+  - https://sing-box.sagernet.org/changelog/
+  - https://sing-box.sagernet.org/migration/
+
+### 本轮已补
+
+- 顶层 `$schema` 入清单 + 类型检查。
+- DNS server 类型 `ikev2` 识别；`openvpn`/`openconnect`/`ikev2`
+  服务器 `endpoint` 必填/未定义、`accept_default_resolvers`/
+  `accept_search_domain` 布尔类型检查。
+- DNS rule 动作 `evaluate`/`respond` 识别（此前会被误报未知动作）；
+  `evaluate` 的 `server` 必填/未定义；`match_response` 无前置
+  `evaluate`；`response_*` 无 `match_response`。
+- Hysteria Realm service：`users` 必填、每用户 `name`/`token` 必填。
+- hysteria2 入站/出站 `realm` 对象：`server_url`/`realm_id` 必填、
+  `ip_version` 4|6、`stun_servers` host:port、出站 realm 与
+  `server`/`server_port`/`server_ports` 冲突。
+- OpenVPN endpoint 基础：`mode` 枚举、client `server` 必填；
+  OpenConnect：`flavor` 枚举、`server` 必填且须 https。
+- 清单新增覆盖行：`race`/`speculative`/`domain_label_count`/
+  `search_domain_available`/`source_mac_address`/`source_hostname`/
+  `dns_server_address`/`dns_search_domain`、hysteria2
+  `bbr_profile`/`disable_chrome_parrot`/gecko 包大小/
+  `hop_interval_max` 等。
+
+### 剩余缺口
+
+| 缺口 | 原因 | 来源 |
+|---|---|---|
+| `ccm`/`ocm` service 字段 | JS 渲染，摘要仅确认存在/用途，字段未提取 | https://sing-box.sagernet.org/configuration/service/ccm/ 、https://sing-box.sagernet.org/configuration/service/ocm/ |
+| `masque-client`/`masque-server` endpoint 字段 | 同上 | https://sing-box.sagernet.org/configuration/endpoint/ |
+| bridge/snell/tailcat/cloudflared 每字段 | 同上，仅识别类型 | https://sing-box.sagernet.org/configuration/ |
+| OpenVPN server `push`/路由/DNS 组、OpenConnect token 等深层字段 | 字段名未完整提取，只做了基础检查 | https://sing-box.sagernet.org/configuration/endpoint/openvpn-server/ 、https://sing-box.sagernet.org/configuration/endpoint/openconnect/ |
+| `certificate` 顶层对象、`network_namespaces` 子字段 | 未提取 | https://sing-box.sagernet.org/configuration/ |
+| DNS `rcode`/`hosts`/`dhcp`/`mdns` 子字段、predefined 载荷 | 形状未验证 | https://sing-box.sagernet.org/configuration/dns/rule_action/ |
+| `race`/`speculative` 等已清单字段的语义检查 | 语义需结合规则顺序，暂只清单 | https://sing-box.sagernet.org/configuration/dns/rule/ |
+
+---
+
+## mihomo（wiki.metacubex.one）
+
+- 文档页：按官方 Meta-Docs `mkdocs.yml` 导航枚举约 78 个配置页
+  （general、DNS、sniff、inbound/port/TUN、listeners 各类型、
+  proxies common/TLS/transport/dialer-proxy/各类型、proxy-providers、
+  proxy-groups、rules、rule-providers、sub-rule、tunnels、NTP、
+  experimental），示例/手册/API 页不计入分母。
+- 已清单 673 个 section.field（其中 71 个标记 *unverified*，检查
+   capped 在 info/warn）；生成检查 962 + 跨字段 186 = 1148 条新检查，
+  加原有 15 条共 1163 条。
+- 来源（节选）：
+  - https://wiki.metacubex.one/en/example/conf/
+  - https://wiki.metacubex.one/en/config/general/
+  - https://wiki.metacubex.one/en/config/dns/
+  - https://wiki.metacubex.one/en/config/inbound/
+  - https://wiki.metacubex.one/en/config/inbound/tun/
+  - https://wiki.metacubex.one/en/config/rules/
+  - https://wiki.metacubex.one/en/config/proxies/
+  - https://wiki.metacubex.one/en/config/proxies/tls/
+  - https://wiki.metacubex.one/en/config/proxies/transport/
+  - https://wiki.metacubex.one/en/config/proxies/masque/
+  - https://wiki.metacubex.one/en/config/proxies/easytier/
+  - https://wiki.metacubex.one/en/config/proxies/shadowquic/
+  - https://wiki.metacubex.one/en/config/proxies/sudoku/
+  - https://wiki.metacubex.one/en/config/proxies/trusttunnel/
+  - https://wiki.metacubex.one/en/config/proxies/zerotier/
+  - https://wiki.metacubex.one/en/config/proxies/tailscale/
+  - https://wiki.metacubex.one/en/config/proxies/openvpn/
+  - https://wiki.metacubex.one/en/config/proxies/wg/
+  - https://wiki.metacubex.one/en/config/proxies/hysteria2/
+  - https://wiki.metacubex.one/en/config/proxy-providers/
+  - https://wiki.metacubex.one/en/config/inbound/listeners/hysteria2/
+  - https://wiki.metacubex.one/en/config/inbound/listeners/sudoku/
+  - https://wiki.metacubex.one/en/config/inbound/listeners/trusttunnel/
+  - https://raw.githubusercontent.com/MetaCubeX/Meta-Docs/main/mkdocs.yml
+
+### 本轮已补
+
+- 新代理类型整套字段：masque、easytier、shadowquic、sudoku
+  （含 httpmask）、trusttunnel、zerotier、tailscale、openvpn；
+  并修复 easytier/zerotier/tailscale 被误报缺 `server`/`port`。
+- 嵌套选项对象：http/h2/xhttp（含 reuse/download-settings）、
+  mkcp、mekya、ech、shadow-tls、restls、jls、smux（含 brutal）、
+  ip-stack、realm-opts、amnezia（仅 version，未验证）。
+- DNS `fake-ip-range`（此前只有 v6）；TUN `route-address(-set)`/
+  `route-exclude-address(-set)`、uid-range、mac、android-user；
+  规则类型 `REMATCH-NAME`。
+- provider `override`、快速入站 `inbound-tfo`/`inbound-mptcp`/
+  `ss-config`/`vmess-config`/`tuic-server`、listener 通用字段
+  （alpn/ech-key/client-auth/mux-option）与每类 listener 字段
+  （hysteria2/sudoku/trusttunnel 较完整，其余部分未验证）。
+- 8 条新跨字段检查：sudoku padding 顺序/custom-table 形状、
+  trusttunnel 与 smux streams 冲突、openvpn 无鉴权/TLS 包裹冲突、
+  masque h3-l4proxy+UDP、zerotier network ID 形状。
+
+### 剩余缺口
+
+| 缺口 | 原因 | 来源 |
+|---|---|---|
+| `tlsmirror-opts` 深层结构（约 15 字段） | 只加了 dict 级规格，未逐字段提取 | https://wiki.metacubex.one/en/config/proxies/tls/ |
+| AmneziaWG 子字段（`version` 之外） | 未提取 | https://wiki.metacubex.one/en/config/proxies/wg/ |
+| 多数 listener 类型的完整字段（vmess/vless/trojan/anytls/mieru/shadowquic/tuic/ss/tun） | 部分未验证/不完整 | https://wiki.metacubex.one/en/config/inbound/ |
+| 顶层 `hosts`、`sub-rules`、`rule-anchor` 字段级规格 | 有跨字段检查，无字段规格段 | https://wiki.metacubex.one/en/config/rules/ |
+| provider content、group built-in 页字段 | 未逐字段提取 | https://wiki.metacubex.one/en/config/proxy-providers/ |
+| restls carrier script 字段名、zerotier `orbit[]` 子字段、shadowquic `quic-versions` 逐项枚举 | 未捕获/只做列表类型 | https://wiki.metacubex.one/en/config/proxies/tls/ 、https://wiki.metacubex.one/en/config/proxies/zerotier/ 、https://wiki.metacubex.one/en/config/proxies/shadowquic/ |
+| TUN `include-address-set` 与 `route-address-set` 别名关系 | 两者都已清单，别名状态未确认 | https://wiki.metacubex.one/en/config/inbound/tun/ |
+
+---
+
+## Xray（xtls.github.io）
+
+- 文档页：https://xtls.github.io/llms-full.txt 全文 34,177 行，
+  按 `url: /config/` 计数 66 个配置页（含 features 与 deprecated
+  存根）。已清单 88 个上下文、505 个字段条目（328 个不同字段名）；
+  350 个字段有规格检查（349 个不同代码），100 条跨字段检查，
+  87 条未知字段 INFO 检查，加原有 16 条共 552 条 `xray/*` 代码。
+- 来源：
+  - https://xtls.github.io/en/config/
+  - https://xtls.github.io/llms-full.txt
+
+### 本轮已补
+
+- `env`：非对象、值非字符串、写在 env 里无效的变量
+  （`XRAY_JSON_STRICT`/`XRAY_LOCATION_CONFIG`/`GOGC` 等 7 个）。
+- `geodata` + `assets[]`：cron 5 段、outbound tag 未定义、
+  asset url 须 https 且 `.dat`/`.dat.gz`、file 须纯文件名。
+- hysteria/masque/tun 入站 settings（含 users/clients 子上下文）、
+  hysteria/masque 出站 settings。
+- `hysteriaSettings` + masquerade 对象、`masqueSettings`、
+  `finalmask` + 条目 + `quicParams` + `udpHop`、REALITY
+  `limitFallbackUpload/Download` 对象。
+- 散字段：burst `httpMethod`、tunnel `allowedNetwork`/`portMap`/
+  `address`/`rewriteAddress`/`userLevel`、http/socks `users` 别名、
+  shadowsocks `level`/`email`、mKCP `cwndMultiplier`/
+  `maxSendingWindow`、xhttp placement/headers、sockopt
+  `tcpFastOpen`/`v6only`/`V6Only`。
+- 跨字段：masque 无 TLS、masque+mux、hysteria 协议/传输不匹配、
+  finalmask 掩码类型未知（按 tcp/udp 方向分别校验）。
+- `present.py` 运行时从目录补齐新代码的双语文本（setdefault，
+  生成块优先），生成器未重跑也不会缺文案。
+
+### 剩余缺口
+
+| 缺口 | 原因 | 来源 |
+|---|---|---|
+| finalmask 每种掩码的 settings 内部字段（header-custom/proxy-protocol/fragment/sudoku/filter/mkcp-legacy/noise/salamander/xdns/xicmp/realm/udphop，约 40 字段） | 只清单到条目级 + 类型校验，内部未逐字段建模 | https://xtls.github.io/llms-full.txt |
+| masque `warp` 对象内部 | 只做 dict 类型检查 | https://xtls.github.io/llms-full.txt |
+| xhttp `xmux`/`downloadSettings` 内部 | 已清单字段名，内部未建模 | https://xtls.github.io/llms-full.txt |
+| sockopt `happyEyeballs`/`customSockopt` 内部 | 同上 | https://xtls.github.io/llms-full.txt |
+| freedom `fragment`/`noise`/`firewall[]` 内部 | 同上 | https://xtls.github.io/llms-full.txt |
+| `xdriveSettings` 内部 | 仅识别字段名 | https://xtls.github.io/llms-full.txt |
+
+---
+
+## Hysteria2（v2.hysteria.network / hy2.io）
+
+- 文档页：Full Server Config、Full Client Config 全文已读；
+  ACL/Mimic/Speed Test 等高级页定义的语法已包含在完整配置页中。
+  已清单 127 行（分组行，展开更高），123 条检查代码。
+- 来源：
+  - https://www.hy2.io/docs/advanced/Full-Server-Config/
+  - https://v2.hysteria.network/docs/advanced/Full-Client-Config
+
+### 本轮已补
+
+- 客户端 `realm.*` 行（此前只有服务端；客户端无
+  `heartbeatInterval`）。
+- `acl.rules[].outbound`/`match` 子字段行 +
+  `hysteria2/acl-rule-outbound-undefined` 检查（出站既不是
+  direct/reject 也不是已定义出站名）。
+
+### 剩余缺口
+
+- 完整配置页口径下基本无字段缺口；高级页（ACL 表达式语法、
+  Mimic、Speed Test、端口跳跃、流量统计、masquerade、realm、
+  ECH、gecko）的表达式级语法未逐项建模，只校验结构与关键值。
+  来源：https://v2.hysteria.network/docs/advanced/Full-Client-Config
+
+---
+
+## TUIC（GitHub 参考实现文档）
+
+- 文档页：参考实现 client/server README（经 docs.rs/lib.rs 镜像）
+  + 安装器样本配置。已清单 37 行，其中 6 行标记未验证
+  （fork/面板/mihomo 拼写，如 `restful_server`、`relay.sni`），
+  66 条检查代码。fork 的 TOML/ACL/RESTful/ACME/QUIC 段不与官方
+  参考实现混算。
+- 来源：
+  - https://docs.rs/crate/tuic-client/1.0.0-alpha0/source/README.md
+
+### 本轮已补
+
+- 无新增字段；本轮主要是口径澄清：官方参考字段与 fork/面板字段
+  分开计数，未验证行只产生 info/warn。
+
+### 剩余缺口
+
+| 缺口 | 原因 | 来源 |
+|---|---|---|
+| 参考实现 server README 全文逐字段枚举 | 本轮未完整打开，分母为参考+安装器口径 | https://docs.rs/crate/tuic-client/1.0.0-alpha0/source/README.md |
+| fork 字段（ACL/RESTful/ACME/QUIC 段） | 非官方参考实现，标记未验证 | 同上 |
+
+---
+
+## WireGuard（wireguard.com + man 页）
+
+- 文档页：wireguard.com quickstart 口径窄于 `wg(8)`+`wg-quick(8)`；
+  本矩阵用后者口径：Interface 12 字段（PrivateKey、ListenPort、
+  FwMark、Address、DNS、MTU、Table、PreUp、PostUp、PreDown、
+  PostDown、SaveConfig）+ Peer 5 字段（PublicKey、PresharedKey、
+  AllowedIPs、Endpoint、PersistentKeepalive）= 17 字段，全部已
+  清单且有检查（65 条代码）。清单文件里钩子 4 字段分组为 1 行，
+  故行数 14、展开 17。GUI/客户端专有键不计入。
+- 来源：
+  - https://www.man7.org/linux/man-pages/man8/wg-quick.8.html
+  - https://www.wireguard.com/quickstart/
+
+### 剩余缺口
+
+- 无（wg+wg-quick 口径 100%）。
+
+---
+
+## 本轮改动文件
+
+- 代码：`src/proxy_doctor/mihomo_fields.py`、`cores.py`（mihomo
+  嵌套/listener/override/tuic-server 接线 + 8 条跨字段检查 +
+  overlay 类型免 server/port）、`xray_checks.py`、`present.py`
+  （Xray 新代码文案运行时注册）、`field_defs.py`、`checks.py`
+  （sing-box）、`others_fields.py`（Hysteria2 ACL 出站检查）。
+- 测试：`tests/test_mihomo_expansion.py`、`test_xray_checks.py`、
+  `test_singbox_deep.py`、`test_others_expansion.py`。
+- 文档：本文件 + 四份 `field-inventory-*.md` 计数/字段表更新。
+- 未推送、未改版本号；样本保持 0 errors，全量 240 测试通过。

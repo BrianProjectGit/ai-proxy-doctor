@@ -9,6 +9,7 @@ core and a shared Finding/output layer:
 * hysteria2 -- this module (YAML; official client/server)
 * tuic      -- this module (JSON; reference client/server shapes)
 * wireguard -- this module (INI .conf; wg-quick)
+* shadowsocks / v2ray -- shadowsocks.py (JSON)
 
 Mihomo configs are YAML and proxy-doctor is zero-dependency, so this
 module carries a deliberately small YAML subset parser: indentation
@@ -30,7 +31,8 @@ from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
                             RULE_TYPES, SPECS, SS_CIPHERS,
                             SS_STREAM_CIPHERS, SSR_CIPHERS, TOP_LEVEL_KEYS)
 
-CORES = ("sing-box", "mihomo", "xray", "hysteria2", "tuic", "wireguard")
+CORES = ("sing-box", "mihomo", "xray", "hysteria2", "tuic", "wireguard",
+         "shadowsocks", "v2ray")
 
 
 # --------------------------------------------------------------------------- #
@@ -88,10 +90,18 @@ def detect_core(config: Any) -> str:
     dns = config.get("dns")
     if isinstance(dns, dict) and "enhanced-mode" in dns:
         return "mihomo"
+    from .shadowsocks import looks_like_shadowsocks, looks_like_v2ray
+    if looks_like_shadowsocks(config):
+        return "shadowsocks"
     for section in ("inbounds", "outbounds"):
         for item in _dicts(config.get(section)):
             if isinstance(item.get("protocol"), str):
-                return "xray"
+                # Ambiguous VMess/VLESS shapes are Xray; only strong
+                # V2Ray markers (mtproto, legacy detour/singular keys,
+                # QUIC transport, alterId > 0) detect as v2ray.
+                return "v2ray" if looks_like_v2ray(config) else "xray"
+    if looks_like_v2ray(config):
+        return "v2ray"
     routing = config.get("routing")
     if isinstance(routing, dict):
         for rule in _dicts(routing.get("rules")):
@@ -431,6 +441,16 @@ def _add_extra(sink: _Sink, extra) -> None:
         sink.add(sev[severity], code, message, path, fix)
 
 
+def _add_community(sink: _Sink, extra) -> None:
+    from .community_checks import DEFS
+    sev = {"error": Severity.ERROR, "warn": Severity.WARN,
+           "info": Severity.INFO}
+    for code, path, detail in extra:
+        severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
+        message = problem + (f" ({detail})" if detail else "")
+        sink.add(sev[severity], code, message, path, fix)
+
+
 def _finish(sink: _Sink) -> list[Finding]:
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return _enrich(sorted(sink.findings,
@@ -480,6 +500,8 @@ def audit_xray(config: Any) -> list[Finding]:
                 seen.add((finding.code, finding.path))
                 if len(sink.findings) < 2000:
                     sink.findings.append(finding)
+        from .community_checks import xray_extra as _community_xray
+        _add_community(sink, _community_xray(cfg))
     except Exception as exc:  # noqa: BLE001 - crash-proofing boundary
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -953,6 +975,11 @@ class _MihomoCtx:
         self.suppress_undefined = bool(self.proxy_providers)
 
 
+def _mihomo_community(sink: _Sink, cfg: dict) -> None:
+    from .community_checks import mihomo_extra
+    _add_community(sink, mihomo_extra(cfg))
+
+
 def audit_mihomo(config: Any) -> list[Finding]:
     sink = _Sink()
     if not isinstance(config, dict):
@@ -973,6 +1000,7 @@ def audit_mihomo(config: Any) -> list[Finding]:
         lambda: _mihomo_rules(sink, ctx),
         lambda: _mihomo_providers(sink, ctx),
         lambda: _mihomo_listeners_tunnels(sink, ctx),
+        lambda: _mihomo_community(sink, cfg),
     ]
     for group in groups:
         try:
@@ -1117,6 +1145,8 @@ def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
     tun = _dict_or_none(cfg.get("tun")) or {}
     if not ports and tun.get("enable") is not True and not ctx.listeners:
         _add(sink, "mihomo/no-inbound", "")
+    tuic_server = _dict_or_none(cfg.get("tuic-server"))
+    _run_specs(sink, "tuic-server", tuic_server, "tuic-server.")
     iptables = _dict_or_none(cfg.get("iptables")) or {}
     for key in ("redir-port", "tproxy-port"):
         value = cfg.get(key)
@@ -1475,7 +1505,7 @@ _PROXY_NETWORKS = {
     "trojan": {"tcp", "ws", "grpc", "http", "h2", ""},
 }
 _NO_SERVER_TYPES = {"direct", "reject", "pass", "dns", "rematch",
-                    "compatible"}
+                    "compatible", "easytier", "zerotier", "tailscale"}
 _PASSWORD_TYPES = {"ss", "ssr", "trojan", "hysteria2", "tuic", "anytls"}
 
 
@@ -1590,6 +1620,50 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
             if proxy.get("tls") is not True:
                 _add(sink, "mihomo/proxy-reality-without-tls",
                      f"{path}.reality-opts", f"{label}.")
+        for _key, _sec in (
+                ("http-opts", "proxy-http-opts"), ("h2-opts", "proxy-h2-opts"),
+                ("xhttp-opts", "proxy-xhttp-opts"),
+                ("mkcp-opts", "proxy-mkcp-opts"),
+                ("mekya-opts", "proxy-mekya-opts"),
+                ("ech-opts", "proxy-ech-opts"),
+                ("shadow-tls-opts", "proxy-shadow-tls-opts"),
+                ("restls-opts", "proxy-restls-opts"),
+                ("jls-opts", "proxy-jls-opts"), ("smux", "proxy-smux"),
+                ("ip-stack", "proxy-ip-stack"),
+                ("httpmask", "proxy-httpmask"),
+                ("realm-opts", "proxy-realm-opts"),
+                ("amnezia-wg-option", "proxy-amnezia")):
+            _obj = _dict_or_none(proxy.get(_key))
+            if _obj is not None:
+                _run_specs(sink, _sec, _obj, f"{path}.{_key}.")
+        _xhttp = _dict_or_none(proxy.get("xhttp-opts")) or {}
+        for _key, _sec in (("reuse-settings", "proxy-xhttp-reuse"),
+                           ("download-settings", "proxy-xhttp-download")):
+            _obj = _dict_or_none(_xhttp.get(_key))
+            if _obj is not None:
+                _run_specs(sink, _sec, _obj,
+                           f"{path}.xhttp-opts.{_key}.")
+        _dl = _dict_or_none(_xhttp.get("download-settings")) or {}
+        _dl_reuse = _dict_or_none(_dl.get("reuse-settings"))
+        if _dl_reuse is not None:
+            _run_specs(sink, "proxy-xhttp-reuse", _dl_reuse,
+                       f"{path}.xhttp-opts.download-settings."
+                       "reuse-settings.")
+        _smux = _dict_or_none(proxy.get("smux")) or {}
+        _brutal = _dict_or_none(_smux.get("brutal-opts"))
+        if _brutal is not None:
+            _run_specs(sink, "proxy-smux-brutal", _brutal,
+                       f"{path}.smux.brutal-opts.")
+        if _smux.get("max-streams") is not None and (
+                _smux.get("max-connections") is not None
+                or _smux.get("min-streams") is not None):
+            _add(sink, "mihomo/proxy-smux-streams-conflict",
+                 f"{path}.smux", f"{label}.")
+        _mekya = _dict_or_none(proxy.get("mekya-opts")) or {}
+        _kcp = _dict_or_none(_mekya.get("kcp"))
+        if _kcp is not None:
+            _run_specs(sink, "proxy-mkcp-opts", _kcp,
+                       f"{path}.mekya-opts.kcp.")
         _mihomo_proxy_type_semantics(sink, proxy, ptype, path, label)
     # dialer-proxy cycles
     for start in dialer_edges:
@@ -1739,6 +1813,46 @@ def _mihomo_proxy_type_semantics(sink: _Sink, proxy: dict, ptype: str,
         if proxy.get("client-metadata"):
             _add(sink, "mihomo/proxy-anytls-client-metadata",
                  f"{path}.client-metadata", f"{label}.")
+    elif ptype == "sudoku":
+        pmin, pmax = proxy.get("padding-min"), proxy.get("padding-max")
+        if isinstance(pmin, int) and isinstance(pmax, int) \
+                and pmin > pmax:
+            _add(sink, "mihomo/proxy-sudoku-padding-order",
+                 f"{path}.padding-min",
+                 f"{label} padding-min {pmin} > padding-max {pmax}.")
+        table = proxy.get("custom-table")
+        if isinstance(table, str) and table and not (
+                len(table) == 8 and table.count("x") == 2
+                and table.count("p") == 2 and table.count("v") == 4):
+            _add(sink, "mihomo/proxy-sudoku-custom-table-invalid",
+                 f"{path}.custom-table", f"{label} table {table!r}.")
+    elif ptype == "trusttunnel":
+        if proxy.get("max-streams") is not None and (
+                proxy.get("max-connections") is not None
+                or proxy.get("min-streams") is not None):
+            _add(sink, "mihomo/proxy-trusttunnel-streams-conflict",
+                 path, f"{label}.")
+    elif ptype == "openvpn":
+        if not (proxy.get("username") and proxy.get("password")) \
+                and not (proxy.get("cert") and proxy.get("key")):
+            _add(sink, "mihomo/proxy-openvpn-no-auth", path, f"{label}.")
+        wraps = [k for k in ("tls-auth", "tls-crypt", "tls-crypt-v2")
+                 if proxy.get(k)]
+        if len(wraps) > 1:
+            _add(sink, "mihomo/proxy-openvpn-tls-wrap-conflict",
+                 path, f"{label} sets {', '.join(wraps)}.")
+    elif ptype == "masque":
+        if str(proxy.get("network", "")).lower() == "h3-l4proxy" \
+                and proxy.get("udp") is True:
+            _add(sink, "mihomo/proxy-masque-h3-l4proxy-udp",
+                 f"{path}.network", f"{label}.")
+    elif ptype == "zerotier":
+        net = proxy.get("network")
+        if net is not None and not (
+                isinstance(net, str)
+                and re.fullmatch(r"[0-9A-Fa-f]{16}", net.strip())):
+            _add(sink, "mihomo/proxy-zerotier-network-invalid",
+                 f"{path}.network", f"{label} network {net!r}.")
 
 
 def _mihomo_groups(sink: _Sink, ctx: _MihomoCtx) -> None:
@@ -2131,6 +2245,10 @@ def _mihomo_providers(sink: _Sink, ctx: _MihomoCtx) -> None:
             _add(sink, "mihomo/proxy-provider-proxy-undefined",
                  f"{path}.proxy",
                  f"Proxy provider '{name}' downloads through '{proxy}'.")
+        override = _dict_or_none(provider.get("override"))
+        if override is not None:
+            _run_specs(sink, "provider-override", override,
+                       f"{path}.override.")
         health = _dict_or_none(provider.get("health-check"))
         if health is not None:
             _run_specs(sink, "provider-health-check", health,
@@ -2206,6 +2324,14 @@ def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
                  f"listeners[{i}] is written as {_type_name(listener)}.")
             continue
         _run_specs(sink, "listener", listener, f"{path}.")
+        _ltype0 = str(listener.get("type", "")).lower()
+        if f"listener-{_ltype0}" in _SPECS_BY_SECTION:
+            _run_specs(sink, f"listener-{_ltype0}", listener, f"{path}.")
+        for _key, _sec in (("httpmask", "proxy-httpmask"),
+                           ("realm-opts", "proxy-realm-opts")):
+            _obj = _dict_or_none(listener.get(_key))
+            if _obj is not None:
+                _run_specs(sink, _sec, _obj, f"{path}.{_key}.")
         name = _name_of(listener)
         if name is not None:
             if name in seen:
@@ -2424,6 +2550,8 @@ def audit_hysteria2(config: Any) -> list[Finding]:
         _hy2_common(sink, cfg)
         from .others_fields import hy2_extra
         _add_extra(sink, hy2_extra(cfg, is_client))
+        from .community_checks import hy2_extra as _community_hy2
+        _add_community(sink, _community_hy2(cfg, is_client))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -2761,6 +2889,8 @@ def audit_tuic(config: Any) -> list[Finding]:
             is_client = False
         from .others_fields import tuic_extra
         _add_extra(sink, tuic_extra(cfg, is_client))
+        from .community_checks import tuic_extra as _community_tuic
+        _add_community(sink, _community_tuic(cfg, is_client))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "
@@ -3008,6 +3138,8 @@ def audit_wireguard(config: Any) -> list[Finding]:
         dups = config.get("_duplicates")
         _add_extra(sink, wg_extra(
             iface, peers, dups if isinstance(dups, list) else None))
+        from .community_checks import wg_extra as _community_wg
+        _add_community(sink, _community_wg(iface, peers))
     except Exception as exc:  # noqa: BLE001
         sink.add(Severity.ERROR, "config/check-failed",
                  f"Part of this config could not be checked "

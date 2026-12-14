@@ -918,6 +918,62 @@ CASES.update({
         "route": {"rule_set": [{"type": "inline", "tag": "rs",
                                 "rules": [{"domain": ["x.com"]}]}],
                   "final": "direct"}},
+    # coverage pass 2026-12-14
+    "config/schema-not-string": {"$schema": 123},
+    "dns/endpoint-server-endpoint-required": SRV(type="openvpn"),
+    "dns/endpoint-server-endpoint-undefined": SRV(
+        type="ikev2", endpoint="nope"),
+    "dns/endpoint-server-accept-type": {
+        "endpoints": [{"type": "openvpn-client", "tag": "vpn",
+                       "server": "vpn.example.com"}],
+        "dns": {"servers": [{"type": "openvpn", "tag": "d",
+                             "endpoint": "vpn",
+                             "accept_default_resolvers": "yes"}],
+                "final": "d"}},
+    "dns/rule-evaluate-no-server": DRULE(
+        domain=["example.com"], action="evaluate"),
+    "dns/rule-evaluate-server-undefined": DRULE(
+        domain=["example.com"], action="evaluate", server="nope"),
+    "dns/match-response-without-evaluate": DRULE(
+        domain=["example.com"], match_response=True,
+        action="route", server="d"),
+    "dns/response-match-without-match-response": DRULE(
+        domain=["example.com"], response_rcode="NOERROR",
+        action="route", server="d"),
+    "service/hysteria-realm-users-required": SVC(
+        type="hysteria-realm"),
+    "service/hysteria-realm-user-name-required": SVC(
+        type="hysteria-realm", users=[{"token": "t"}]),
+    "service/hysteria-realm-user-token-required": SVC(
+        type="hysteria-realm", users=[{"name": "alice"}]),
+    "realm/server-url-required": O(
+        type="hysteria2", realm={"realm_id": "r"}, tls=TLS),
+    "realm/realm-id-required": O(
+        type="hysteria2",
+        realm={"server_url": "https://realm.example.com"}, tls=TLS),
+    "realm/ip-version-invalid": O(
+        type="hysteria2",
+        realm={"server_url": "https://realm.example.com",
+               "realm_id": "r", "ip_version": 5}, tls=TLS),
+    "realm/conflicts-with-server": O(
+        type="hysteria2", server="example.com", server_port=443,
+        realm={"server_url": "https://realm.example.com",
+               "realm_id": "r"}, tls=TLS),
+    "realm/stun-servers-invalid": O(
+        type="hysteria2",
+        realm={"server_url": "https://realm.example.com",
+               "realm_id": "r", "stun_servers": ["no-port"]},
+        tls=TLS),
+    "endpoint/openvpn-mode-unknown": EP(
+        type="openvpn-client", mode="bogus",
+        server="vpn.example.com"),
+    "endpoint/openvpn-server-required": EP(type="openvpn-client"),
+    "endpoint/openconnect-flavor-unknown": EP(
+        type="openconnect", flavor="bogus",
+        server="https://vpn.example.com"),
+    "endpoint/openconnect-server-required": EP(type="openconnect"),
+    "endpoint/openconnect-server-not-https": EP(
+        type="openconnect", server="http://vpn.example.com"),
 })
 
 

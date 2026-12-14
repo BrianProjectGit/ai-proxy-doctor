@@ -237,11 +237,11 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
     """Audit a parsed config for the given core (auto-detect by default).
 
     core: "auto" | "sing-box" | "mihomo" | "xray" | "hysteria2" | "tuic" |
-    "wireguard". Unknown values raise
+    "wireguard" | "shadowsocks" | "v2ray". Unknown values raise
     ValueError. sing-box remains the default for ambiguous configs.
     """
     if core not in ("auto", "sing-box", "mihomo", "xray", "hysteria2",
-                    "tuic", "wireguard"):
+                    "tuic", "wireguard", "shadowsocks", "v2ray"):
         raise ValueError(f"unknown core: {core!r}")
     if core == "auto":
         from .cores import detect_core
@@ -261,6 +261,12 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
     if core == "wireguard":
         from .cores import audit_wireguard
         return audit_wireguard(config)
+    if core == "shadowsocks":
+        from .shadowsocks import audit_shadowsocks
+        return audit_shadowsocks(config)
+    if core == "v2ray":
+        from .shadowsocks import audit_v2ray
+        return audit_v2ray(config)
     ctx = _Context(config if isinstance(config, dict) else {})
     if not isinstance(config, dict):
         ctx.add(
@@ -311,6 +317,7 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
         lambda: _check_clash_mode(ctx, cfg, route_rules, dns_rules,
                                   outbounds, endpoints, dns_servers, dns, route),
         lambda: _check_deep(ctx, cfg),
+        lambda: _check_community(ctx, cfg),
     ]
     for group in groups:
         try:
@@ -1955,7 +1962,7 @@ _KNOWN_IN = {"direct", "mixed", "socks", "http", "shadowsocks", "vmess",
              "cloudflared", "snell", "tailcat"}
 _KNOWN_DNS = {"udp", "tcp", "tls", "https", "quic", "h3", "local", "hosts",
               "fakeip", "dhcp", "mdns", "rcode", "tailscale", "resolved",
-              "openvpn", "openconnect"}
+              "openvpn", "openconnect", "ikev2"}
 _KNOWN_ENDPOINT = {"wireguard", "tailscale", "openvpn-client",
                    "openvpn-server", "openconnect", "masque-client",
                    "masque-server"}
@@ -2009,6 +2016,10 @@ def _check_deep(ctx, cfg):
 
 
 def _deep_config_shape(ctx, cfg):
+    schema = cfg.get("$schema")
+    if schema is not None and not isinstance(schema, str):
+        _deep_add(ctx, "config/schema-not-string", "$schema",
+                  value=schema)
     for key in cfg:
         if key not in _TOP_KEYS:
             _deep_add(ctx, "config/unknown-top-level-key", str(key), value=key)
@@ -2046,12 +2057,40 @@ def _tls_enabled(item):
     return isinstance(tls, dict) and tls.get("enabled") is True
 
 
+def _deep_realm(ctx, item, p, outbound):
+    """Hysteria2 realm object (docs: inbound/outbound hysteria2)."""
+    realm = item.get("realm")
+    if not isinstance(realm, dict):
+        return
+    if not realm.get("server_url"):
+        _deep_add(ctx, "realm/server-url-required",
+                  f"{p}.realm.server_url")
+    if not realm.get("realm_id"):
+        _deep_add(ctx, "realm/realm-id-required", f"{p}.realm.realm_id")
+    ipv = realm.get("ip_version")
+    if ipv is not None and ipv not in (4, 6):
+        _deep_add(ctx, "realm/ip-version-invalid",
+                  f"{p}.realm.ip_version", value=ipv)
+    for entry in _as_list(realm.get("stun_servers")):
+        host, sep, port = str(entry).rpartition(":")
+        if not sep or not host.strip("[]") or not port.isdigit() \
+                or not 1 <= int(port) <= 65535:
+            _deep_add(ctx, "realm/stun-servers-invalid",
+                      f"{p}.realm.stun_servers", value=entry)
+    if outbound and (item.get("server")
+                     or item.get("server_port") is not None
+                     or item.get("server_ports")):
+        _deep_add(ctx, "realm/conflicts-with-server", f"{p}.realm")
+
+
 def _deep_outbounds(ctx, outbounds, S):
     for i, ob in enumerate(outbounds):
         p = f"outbounds[{i}]"
         t = str(ob.get("type", "")).lower()
         if t and t not in _KNOWN_OUT:
             _deep_add(ctx, "outbound/unknown-type", f"{p}.type", value=t)
+        if t == "hysteria2":
+            _deep_realm(ctx, ob, p, outbound=True)
         if t in _SERVER_OUT:
             if not ob.get("server"):
                 # hysteria2 realm mode has no server (docs: conflicts)
@@ -2321,6 +2360,8 @@ def _deep_inbounds(ctx, inbounds, S):
         t = str(ib.get("type", "")).lower()
         if t and t not in _KNOWN_IN:
             _deep_add(ctx, "inbound/unknown-type", f"{p}.type", value=t)
+        if t == "hysteria2":
+            _deep_realm(ctx, ib, p, outbound=False)
         if t != "tun":
             port = ib.get("listen_port")
             if port is not None and not _port_ok(port):
@@ -2971,6 +3012,21 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
                 elif net.num_addresses < 256:
                     _deep_add(ctx, "fakeip/range-too-small", f"{p}.{key}",
                               value=v)
+        if t in ("openvpn", "openconnect", "ikev2"):
+            ep = _scalar_str(srv.get("endpoint"))
+            if not ep:
+                _deep_add(ctx, "dns/endpoint-server-endpoint-required",
+                          f"{p}.endpoint")
+            elif ep not in S["endpoint_by_tag"]:
+                _deep_add(ctx,
+                          "dns/endpoint-server-endpoint-undefined",
+                          f"{p}.endpoint", value=ep)
+            for key in ("accept_default_resolvers",
+                        "accept_search_domain"):
+                if srv.get(key) is not None and not isinstance(
+                        srv[key], bool):
+                    _deep_add(ctx, "dns/endpoint-server-accept-type",
+                              f"{p}.{key}", value=srv[key])
         if t == "tailscale":
             ep = _scalar_str(srv.get("endpoint"))
             if not ep:
@@ -2996,6 +3052,7 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
     if dns.get("independent_cache"):
         _deep_add(ctx, "dns/independent-cache-deprecated",
                   "dns.independent_cache")
+    S["_dns_seen_evaluate"] = False
     for i, rule in enumerate(rules):
         _deep_dns_rule(ctx, rule, f"dns.rules[{i}]", S, 0)
 
@@ -3005,11 +3062,28 @@ def _deep_dns_rule(ctx, rule, p, S, depth):
         return
     action = str(rule.get("action", "")).lower()
     if action and action not in ("route", "route-options", "reject",
-                                 "predefined"):
+                                 "predefined", "evaluate", "respond"):
         _deep_add(ctx, "dns/rule-action-unknown", f"{p}.action",
                   value=action)
     if action == "route" and not rule.get("server"):
         _deep_add(ctx, "dns/rule-route-no-server", p)
+    if action == "evaluate":
+        server = _scalar_str(rule.get("server"))
+        if not server:
+            _deep_add(ctx, "dns/rule-evaluate-no-server", p)
+        elif server not in S["dns_tags"]:
+            _deep_add(ctx, "dns/rule-evaluate-server-undefined",
+                      f"{p}.server", value=server)
+        if depth == 0:
+            S["_dns_seen_evaluate"] = True
+    if rule.get("match_response") and depth == 0 \
+            and not S.get("_dns_seen_evaluate"):
+        _deep_add(ctx, "dns/match-response-without-evaluate",
+                  f"{p}.match_response")
+    if any(rule.get(k) is not None for k in (
+            "response_rcode", "response_answer", "response_ns",
+            "response_extra")) and not rule.get("match_response"):
+        _deep_add(ctx, "dns/response-match-without-match-response", p)
     if action == "reject":
         method = rule.get("method")
         if method and str(method) not in ("default", "drop"):
@@ -3379,6 +3453,29 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                           f"{p}.ssh_server")
             if ep.get("exit_node_allow_lan_access"):
                 _deep_add(ctx, "endpoint/tailscale-exit-node-allow-lan", p)
+        if t in ("openvpn-client", "openvpn-server"):
+            mode = ep.get("mode")
+            if mode and str(mode) not in ("tls", "static_key"):
+                _deep_add(ctx, "endpoint/openvpn-mode-unknown",
+                          f"{p}.mode", value=mode)
+            if t == "openvpn-client" and not ep.get("server") \
+                    and not ep.get("servers"):
+                _deep_add(ctx, "endpoint/openvpn-server-required",
+                          f"{p}.server")
+        if t == "openconnect":
+            flavor = ep.get("flavor")
+            if flavor and str(flavor) not in (
+                    "anyconnect", "gp", "fortinet", "f5", "pulse",
+                    "nc"):
+                _deep_add(ctx, "endpoint/openconnect-flavor-unknown",
+                          f"{p}.flavor", value=flavor)
+            server = _scalar_str(ep.get("server"))
+            if not server:
+                _deep_add(ctx, "endpoint/openconnect-server-required",
+                          f"{p}.server")
+            elif not server.startswith("https://"):
+                _deep_add(ctx, "endpoint/openconnect-server-not-https",
+                          f"{p}.server", value=server)
     for i, svc in enumerate(services):
         p = f"services[{i}]"
         t = str(svc.get("type", "")).lower()
@@ -3449,6 +3546,22 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                                   f"{p}.servers", value=tag)
         if t == "resolved":
             _deep_add(ctx, "service/resolved-listen", p)
+        if t == "hysteria-realm":
+            users = _dicts(svc.get("users"))
+            if not users:
+                _deep_add(ctx, "service/hysteria-realm-users-required",
+                          f"{p}.users")
+            for j, user in enumerate(users):
+                if not (user.get("name") or user.get("username")):
+                    _deep_add(
+                        ctx,
+                        "service/hysteria-realm-user-name-required",
+                        f"{p}.users[{j}].name")
+                if not user.get("token"):
+                    _deep_add(
+                        ctx,
+                        "service/hysteria-realm-user-token-required",
+                        f"{p}.users[{j}].token")
 
 
 def _deep_experimental(ctx, cfg, dns_servers, S):
@@ -3621,3 +3734,15 @@ def _deep_unused(ctx, cfg, outbounds, dns_servers, rule_sets, route, dns, S):
         if tag and tag not in refs:
             _deep_add(ctx, "config/unused-rule-set", f"route.rule_set[{i}]",
                       tag=tag)
+
+
+def _check_community(ctx: _Context, cfg: dict[str, Any]) -> None:
+    """Community-pitfall checks (community_checks.py)."""
+    from .community_checks import DEFS, singbox_extra
+
+    sev = {"error": Severity.ERROR, "warn": Severity.WARN,
+           "info": Severity.INFO}
+    for code, path, detail in singbox_extra(cfg):
+        severity, _t, _zt, problem, _zp, fix, _zf, _ex = DEFS[code]
+        message = problem + (f" ({detail})" if detail else "")
+        ctx.add(sev[severity], code, message, path, fix)

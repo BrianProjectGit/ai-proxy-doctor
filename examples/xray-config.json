@@ -45,7 +45,8 @@
         "realitySettings": {
           "serverName": "www.microsoft.com",
           "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-          "shortId": "abcd1234"
+          "shortId": "abcd1234",
+          "fingerprint": "chrome"
         }
       }
     },

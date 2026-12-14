@@ -32,5 +32,5 @@ proxy-groups:
       - DIRECT
 rules:
   - DOMAIN-SUFFIX,example.com,DIRECT
-  - GEOIP,CN,DIRECT
+  - GEOIP,CN,DIRECT,no-resolve
   - MATCH,PROXY

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+### Added
+
+- **Official-docs coverage matrix** (docs/COVERAGE.md): per-core documented
+  fields vs inventoried vs checked; gap fields added with checks.
+- **Community pitfalls** (docs/COMMUNITY-PITFALLS.md): Reddit/GitHub
+  misconfigurations harvested with sources; top candidates implemented
+  as checks.
+- **Auto-fix** (`--fix` dry-run diff, `--fix --write` apply): safe
+  mechanical fixes only, idempotent, re-audit verified.
+- **MCP server** (`proxy-doctor mcp`, stdio, zero-dep): check_config,
+  generate_config, list_checks, explain_check tools.
+- **Shadowsocks engine** (92 codes) + V2Ray detection (17 codes).
+- Total check codes: **2,569** (mihomo 1,171; Xray 558; sing-box ~490;
+  Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68).
+
 ## [0.9.0] - 2026-12-14
 
 ### Added

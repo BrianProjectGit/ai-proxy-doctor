@@ -1747,5 +1747,103 @@ DEFS += [
             '"private_key": "generated-by-sing-box"'),
 ]
 
+
+# Coverage pass 2026-12-14 (official docs crawl): $schema, endpoint-
+# backed DNS servers (openvpn/openconnect/ikev2), DNS evaluate /
+# match_response semantics (1.14+), Hysteria Realm service + realm
+# inbound/outbound fields, OpenVPN/OpenConnect endpoint basics.
+DEFS += [
+    invalid("config/schema-not-string", "$schema",
+            "a string URL to the JSON schema",
+            "指向 JSON schema 的字符串 URL",
+            '"$schema": "https://sing-box.sagernet.org/schema.json"'),
+    req("dns/endpoint-server-endpoint-required", "DNS server",
+        "DNS 服务器", "endpoint", "endpoint（端点 tag）",
+        '"type": "openvpn", "endpoint": "vpn-out"'),
+    invalid("dns/endpoint-server-endpoint-undefined", "endpoint",
+            "the tag of a defined endpoint",
+            "一个已定义端点的 tag",
+            '"endpoint": "vpn-out"'),
+    invalid("dns/endpoint-server-accept-type",
+            "accept_default_resolvers / accept_search_domain",
+            "true or false", "true 或 false",
+            '"accept_default_resolvers": true'),
+    req("dns/rule-evaluate-no-server", "DNS evaluate rule",
+        "DNS evaluate 规则", "server", "server（DNS 服务器 tag）",
+        '"action": "evaluate", "server": "remote"'),
+    invalid("dns/rule-evaluate-server-undefined", "server",
+            "the tag of a defined DNS server",
+            "一个已定义 DNS 服务器的 tag",
+            '"action": "evaluate", "server": "remote"'),
+    note("dns/match-response-without-evaluate",
+         "match_response without a preceding evaluate",
+         "match_response 前面没有 evaluate",
+         "This rule matches on the DNS response (match_response), but "
+         "no earlier rule evaluates a response, so it can never match.",
+         "这条规则按 DNS 响应匹配（match_response），但前面没有规则先 "
+         "evaluate 出响应，它永远匹配不上。",
+         "Add an earlier rule with action evaluate for the same "
+         "domains, or drop match_response.",
+         "在前面加一条同域名的 evaluate 规则，或去掉 match_response。",
+         '"action": "evaluate", "server": "remote"',
+         severity="warn"),
+    note("dns/response-match-without-match-response",
+         "response_* fields without match_response",
+         "response_* 字段没有配 match_response",
+         "response_rcode / response_answer / response_ns / "
+         "response_extra only take effect when match_response is true.",
+         "response_rcode / response_answer / response_ns / "
+         "response_extra 只有在 match_response 为 true 时才生效。",
+         "Set match_response to true (with a preceding evaluate rule) "
+         "or remove the response_* fields.",
+         "把 match_response 设为 true（并配前置 evaluate 规则），"
+         "或删掉 response_* 字段。",
+         '"match_response": true, "response_rcode": "NOERROR"',
+         severity="warn"),
+    req("service/hysteria-realm-users-required", "Hysteria Realm service",
+        "Hysteria Realm 服务", "users", "users（用户列表）",
+        '"users": [{ "name": "alice", "token": "secret-token" }]'),
+    req("service/hysteria-realm-user-name-required", "Realm user",
+        "Realm 用户", "name", "name（用户名）",
+        '"users": [{ "name": "alice", "token": "secret-token" }]'),
+    req("service/hysteria-realm-user-token-required", "Realm user",
+        "Realm 用户", "token", "token（令牌）",
+        '"users": [{ "name": "alice", "token": "secret-token" }]'),
+    req("realm/server-url-required", "Hysteria2 realm",
+        "Hysteria2 realm", "server_url", "server_url（realm 服务地址）",
+        '"realm": { "server_url": "https://realm.example.com", '
+        '"realm_id": "my-realm" }'),
+    req("realm/realm-id-required", "Hysteria2 realm",
+        "Hysteria2 realm", "realm_id", "realm_id（realm 标识）",
+        '"realm": { "server_url": "https://realm.example.com", '
+        '"realm_id": "my-realm" }'),
+    enum("realm/ip-version-invalid", "realm ip_version", "4, 6",
+         '"ip_version": 4'),
+    conflict("realm/conflicts-with-server", "realm",
+             "server / server_port / server_ports",
+             '"realm": { "server_url": "https://realm.example.com", '
+             '"realm_id": "my-realm" }'),
+    invalid("realm/stun-servers-invalid", "realm stun_servers",
+            "a list of host:port STUN servers",
+            "host:port 形式的 STUN 服务器列表",
+            '"stun_servers": ["stun.example.com:3478"]'),
+    enum("endpoint/openvpn-mode-unknown", "OpenVPN mode",
+         "tls, static_key", '"mode": "tls"', severity="warn"),
+    req("endpoint/openvpn-server-required", "OpenVPN endpoint",
+        "OpenVPN 端点", "server", "server（服务器地址）",
+        '"type": "openvpn-client", "server": "vpn.example.com"',
+        severity="warn"),
+    enum("endpoint/openconnect-flavor-unknown", "OpenConnect flavor",
+         "anyconnect, gp, fortinet, f5, pulse, nc",
+         '"flavor": "anyconnect"', severity="warn"),
+    req("endpoint/openconnect-server-required", "OpenConnect endpoint",
+        "OpenConnect 端点", "server", "server（HTTPS 服务器地址）",
+        '"type": "openconnect", "server": "https://vpn.example.com"',
+        severity="warn"),
+    invalid("endpoint/openconnect-server-not-https", "server",
+            "an https:// URL", "https:// 开头的 URL",
+            '"server": "https://vpn.example.com"', severity="warn"),
+]
+
 # code -> definition (codes are unique; enforced by tests)
 BY_CODE = {d.code: d for d in DEFS}

@@ -2,7 +2,9 @@
 
 > Deterministic verifier for proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard),
 > built for AI agents that
-> write configs. Offline, read-only, zero dependencies (Python 3.10+).
+> write configs. Offline, read-only by default, zero dependencies (Python 3.10+).
+> Safe auto-fix: `proxy-doctor check --fix config` (dry-run diff) /
+> `--fix=apply` (writes, .bak backup, re-audited; ambiguous fixes skipped).
 > Catches what schema checks cannot: DNS leaks, FakeIP collisions,
 > split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
 > management surfaces, and dangerous defaults. 215 checks, stable codes,

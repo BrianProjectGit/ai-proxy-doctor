@@ -19,25 +19,34 @@ def build_parser() -> argparse.ArgumentParser:
         prog="proxy-doctor",
         description=(
             "Deterministic verifier for proxy core configs (sing-box, "
-            "mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard) — "
+            "mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, "
+            "Shadowsocks, V2Ray) — "
             "built for AI agents that write "
             "configs, readable by humans too. Audits DNS-leak risks, "
             "FakeIP misconfiguration, split-routing mistakes, mode "
             "inconsistency, and dangerous defaults. "
             "Agents: use --format agent (see AGENTS.md). "
-            "Subcommand: `proxy-doctor generate --from <link|file|url|-> "
+            "Subcommands: `proxy-doctor check [--fix[=apply]] config` "
+            "audits a config (the default; 'check' may be omitted) and "
+            "with --fix shows a unified diff of safe mechanical fixes "
+            "(--fix=apply writes them, keeping a .bak backup); "
+            "`proxy-doctor generate --from <link|file|url|-> "
             "--core sing-box|mihomo|xray --profile split|global|minimal "
             "--platform ios|android|desktop` generates a config from a "
             "share link or subscription and self-verifies it (0 audit "
-            "errors or nothing is emitted)."
+            "errors or nothing is emitted). "
+            "Subcommand: `proxy-doctor mcp` runs a zero-dependency MCP "
+            "server on stdio (tools: check_config, generate_config, "
+            "list_checks, explain_check)."
         ),
     )
-    parser.add_argument("config", help="path to a proxy config (sing-box/Xray/TUIC JSON, "
-             "mihomo/Hysteria2 YAML, WireGuard .conf; or - for stdin)")
+    parser.add_argument("config", help="path to a proxy config (sing-box/Xray/V2Ray/"
+             "TUIC/Shadowsocks JSON, mihomo/Hysteria2 YAML, WireGuard "
+             ".conf; or - for stdin)")
     parser.add_argument(
         "--core",
         choices=["auto", "sing-box", "mihomo", "xray", "hysteria2", "tuic",
-                 "wireguard"],
+                 "wireguard", "shadowsocks", "v2ray"],
         default="auto",
         help="which proxy core the config belongs to (default auto: "
              "detect from structure; mihomo YAML is detected by its "
@@ -103,6 +112,41 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="disable colors (same as --color never)",
     )
+    parser.add_argument(
+        "--fix",
+        action="store_const",
+        const="dry-run",
+        default=None,
+        metavar="MODE",
+        help="safe auto-fix, dry-run: print a unified diff of "
+             "mechanical fixes tied to check codes (rewrite_ttl on "
+             "FakeIP rules, controller bound to 127.0.0.1, mihomo "
+             "dns-hijack/MATCH, log debug->info, insecure flags "
+             "removed only with an SNI present, WireGuard ::/0, "
+             "DOMAIN-SUFFIX leading dot, FakeIP range out of LAN "
+             "space, obvious route.final). Nothing is written. "
+             "Use --fix=apply to write (backup .bak, file mode "
+             "preserved, re-audited before writing; a fix that would "
+             "add errors is aborted). Exit 1 when a dry-run diff is "
+             "pending or errors remain after fixing",
+    )
+    parser.add_argument(
+        "--fix-apply",
+        action="store_const",
+        const="apply",
+        dest="fix",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="with --fix: write the fixes (alias for --fix=apply)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="with --fix: only show the diff (the default)",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -152,6 +196,20 @@ def _load_config(source: str, core: str = "auto") -> tuple[object, str | None, s
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         return None, f"cannot read {source}: not valid UTF-8 ({exc.reason} at byte {exc.start})", core
+    return parse_config_text(text, core, source=source)
+
+
+def parse_config_text(text: str, core: str = "auto",
+                      source: str = "<text>") -> tuple[object, str | None, str]:
+    """Parse config text (JSON/JSONC, mihomo/Hysteria2 YAML, WireGuard INI).
+
+    Return (config, error, resolved_core).  Shared by the CLI file/stdin
+    loader and the MCP check_config tool so both detect cores the same
+    way.  Never raises on malformed text.
+    """
+    if not isinstance(text, str):
+        return None, f"invalid config in {source}: not text", core
+    text = text.lstrip("\ufeff")
     from .cores import (detect_core, looks_like_hysteria2_yaml,
                         looks_like_mihomo_yaml, looks_like_wireguard_ini,
                         parse_wireguard_ini, parse_yaml_subset)
@@ -390,12 +448,173 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
 
+def _normalize_argv(argv: list[str]) -> list[str]:
+    """Accept `check` as an optional subcommand and `--fix[=MODE]`.
+
+    argparse cannot express `--fix` (dry-run) vs `--fix=apply` without
+    also swallowing the config path in `--fix config.json`, so the
+    `=MODE` form (and `--fix apply|dry-run config`) is rewritten to
+    the hidden --fix-apply flag / plain --fix before parsing.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(argv):
+        token = argv[i]
+        if token == "--":
+            out.extend(argv[i:])
+            break
+        if token.startswith("--fix="):
+            mode = token[len("--fix="):]
+            if mode == "apply":
+                out.append("--fix-apply")
+            elif mode in ("dry-run", "dry_run", "dryrun"):
+                out.append("--fix")
+            else:
+                out.append(token)  # argparse reports the bad flag
+        elif token == "--fix" and i + 1 < len(argv) \
+                and argv[i + 1] in ("apply", "dry-run"):
+            out.append("--fix-apply" if argv[i + 1] == "apply"
+                       else "--fix")
+            i += 1
+        else:
+            out.append(token)
+        i += 1
+    return out
+
+
+def _run_fix(args) -> int:
+    """`check --fix` (dry-run diff) / `--fix=apply` (write + .bak)."""
+    from .fix import apply_fix, fix_text
+
+    mode = args.fix
+    if args.write and args.dry_run:
+        print("proxy-doctor: --write and --dry-run conflict",
+              file=sys.stderr)
+        return 2
+    if args.write:
+        mode = "apply"
+    if args.dry_run:
+        if mode == "apply":
+            print("proxy-doctor: --fix=apply and --dry-run conflict",
+                  file=sys.stderr)
+            return 2
+        mode = "dry-run"
+    as_json = args.json or args.format in ("json", "agent")
+    if mode == "apply" and args.config == "-":
+        print("proxy-doctor: --fix=apply cannot write to stdin; "
+              "save the config to a file first", file=sys.stderr)
+        return 2
+    try:
+        if args.config == "-":
+            buffer = getattr(sys.stdin, "buffer", None)
+            raw = buffer.read() if buffer is not None \
+                else sys.stdin.read().encode()
+        else:
+            raw = Path(args.config).read_bytes()
+    except OSError as exc:
+        print(f"proxy-doctor: cannot read {args.config}: "
+              f"{exc.strerror or exc}", file=sys.stderr)
+        return 2
+    try:
+        text = raw.decode("utf-8-sig")
+        # fix_text handles a BOM itself; re-add it so apply keeps it.
+        if raw.startswith(b"\xef\xbb\xbf"):
+            text = "﻿" + text
+    except UnicodeDecodeError as exc:
+        print(f"proxy-doctor: cannot read {args.config}: not valid "
+              f"UTF-8 ({exc.reason} at byte {exc.start})",
+              file=sys.stderr)
+        return 2
+    try:
+        result = fix_text(text, core=args.core, only=args.only,
+                          ignore=args.ignore,
+                          min_severity=args.min_severity)
+    except ValueError as exc:
+        if as_json:
+            print(json.dumps({"ok": False, "error": str(exc)},
+                             ensure_ascii=False))
+        else:
+            print(f"proxy-doctor: {exc} in {args.config}",
+                  file=sys.stderr)
+        return 2
+    backup = None
+    if mode == "apply" and result.changed:
+        try:
+            backup = apply_fix(args.config, result)
+        except OSError as exc:
+            print(f"proxy-doctor: cannot write {args.config}: "
+                  f"{exc.strerror or exc}", file=sys.stderr)
+            return 2
+    before, after = result.counts(result.before), \
+        result.counts(result.after)
+    failed = after["errors"] > 0 \
+        or (args.strict and after["warnings"] > 0) \
+        or result.aborted \
+        or (mode == "dry-run" and result.changed)
+    diff = result.diff(args.config if args.config != "-" else "stdin")
+    if as_json:
+        print(json.dumps({
+            "ok": not failed,
+            "core": result.core,
+            "source": args.config,
+            "fix_mode": mode,
+            "changed": result.changed,
+            "aborted": result.aborted,
+            "backup": str(backup) if backup else None,
+            "before": before,
+            "after": after,
+            "fixes": [{"code": f.code, "path": f.path,
+                       "description": f.description}
+                      for f in result.fixes],
+            "skipped": [{"code": s.code, "path": s.path,
+                         "reason": s.reason} for s in result.skipped],
+            "notes": result.notes,
+            "diff": diff,
+        }, ensure_ascii=False, indent=2))
+        return 1 if failed else 0
+    if not args.quiet:
+        label = "dry-run, nothing written" if mode == "dry-run" \
+            else "apply"
+        print(f"proxy-doctor --fix ({label}): {args.config} "
+              f"[{result.core}]")
+        for fix in result.fixes:
+            print(f"  fix [{fix.code}] {fix.path}: {fix.description}")
+        for skip in result.skipped:
+            print(f"  skip [{skip.code}] {skip.path}: {skip.reason}")
+        for note in result.notes:
+            print(f"  note: {note}")
+        if not result.fixes and not result.aborted:
+            print("  no safe fixes available")
+    if diff:
+        sys.stdout.write(diff)
+    if not args.quiet:
+        if backup is not None:
+            print(f"  backup: {backup}")
+            print(f"  wrote: {args.config}")
+        print(f"  re-audit: {before['errors']} error(s), "
+              f"{before['warnings']} warning(s), {before['info']} "
+              f"info -> {after['errors']} error(s), "
+              f"{after['warnings']} warning(s), {after['info']} info")
+    return 1 if failed else 0
+
+
 def _main(argv: list[str] | None = None) -> int:
     effective = list(sys.argv[1:]) if argv is None else list(argv)
     if effective and effective[0] == "generate":
         from .generate import generate_main
         return generate_main(effective[1:])
-    args = build_parser().parse_args(argv)
+    if effective and effective[0] == "mcp":
+        from .mcp_server import mcp_main
+        return mcp_main(effective[1:])
+    if effective and effective[0] == "check":
+        effective = effective[1:]
+    args = build_parser().parse_args(_normalize_argv(effective))
+    if args.fix or args.write or args.dry_run:
+        if not args.fix:
+            print("proxy-doctor: --write/--dry-run need --fix",
+                  file=sys.stderr)
+            return 2
+        return _run_fix(args)
     config, error, resolved_core = _load_config(args.config, args.core)
     as_json = args.json or args.format == "json"
     as_agent = args.format == "agent"

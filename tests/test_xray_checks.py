@@ -392,6 +392,40 @@ CROSS_CASES = {
         address="192.168.1.2",
         stream={"network": "tcp", "security": "none",
                 "tcpSettings": {"header": {"type": "http"}}})]},
+    # coverage pass 2026-12-14
+    "env-not-mapping": {"env": "nope", "inbounds": [SOCKS],
+                        "outbounds": [FREEDOM]},
+    "env-value-not-string": {"env": {"XRAY_RAY_BUFFER_SIZE": 64},
+                             "inbounds": [SOCKS],
+                             "outbounds": [FREEDOM]},
+    "env-ineffective-var": {"env": {"XRAY_LOCATION_CONFIG": "/x"},
+                            "inbounds": [SOCKS],
+                            "outbounds": [FREEDOM]},
+    "geodata-outbound-undefined": {
+        "geodata": {"outbound": "nope"}, "inbounds": [SOCKS],
+        "outbounds": [FREEDOM]},
+    "masque-without-tls": {"inbounds": [SOCKS], "outbounds": [
+        {"protocol": "masque", "tag": "proxy",
+         "settings": {"address": "example.com", "port": 443},
+         "streamSettings": {"network": "masque",
+                            "security": "none"}}]},
+    "masque-with-mux": {"inbounds": [SOCKS], "outbounds": [
+        {"protocol": "masque", "tag": "proxy",
+         "settings": {"address": "example.com", "port": 443},
+         "mux": {"enabled": True},
+         "streamSettings": {"network": "masque",
+                            "security": "tls"}}]},
+    "hysteria-transport-mismatch": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "hysteria", "tag": "proxy",
+                       "settings": {"version": 2,
+                                    "address": "example.com",
+                                    "port": 443},
+                       "streamSettings": {"network": "tcp"}}]},
+    "finalmask-mask-type-unknown": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"udp": [{"type": "bogus-mask",
+                                   "settings": {}}]}})]},
 }
 
 
