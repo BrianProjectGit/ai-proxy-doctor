@@ -291,7 +291,15 @@ def parse_config_text(text: str, core: str = "auto",
             and not text.lstrip().startswith("{"):
         return _yaml(core)
     try:
-        config = json.loads(strip_json_comments(text))
+        def _no_dup_keys(pairs):
+            obj = {}
+            for k, v in pairs:
+                if k in obj:
+                    raise ValueError(f"duplicate JSON key {k[:40]!r}")
+                obj[k] = v
+            return obj
+        config = json.loads(strip_json_comments(text),
+                            object_pairs_hook=_no_dup_keys)
     except json.JSONDecodeError as exc:
         if core == "auto" and (looks_like_mihomo_yaml(text)
                                or looks_like_hysteria2_yaml(text)):

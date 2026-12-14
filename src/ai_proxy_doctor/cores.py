@@ -173,7 +173,7 @@ def _strip_comment(line: str) -> str:
     return line.rstrip()
 
 
-def _scalar(token: str) -> Any:
+def _scalar(token: str, _depth: int = 0) -> Any:
     token = token.strip()
     if token == "" or token in ("~", "null", "Null", "NULL"):
         return None
@@ -189,11 +189,25 @@ def _scalar(token: str) -> Any:
             return token[1:-1]
     if len(token) >= 2 and token[0] == token[-1] == "'":
         return token[1:-1].replace("''", "'")
+    if token.startswith(("[", "{")) and token.endswith(("]", "}")):
+        if _depth > _MAX_YAML_DEPTH:
+            raise ValueError("YAML flow collection nested too deeply")
+        # One linear scan: reject pathological nesting before the
+        # recursive split rescans the token at every level.
+        depth = peak = 0
+        for ch in token:
+            if ch in "[{":
+                depth += 1
+                peak = max(peak, depth)
+            elif ch in "]}":
+                depth -= 1
+        if peak > _MAX_YAML_DEPTH:
+            raise ValueError("YAML flow collection nested too deeply")
     if token.startswith("[") and token.endswith("]"):
         inner = token[1:-1].strip()
         if not inner:
             return []
-        return [_scalar(part) for part in _split_flow(inner)]
+        return [_scalar(part, _depth + 1) for part in _split_flow(inner)]
     if token.startswith("{") and token.endswith("}"):
         inner = token[1:-1].strip()
         out: dict[str, Any] = {}
@@ -201,7 +215,11 @@ def _scalar(token: str) -> Any:
             for part in _split_flow(inner):
                 if ":" in part:
                     k, v = part.split(":", 1)
-                    out[str(_scalar(k))] = _scalar(v)
+                    key = str(_scalar(k, _depth + 1))
+                    if key in out:
+                        raise ValueError(
+                            f"duplicate YAML key {key[:40]!r}")
+                    out[key] = _scalar(v, _depth + 1)
         return out
     try:
         return int(token, 10)
@@ -261,12 +279,21 @@ def parse_yaml_subset(text: str) -> Any:
     raw_lines = text.splitlines()
     if len(raw_lines) > _MAX_YAML_LINES:
         raise ValueError("YAML input too large")
+    seen_content = False
     for raw in raw_lines:
         if "\t" in raw[: len(raw) - len(raw.lstrip())]:
             raw = raw.expandtabs(2)
         stripped = _strip_comment(raw)
-        if not stripped.strip() or stripped.strip() in ("---", "..."):
+        if stripped.strip() in ("---", "..."):
+            if seen_content:
+                raise ValueError(
+                    "multiple YAML documents: only the first would "
+                    "be read by the core; refusing to audit a merged "
+                    "or truncated view")
             continue
+        if not stripped.strip():
+            continue
+        seen_content = True
         indent = len(stripped) - len(stripped.lstrip(" "))
         lines.append((indent, stripped.strip()))
     if not lines:
@@ -317,10 +344,19 @@ def parse_yaml_subset(text: str) -> Any:
     _anchor_re = re.compile(r"^&([A-Za-z0-9_-]+)(?:\s+(.*))?$", re.S)
     _alias_re = re.compile(r"^\*([A-Za-z0-9_-]+)$")
 
+    alias_count = [0]
+
     def _resolve(token: str) -> Any:
         m = _alias_re.match(token.strip())
         if m and m.group(1) in anchors:
-            return anchors[m.group(1)]
+            alias_count[0] += 1
+            if alias_count[0] > 10000:
+                raise ValueError("too many YAML alias expansions")
+            value = anchors[m.group(1)]
+            if isinstance(value, (dict, list)):
+                import copy
+                return copy.deepcopy(value)
+            return value
         return _scalar(token)
 
     def _value_after(rest: str, indent: int, depth: int) -> Any:
@@ -364,6 +400,8 @@ def parse_yaml_subset(text: str) -> Any:
             value = _value_after(rest, indent, depth)
             if key == "<<" and isinstance(value, dict):
                 merges.append(value)
+            elif key in out:
+                raise ValueError(f"duplicate YAML key {key[:40]!r}")
             else:
                 out[key] = value
         for merge in merges:  # explicit keys win over merged ones
@@ -404,7 +442,12 @@ def parse_yaml_subset(text: str) -> Any:
                 if pos < len(lines) and lines[pos][0] >= item_indent \
                         and _is_map_line(lines[pos][1]) \
                         and not lines[pos][1].startswith("- "):
-                    item.update(parse_map(lines[pos][0], depth + 1))
+                    rest_map = parse_map(lines[pos][0], depth + 1)
+                    dup = set(item) & set(rest_map)
+                    if dup:
+                        raise ValueError(
+                            f"duplicate YAML key {sorted(dup)[0][:40]!r}")
+                    item.update(rest_map)
                 for merge in merges:
                     for k, v in merge.items():
                         item.setdefault(k, v)
@@ -417,6 +460,11 @@ def parse_yaml_subset(text: str) -> Any:
         return out
 
     result = parse_block(lines[0][0], 0)
+    if pos < len(lines):
+        raise ValueError(
+            f"unparsed trailing YAML ({len(lines) - pos} line(s) "
+            "the subset parser could not place; refusing to audit "
+            "a truncated view)")
     return result
 
 
@@ -2174,7 +2222,13 @@ def _audit_rule_list(sink: _Sink, ctx: _MihomoCtx, rules: list,
         seen.add(rule)
         parsed = _parse_rule(rule)
         if parsed is None:
-            _add(sink, "mihomo/rule-malformed", path, f"Rule '{rule}'.")
+            hint = ""
+            if i + 1 < len(rules) and isinstance(rules[i + 1], str) \
+                    and _parse_rule(f"{rule},{rules[i + 1]}") is not None:
+                hint = (f" Flow style splits on commas: if you meant "
+                        f"one rule, quote it: \"{rule},{rules[i + 1]}\".")
+            _add(sink, "mihomo/rule-malformed", path,
+                 f"Rule '{rule}'.{hint}")
             continue
         rtype, payload, target, options = parsed
         if options == ["__logical_malformed__"]:

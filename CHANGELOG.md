@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-15
+
+### Fixed
+
+- **YAML parser silent-divergence fixes (audit H4)**
+  Duplicate keys (block, list-item and flow), multiple documents and
+  trailing unparsed lines now raise instead of silently auditing a
+  truncated/merged view; flow collections are depth-capped with a
+  linear pre-scan; alias expansions are capped and deep-copied.
+  Duplicate JSON keys are rejected in check. Flow-style rules get a
+  quote-it hint. Fuzz/strict tests added.
+
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
