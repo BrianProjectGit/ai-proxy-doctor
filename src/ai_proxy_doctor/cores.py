@@ -32,7 +32,8 @@ from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
                             SS_STREAM_CIPHERS, SSR_CIPHERS, TOP_LEVEL_KEYS)
 
 CORES = ("sing-box", "mihomo", "xray", "hysteria2", "tuic", "wireguard",
-         "shadowsocks", "v2ray", "quantumultx")
+         "shadowsocks", "v2ray", "quantumultx", "surge", "loon",
+         "shadowrocket", "stash", "egern")
 
 
 # --------------------------------------------------------------------------- #
@@ -49,6 +50,13 @@ def detect_core(config: Any) -> str:
     """
     if isinstance(config, dict) and config.get("_quantumultx"):
         return "quantumultx"
+    if isinstance(config, dict) and config.get("_client") in (
+            "surge", "loon", "shadowrocket"):
+        return str(config["_client"])
+    if isinstance(config, dict):
+        from .native_clients import looks_like_egern
+        if looks_like_egern(config):
+            return "egern"
     if not isinstance(config, dict):
         return "sing-box"
     if "_wireguard" in config or ("Interface" in config and "Peer" in config):

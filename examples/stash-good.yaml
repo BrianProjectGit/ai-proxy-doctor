@@ -1,0 +1,50 @@
+mode: rule
+log-level: info
+dns:
+  nameserver:
+    - "https://dns.alidns.com/dns-query"
+    - "https://doh.pub/dns-query"
+  default-nameserver:
+    - "223.5.5.5"
+    - "119.29.29.29"
+  fake-ip-range: "198.18.0.1/16"
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - captive.apple.com
+  nameserver-policy:
+    "geosite:cn": "https://dns.alidns.com/dns-query"
+proxies:
+  - name: Tokyo
+    server: "203.0.113.5"
+    port: 443
+    udp: true
+    type: vless
+    uuid: "00000000-0000-4000-8000-000000000000"
+    flow: xtls-rprx-vision
+    tls: true
+    servername: www.sony.jp
+    reality-opts:
+      public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      short-id: "0123abcd"
+proxy-groups:
+  - name: Proxy
+    type: select
+    proxies:
+      - Tokyo
+rules:
+  - "DOMAIN-SUFFIX,apple.com,DIRECT"
+  - "DOMAIN-SUFFIX,icloud.com,DIRECT"
+  - "DOMAIN-SUFFIX,cdn-apple.com,DIRECT"
+  - "DOMAIN-SUFFIX,aaplimg.com,DIRECT"
+  - "DOMAIN-SUFFIX,mzstatic.com,DIRECT"
+  - "DOMAIN-SUFFIX,apple-cloudkit.com,DIRECT"
+  - "DOMAIN-SUFFIX,icloud-content.com,DIRECT"
+  - "DOMAIN-SUFFIX,apple-dns.net,DIRECT"
+  - "GEOSITE,cn,DIRECT"
+  - "GEOIP,CN,DIRECT,no-resolve"
+  - "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"
+  - "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"
+  - "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"
+  - "MATCH,Proxy"

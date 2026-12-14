@@ -2361,6 +2361,7 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
         EXAMPLES_ZH.setdefault(_code, _example)
 del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
 
+
 # --- Community-pitfall checks (docs/COMMUNITY-PITFALLS.md) ------------------ #
 from .community_checks import DEFS as _COMMUNITY_DEFS  # noqa: E402
 
@@ -5418,6 +5419,20 @@ from .quantumultx import QX_CHECK_DEFS as _QX_DEFS  # noqa: E402
 
 for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
             _example) in _QX_DEFS.items():
+    TITLES[_code] = _title
+    ZH[_code] = (_ztitle, _zprob, _zfix)
+    FIXES.setdefault(_code, _fix)
+    SEVERITIES.setdefault(_code, _sev)
+    if _example:
+        EXAMPLES[_code] = _example
+        EXAMPLES_ZH.setdefault(_code, _example)
+del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
+
+# --- Native iOS clients (native_clients.py) ------------------------------- #
+from .native_clients import CLIENT_CHECK_DEFS as _CLIENT_DEFS  # noqa: E402
+
+for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
+            _example) in _CLIENT_DEFS.items():
     TITLES[_code] = _title
     ZH[_code] = (_ztitle, _zprob, _zfix)
     FIXES.setdefault(_code, _fix)

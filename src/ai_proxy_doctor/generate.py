@@ -50,7 +50,8 @@ from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 from .atomic_write import atomic_write_text, write_guide_text
 from .checks import Finding, Severity, audit_config, score_findings
 
-CORES = ("sing-box", "mihomo", "xray", "quantumultx")
+CORES = ("sing-box", "mihomo", "xray", "quantumultx", "surge",
+         "loon", "shadowrocket", "stash", "egern")
 PROFILES = ("split", "global", "minimal", "acl4ssr",
             "stealth", "anti-leak")
 # Hardened presets: stealth = global proxy + QUIC/STUN reject +
@@ -1843,6 +1844,18 @@ def _validate_nodes(nodes: list[Node], core: str) -> None:
             raise GenerateError(
                 "Quantumult X generation does not support shadowsocks "
                 "plugins; use --core sing-box or --core mihomo")
+        if core in ("surge", "loon", "shadowrocket", "stash",
+                    "egern") and node.protocol not in _CLIENT_PROTOCOLS:
+            raise GenerateError(
+                f"{core} generation supports vless/vmess/trojan/ss "
+                f"nodes, not {node.protocol}; use --core sing-box "
+                "or --core mihomo for this node")
+        if core in ("surge", "loon", "shadowrocket", "stash",
+                    "egern") and node.transport not in ("tcp", "ws"):
+            raise GenerateError(
+                f"{core} generation does not support the "
+                f"{node.transport} transport; use --core sing-box "
+                "or --core mihomo for this node")
         if core == "xray" and node.protocol not in _XRAY_PROTOCOLS:
             raise GenerateError(
                 f"Xray does not support {node.protocol} nodes; use "
@@ -2732,6 +2745,399 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
     return "\n".join(lines)
 
 
+# --------------------------------------------------------------------------- #
+# Native iOS clients: Surge / Loon / Shadowrocket / Stash / Egern
+# Tailored per client (docs/CLIENT-RULE-LISTS.md): only lists
+# content-audited to 0 IP rules or all-no-resolve IP rules are
+# referenced; split lists are referenced in both halves.
+# --------------------------------------------------------------------------- #
+
+_CLIENT_PROTOCOLS = {"vless", "vmess", "trojan", "ss"}
+_APPLE_LOCAL = ["apple.com", "icloud.com", "cdn-apple.com",
+                "aaplimg.com", "mzstatic.com", "apple-cloudkit.com",
+                "icloud-content.com", "apple-dns.net"]
+
+
+def _ini_node_line(node: Node, name: str, client: str) -> str:
+    host = node.server
+    safe = name.replace(",", " ").replace("=", " ").strip() or "node"
+    if node.protocol == "ss":
+        if client == "surge":
+            return (f"{safe} = ss, {host}, {node.port}, "
+                    f"encrypt-method={node.method}, "
+                    f"password={node.password}")
+        if client == "loon":
+            return (f"{safe} = Shadowsocks,{host},{node.port},"
+                    f"{node.method},\"{node.password}\"")
+        return (f"{safe} = ss,{host},{node.port},"
+                f"password={node.password},method={node.method}")
+    if node.protocol == "trojan":
+        if client == "surge":
+            line = (f"{safe} = trojan, {host}, {node.port}, "
+                    f"password={node.password}")
+            if node.sni:
+                line += f", sni={node.sni}"
+            return line
+        if client == "loon":
+            line = f"{safe} = trojan,{host},{node.port},\"{node.password}\""
+            if node.sni:
+                line += f",sni={node.sni}"
+            if node.security == "reality":
+                line += f",public-key=\"{node.reality_public_key}\""
+                if node.reality_short_id:
+                    line += f",short-id={node.reality_short_id}"
+            return line
+        line = (f"{safe} = trojan,{host},{node.port},"
+                f"password={node.password},tls=true")
+        if node.sni:
+            line += f",peer={node.sni}"
+        return line
+    # vless / vmess
+    if client == "surge":
+        line = (f"{safe} = {node.protocol}, {host}, {node.port}, "
+                f"username={node.uuid}")
+        if node.flow:
+            line += f", flow={node.flow}"
+        if node.transport == "ws":
+            line += f", ws=true, ws-path={node.path or '/'}"
+        if node.security == "reality":
+            if node.sni:
+                line += f", sni={node.sni}"
+            line += (f", reality-public-key="
+                     f"{node.reality_public_key}")
+            if node.reality_short_id:
+                line += f", reality-short-id={node.reality_short_id}"
+        elif node.security == "tls":
+            line += ", tls=true"
+            if node.sni:
+                line += f", sni={node.sni}"
+        return line
+    if client == "loon":
+        line = (f"{safe} = {node.protocol},{host},{node.port},"
+                f"\"{node.uuid}\"")
+        if node.transport == "ws":
+            line += f",transport=ws,path=\"{node.path or '/'}\""
+            if node.host:
+                line += f",host=\"{node.host}\""
+        if node.security == "reality":
+            line += f",public-key=\"{node.reality_public_key}\""
+            if node.reality_short_id:
+                line += f",short-id={node.reality_short_id}"
+            if node.sni:
+                line += f",sni={node.sni}"
+        elif node.security == "tls":
+            line += ",over-tls=true"
+            if node.sni:
+                line += f",sni={node.sni}"
+        return line
+    line = (f"{safe} = {node.protocol},{host},{node.port},"
+            f"password={node.uuid}")
+    if node.security in ("tls", "reality"):
+        line += ",tls=true"
+        if node.sni:
+            line += f",peer={node.sni}"
+    if node.transport == "ws":
+        line += f",obfs=websocket,obfs-host={node.host or node.sni}" \
+                f",obfs-uri={node.path or '/'}"
+    return line
+
+
+def build_surge_config(nodes, names, profile="split") -> str:
+    from .native_clients import client_list_url
+    split = profile in ("split", "anti-leak", "acl4ssr")
+    lines = [
+        "# Generated by ai-proxy-doctor -- contains node secrets.",
+        "# Surge has no geosite; DOMAIN-SET/RULE-SET domain lists",
+        "# are the equivalent. IP rules carry no-resolve so",
+        "# unmatched domains never resolve locally to test them.",
+        "# See docs/CLIENT-RULE-LISTS.md.",
+        "", "[General]",
+        "dns-server = 223.5.5.5, 119.29.29.29",
+        "encrypted-dns-server = https://dns.alidns.com/dns-query, "
+        "https://doh.pub/dns-query",
+        "always-real-ip = *.srv.nintendo.net, "
+        "*.stun.playstation.net, xbox.*.microsoft.com, "
+        "*.xboxlive.com",
+        "", "[Proxy]",
+    ]
+    lines += [_ini_node_line(n, name, "surge")
+              for n, name in zip(nodes, names)]
+    lines += ["", "[Proxy Group]",
+              "Proxy = select, " + ", ".join(
+                  n.replace(",", " ") for n in names),
+              "", "[Rule]"]
+    if split:
+        lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
+                  for d in _APPLE_LOCAL]
+        # Surge ChinaMaxNoIP is a 137-rule fragment (audited), so
+        # CN direct uses the Loon/Shadowrocket-format domain bulk
+        # via DOMAIN-SET (bare domains, leading dot = suffix).
+        lines.append(
+            "DOMAIN-SET,https://raw.githubusercontent.com/"
+            "blackmatrix7/ios_rule_script/master/rule/Loon/"
+            "ChinaMaxNoIP/ChinaMaxNoIP_Domain.list,DIRECT,"
+            "update-interval=86400")
+        lines.append(
+            f"RULE-SET,{client_list_url('surge', 'Microsoft')},"
+            "DIRECT,update-interval=86400")
+    lines += [
+        "RULE-SET,LAN,DIRECT,no-resolve",
+        "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+        "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+        "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+        "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+        "FINAL,Proxy,dns-failed",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_loon_config(nodes, names, profile="split") -> str:
+    from .native_clients import client_list_url
+    split = profile in ("split", "anti-leak", "acl4ssr")
+    lines = [
+        "# Generated by ai-proxy-doctor -- contains node secrets.",
+        "# Loon has no geosite; [Remote Rule] domain lists are",
+        "# the equivalent. Split lists are subscribed in both",
+        "# halves; IP lines in them carry no-resolve.",
+        "# See docs/CLIENT-RULE-LISTS.md.",
+        "", "[General]",
+        "dns-server = 223.5.5.5,119.29.29.29",
+        "doh-server = https://dns.alidns.com/dns-query,"
+        "https://doh.pub/dns-query",
+        "real-ip = *.apple.com, *.icloud.com",
+        "skip-proxy = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,"
+        "localhost,*.local",
+        "bypass-tun = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,"
+        "localhost,*.local",
+        "", "[Proxy]",
+    ]
+    lines += [_ini_node_line(n, name, "loon")
+              for n, name in zip(nodes, names)]
+    lines += ["", "[Proxy Group]",
+              "Proxy = select," + ",".join(
+                  n.replace(",", " ") for n in names),
+              "", "[Remote Rule]"]
+    if split:
+        lines += [
+            f"{client_list_url('loon', 'ChinaMaxNoIP')}, "
+            "policy=DIRECT, tag=CN, enabled=true",
+            f"{client_list_url('loon', 'ChinaMaxNoIP', True)}, "
+            "policy=DIRECT, tag=CN-Domain, enabled=true",
+            f"{client_list_url('loon', 'Microsoft')}, "
+            "policy=DIRECT, tag=Microsoft, enabled=true",
+        ]
+    lines += ["", "[Rule]"]
+    if split:
+        lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
+                  for d in _APPLE_LOCAL]
+    lines += [
+        "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+        "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+        "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+        "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+        "FINAL,Proxy",
+        "", "[Host]",
+        "*.apple.com = server:system",
+        "*.icloud.com = server:system",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_shadowrocket_config(nodes, names, profile="split") -> str:
+    from .native_clients import client_list_url
+    split = profile in ("split", "anti-leak", "acl4ssr")
+    lines = [
+        "# Generated by ai-proxy-doctor -- contains node secrets.",
+        "# Shadowrocket has no geosite; RULE-SET + DOMAIN-SET",
+        "# domain lists are the equivalent (both halves of split",
+        "# lists). Plain variants only: _Resolve strips",
+        "# no-resolve and leaks. See docs/CLIENT-RULE-LISTS.md.",
+        "", "[General]",
+        "dns-server = https://dns.alidns.com/dns-query,"
+        "https://doh.pub/dns-query",
+        "fallback-dns-server = https://dns.alidns.com/dns-query",
+        "hijack-dns = 8.8.8.8:53,8.8.4.4:53",
+        "always-real-ip = *.lan,*.local,captive.apple.com",
+        "tun-excluded-routes = 10.0.0.0/8,127.0.0.0/8,"
+        "169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,"
+        "100.64.0.0/10,224.0.0.0/4,255.255.255.255/32",
+        "", "[Proxy]",
+    ]
+    lines += [_ini_node_line(n, name, "shadowrocket")
+              for n, name in zip(nodes, names)]
+    lines += ["", "[Proxy Group]",
+              "Proxy = select," + ",".join(
+                  n.replace(",", " ") for n in names),
+              "", "[Rule]"]
+    if split:
+        lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
+                  for d in _APPLE_LOCAL]
+        lines += [
+            f"RULE-SET,{client_list_url('shadowrocket', 'ChinaMaxNoIP')},DIRECT",
+            f"DOMAIN-SET,{client_list_url('shadowrocket', 'ChinaMaxNoIP', True)},DIRECT",
+            f"RULE-SET,{client_list_url('shadowrocket', 'Microsoft')},DIRECT",
+        ]
+    lines += [
+        "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+        "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+        "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+        "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+        "FINAL,PROXY",
+        "", "[Host]",
+        "*.apple.com = server:system",
+        "*.icloud.com = server:system",
+        "localhost = 127.0.0.1",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _stash_proxy(node: Node, name: str) -> dict[str, Any]:
+    proxy: dict[str, Any] = {"name": name, "server": node.server,
+                             "port": node.port, "udp": True}
+    if node.protocol == "ss":
+        proxy.update(type="ss", cipher=node.method,
+                     password=node.password)
+    elif node.protocol == "trojan":
+        proxy.update(type="trojan", password=node.password)
+        if node.sni:
+            proxy["sni"] = node.sni
+    elif node.protocol in ("vless", "vmess"):
+        proxy.update(type=node.protocol, uuid=node.uuid)
+        if node.protocol == "vmess":
+            proxy["alterId"] = node.alter_id
+            proxy["cipher"] = node.cipher or "auto"
+        if node.flow:
+            proxy["flow"] = node.flow
+        if node.security in ("tls", "reality"):
+            proxy["tls"] = True
+            if node.sni:
+                proxy["servername"] = node.sni
+        if node.security == "reality":
+            proxy["reality-opts"] = {
+                "public-key": node.reality_public_key,
+                "short-id": node.reality_short_id}
+        if node.transport == "ws":
+            proxy["network"] = "ws"
+            proxy["ws-opts"] = {"path": node.path or "/"}
+    return proxy
+
+
+def build_stash_config(nodes, names, profile="split") -> dict:
+    split = profile in ("split", "anti-leak", "acl4ssr")
+    cfg: dict[str, Any] = {
+        "mode": "rule",
+        "log-level": "info",
+        "dns": {
+            "nameserver": ["https://dns.alidns.com/dns-query",
+                           "https://doh.pub/dns-query"],
+            "default-nameserver": ["223.5.5.5", "119.29.29.29"],
+            "fake-ip-range": "198.18.0.1/16",
+            "fake-ip-filter": ["*.lan", "*.local",
+                               "captive.apple.com"],
+            "nameserver-policy": {
+                "geosite:cn": "https://dns.alidns.com/dns-query"},
+        },
+        "proxies": [_stash_proxy(n, name)
+                    for n, name in zip(nodes, names)],
+        "proxy-groups": [{"name": "Proxy", "type": "select",
+                          "proxies": list(names)}],
+        "rules": [],
+    }
+    if split:
+        cfg["rules"] += [f"DOMAIN-SUFFIX,{d},DIRECT"
+                         for d in _APPLE_LOCAL]
+        cfg["rules"] += ["GEOSITE,cn,DIRECT",
+                         "GEOIP,CN,DIRECT,no-resolve"]
+    cfg["rules"] += [
+        "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+        "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+        "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+        "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+        "MATCH,Proxy",
+    ]
+    return cfg
+
+
+def build_egern_config(nodes, names, profile="split") -> dict:
+    split = profile in ("split", "anti-leak", "acl4ssr")
+    proxies = []
+    for node, name in zip(nodes, names):
+        body: dict[str, Any] = {"name": name,
+                                "server": node.server,
+                                "port": node.port,
+                                "udp_relay": True}
+        if node.protocol == "ss":
+            body.update(method=node.method,
+                        password=node.password)
+            proxies.append({"shadowsocks": body})
+        elif node.protocol == "trojan":
+            body["password"] = node.password
+            if node.sni:
+                body["sni"] = node.sni
+            if node.security == "reality":
+                body["reality"] = {
+                    "public_key": node.reality_public_key,
+                    "short_id": node.reality_short_id}
+            proxies.append({"trojan": body})
+        else:
+            body["uuid"] = node.uuid
+            if node.sni:
+                body["sni"] = node.sni
+            if node.security == "reality":
+                body["reality"] = {
+                    "public_key": node.reality_public_key,
+                    "short_id": node.reality_short_id}
+            proxies.append({node.protocol: body})
+    rules: list[Any] = []
+    if split:
+        rules += [{"domain_suffix": {"match": d,
+                                     "policy": "DIRECT"}}
+                  for d in _APPLE_LOCAL]
+        # Egern has no geosite; Repcz/EgernRules China set is
+        # audited (63 rules, 21 IP, no_resolve: true in file).
+        # Domain bulk: ACL4SSR ChinaDomain classical list is
+        # consumed by Egern rule_set (official example uses it
+        # for DNS); audited 643 rules / 9 IP, no_resolve inside
+        # file unverifiable -> checker info note stays honest.
+        rules.append({"rule_set": {
+            "match": "https://raw.githubusercontent.com/Repcz/"
+                     "EgernRules/X/Rules/China/China.yaml",
+            "policy": "DIRECT", "update_interval": 86400}})
+    rules += [
+        {"ip_cidr": {"match": cidr, "policy": "DIRECT",
+                     "no_resolve": True}}
+        for cidr in ("10.0.0.0/8", "172.16.0.0/12",
+                     "192.168.0.0/16", "127.0.0.0/8")]
+    rules.append({"default": {"policy": "Proxy"}})
+    return {
+        "ipv6": True,
+        "real_ip_domains": ["*.lan", "*.local",
+                            "*.push.apple.com"],
+        "hijack_dns": ["*:53"],
+        "dns": {
+            "bootstrap": ["223.5.5.5", "119.29.29.29"],
+            "upstreams": {
+                "cn": ["https://dns.alidns.com/dns-query",
+                       "https://doh.pub/dns-query"],
+                "global": ["https://cloudflare-dns.com/dns-query",
+                           "https://dns.google/dns-query"],
+            },
+            "forward": [
+                {"domain_suffix": {"match": "cn", "value": "cn"}},
+                {"domain_wildcard": {"match": "*",
+                                     "value": "global"}},
+            ],
+        },
+        "proxies": proxies,
+        "policy_groups": [{"select": {
+            "name": "Proxy", "policies": list(names)}}],
+        "rules": rules,
+    }
+
+
 _BUILDERS = {"sing-box": _build_singbox, "mihomo": _build_mihomo,
              "xray": _xray_config}
 
@@ -2762,14 +3168,29 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
         config = parse_quantumultx(text)
         config["_text"] = text
         return config
+    if core in ("surge", "loon", "shadowrocket"):
+        from .native_clients import parse_ini_client
+        builder = {"surge": build_surge_config,
+                   "loon": build_loon_config,
+                   "shadowrocket": build_shadowrocket_config}[core]
+        text = builder(nodes, _unique_names(nodes), profile)
+        config = parse_ini_client(text, core)
+        config["_text"] = text
+        return config
+    if core == "stash":
+        return build_stash_config(nodes, _unique_names(nodes),
+                                  profile)
+    if core == "egern":
+        return build_egern_config(nodes, _unique_names(nodes),
+                                  profile)
     return _BUILDERS[core](nodes, _unique_names(nodes), profile,
                            _PLATFORM_CLASS.get(platform, platform))
 
 
 def render_config(config: dict[str, Any], core: str) -> str:
-    if core == "quantumultx":
+    if core in ("quantumultx", "surge", "loon", "shadowrocket"):
         return str(config.get("_text", ""))
-    if core in ("mihomo", "hysteria2"):
+    if core in ("mihomo", "hysteria2", "stash", "egern"):
         return dump_yaml(config)
     return json.dumps(config, ensure_ascii=False, indent=2,
                       sort_keys=True) + "\n"

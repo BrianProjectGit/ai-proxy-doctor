@@ -62,7 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--core",
         choices=["auto", "sing-box", "mihomo", "xray", "hysteria2", "tuic",
-                 "wireguard", "shadowsocks", "v2ray", "quantumultx"],
+                 "wireguard", "shadowsocks", "v2ray", "quantumultx",
+                 "surge", "loon", "shadowrocket", "stash", "egern"],
         default="auto",
         help="which proxy core the config belongs to (default auto: "
              "detect from structure; mihomo YAML is detected by its "
@@ -313,6 +314,13 @@ def parse_config_text(text: str, core: str = "auto",
     if core == "quantumultx" or (core == "auto"
                                  and looks_like_quantumultx(text)):
         return parse_quantumultx(text), None, "quantumultx"
+    from .native_clients import looks_like_ini_client, parse_ini_client
+    ini_client = core if core in ("surge", "loon", "shadowrocket") \
+        else (looks_like_ini_client(text) if core == "auto" else None)
+    if ini_client:
+        return parse_ini_client(text, ini_client), None, ini_client
+    if core in ("stash", "egern"):
+        return _yaml(core)
     if core in ("mihomo", "hysteria2") \
             and not text.lstrip().startswith("{"):
         return _yaml(core)

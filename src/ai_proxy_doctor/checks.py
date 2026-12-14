@@ -300,7 +300,8 @@ def _audit_config_impl(config: Any, core: str = "auto") -> list[Finding]:
     """
     if core not in ("auto", "sing-box", "mihomo", "xray", "hysteria2",
                     "tuic", "wireguard", "shadowsocks", "v2ray",
-                    "quantumultx"):
+                    "quantumultx", "surge", "loon", "shadowrocket",
+                    "stash", "egern"):
         raise ValueError(f"unknown core: {core!r}")
     if core == "auto":
         from .cores import detect_core
@@ -329,6 +330,9 @@ def _audit_config_impl(config: Any, core: str = "auto") -> list[Finding]:
     if core == "quantumultx":
         from .quantumultx import audit_quantumultx
         return audit_quantumultx(config)
+    if core in ("surge", "loon", "shadowrocket", "stash", "egern"):
+        from .native_clients import audit_client
+        return audit_client(config, core)
     ctx = _Context(config if isinstance(config, dict) else {})
     if not isinstance(config, dict):
         ctx.add(

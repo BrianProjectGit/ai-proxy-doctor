@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for AI agents
 
-ai-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard|shadowsocks|v2ray|quantumultx` if detection is wrong.
+ai-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X, Surge, Loon, Shadowrocket, Stash, Egern; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard|shadowsocks|v2ray|quantumultx|surge|loon|shadowrocket|stash|egern` if detection is wrong.
 You (the agent) write and edit configs; this tool checks them. It is
 offline, read-only by default, zero-dependency, and always returns the
 same result for the same config. Treat its `error` findings as failing
@@ -144,3 +144,5 @@ Client/platform dimension: config correctness also depends on app+OS settings. W
 Anti-leak/anti-censorship: `leak/`+`censor/` checks and `sub_scores` (leak/censorship, higher safer) are part of every audit; generator profiles `stealth`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/ANTI-CENSORSHIP.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-STEALTH.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.
 
 Quantumult X: no geosite exists there. Audit native .conf with `--core quantumultx` (auto-detected); generate leak-free QX with `generate --core quantumultx` (filter_remote domain lists = geosite equivalent + `host-keyword, ., proxy` catch-all before final; never use geoip/FILTER_REGION without the catch-all — resolve-to-test leaks DNS). Docs: docs/QUANTUMULTX-GEOSITE.md.
+
+Native iOS clients Surge/Loon/Shadowrocket/Stash/Egern: audit with `--core surge|loon|shadowrocket|stash|egern` (Stash needs the explicit flag; its Clash shape auto-detects as mihomo), generate with `generate --core <client>`. Surge/Loon/Shadowrocket/Egern have no geosite (domain lists are the equivalent; split lists need both halves; Shadowrocket `_Resolve` variants and IP rules without `no-resolve` leak via resolve-to-test); Stash geosite is native. Docs: docs/CLIENT-RULE-LISTS.md.

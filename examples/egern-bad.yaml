@@ -1,0 +1,24 @@
+ipv6: true
+include_apns: true
+tun:
+  enable: true
+dns:
+  bootstrap:
+    - https://dns.alidns.com/dns-query
+  upstreams:
+    google:
+      - https://dns.google/dns-query
+  forward:
+    - domain_suffix: {match: cn, value: bootstrap}
+  proxy_nameservers:
+    - tls://dns.google
+proxies:
+  - vless: {name: Tokyo, server: 203.0.113.5, port: 443, uuid: 00000000-0000-4000-8000-000000000000}
+policy_groups:
+  - select: {name: Proxy, policies: [Tokyo]}
+rules:
+  - geosite: {match: cn, policy: DIRECT}
+  - geoip: {match: CN, policy: DIRECT}
+  - rule_set: {match: "http://example.com/rules.yaml", policy: Proxy}
+  - default: {policy: DIRECT}
+  - domain_suffix: {match: example.com, policy: Proxy}

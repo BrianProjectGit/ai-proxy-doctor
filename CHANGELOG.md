@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-15
+
+### Added
+
+- **Native iOS client engines: Surge, Loon, Shadowrocket, Stash,
+  Egern** (`--core surge|loon|shadowrocket|stash|egern`,
+  auto-detected except Stash, whose Clash shape needs the explicit
+  flag). 79 new codes (registry 2,915 -> 2,994), tailored per
+  client from official docs, not a Quantumult X template:
+  Surge/Loon/Shadowrocket/Egern have no geosite (error + domain-list
+  equivalence), Stash geosite is native (first-use github.com fetch
+  noted); IP rules without `no-resolve` resolve-to-test in all five
+  (Egern `no_resolve` lives inside the set file, so remote sets are
+  flagged unverifiable, not verified); Loon/Shadowrocket split
+  lists must be subscribed in both halves; Shadowrocket `_Resolve`
+  variants strip no-resolve; Surge ChinaMaxNoIP is a 137-rule
+  fragment, not the China domain set; Stash classical sets need
+  per-entry no-resolve or the `_Classical_No_Resolve` variant, and
+  mihomo-only keys are flagged unverified. Every referenced
+  blackmatrix7 list was content-audited (downloaded and counted,
+  `scripts/audit_client_lists.py`); generator
+  (`generate --core surge|loon|shadowrocket|stash|egern`) references
+  only audited lists and self-verifies 0 errors. Docs:
+  docs/CLIENT-RULE-LISTS.md.
+
 ## [0.18.1] - 2026-12-15
 
 ### Fixed

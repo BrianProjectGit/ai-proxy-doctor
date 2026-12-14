@@ -1,6 +1,6 @@
 ---
 name: ai-proxy-doctor
-description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X) deterministically — DNS leaks, FakeIP mistakes, split-routing errors, mode inconsistency, dangerous defaults. Use after creating, editing, or converting any such config, and before applying or handing it to the user.
+description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X, Surge, Loon, Shadowrocket, Stash, Egern) deterministically — DNS leaks, FakeIP mistakes, split-routing errors, mode inconsistency, dangerous defaults. Use after creating, editing, or converting any such config, and before applying or handing it to the user.
 ---
 
 # ai-proxy-doctor
@@ -89,3 +89,5 @@ Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)
 Anti-leak/anti-censorship checks (`leak/`/`censor/`) and sub-scores are included; use `--profile stealth|anti-leak` for hardened generation. See docs/ANTI-LEAK.md and docs/ANTI-CENSORSHIP.md.
 
 Quantumult X has no geosite: audit with `--core quantumultx`, generate with `generate --core quantumultx` (filter_remote domain lists + `host-keyword, ., proxy` catch-all; geoip/FILTER_REGION without catch-all leaks DNS). See docs/QUANTUMULTX-GEOSITE.md.
+
+Native iOS clients Surge/Loon/Shadowrocket/Stash/Egern: audit with `--core surge|loon|shadowrocket|stash|egern` (Stash needs the explicit flag; its Clash shape auto-detects as mihomo), generate with `generate --core <client>`. Surge/Loon/Shadowrocket/Egern have no geosite (domain lists are the equivalent; split lists need both halves; Shadowrocket `_Resolve` variants and IP rules without `no-resolve` leak via resolve-to-test); Stash geosite is native. Docs: docs/CLIENT-RULE-LISTS.md.

@@ -1,0 +1,88 @@
+ipv6: true
+real_ip_domains:
+  - "*.lan"
+  - "*.local"
+  - "*.push.apple.com"
+hijack_dns:
+  - "*:53"
+dns:
+  bootstrap:
+    - "223.5.5.5"
+    - "119.29.29.29"
+  upstreams:
+    cn:
+      - "https://dns.alidns.com/dns-query"
+      - "https://doh.pub/dns-query"
+    global:
+      - "https://cloudflare-dns.com/dns-query"
+      - "https://dns.google/dns-query"
+  forward:
+    - domain_suffix:
+        match: cn
+        value: cn
+    - domain_wildcard:
+        match: "*"
+        value: global
+proxies:
+  - vless:
+      name: Tokyo
+      server: "203.0.113.5"
+      port: 443
+      udp_relay: true
+      uuid: "00000000-0000-4000-8000-000000000000"
+      sni: www.sony.jp
+      reality:
+        public_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        short_id: "0123abcd"
+policy_groups:
+  - select:
+      name: Proxy
+      policies:
+        - Tokyo
+rules:
+  - domain_suffix:
+      match: apple.com
+      policy: DIRECT
+  - domain_suffix:
+      match: icloud.com
+      policy: DIRECT
+  - domain_suffix:
+      match: cdn-apple.com
+      policy: DIRECT
+  - domain_suffix:
+      match: aaplimg.com
+      policy: DIRECT
+  - domain_suffix:
+      match: mzstatic.com
+      policy: DIRECT
+  - domain_suffix:
+      match: apple-cloudkit.com
+      policy: DIRECT
+  - domain_suffix:
+      match: icloud-content.com
+      policy: DIRECT
+  - domain_suffix:
+      match: apple-dns.net
+      policy: DIRECT
+  - rule_set:
+      match: "https://raw.githubusercontent.com/Repcz/EgernRules/X/Rules/China/China.yaml"
+      policy: DIRECT
+      update_interval: 86400
+  - ip_cidr:
+      match: "10.0.0.0/8"
+      policy: DIRECT
+      no_resolve: true
+  - ip_cidr:
+      match: "172.16.0.0/12"
+      policy: DIRECT
+      no_resolve: true
+  - ip_cidr:
+      match: "192.168.0.0/16"
+      policy: DIRECT
+      no_resolve: true
+  - ip_cidr:
+      match: "127.0.0.0/8"
+      policy: DIRECT
+      no_resolve: true
+  - default:
+      policy: Proxy

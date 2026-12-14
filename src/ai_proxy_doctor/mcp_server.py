@@ -55,7 +55,9 @@ LATEST_PROTOCOL_VERSION = "2025-06-18"
 _MAX_LINE = 16 * 1024 * 1024        # one JSON-RPC message
 _MAX_TEXT = 10 * 1024 * 1024        # config / subscription text argument
 
-_GENERATE_CORES = ("sing-box", "mihomo", "xray", "quantumultx")
+_GENERATE_CORES = ("sing-box", "mihomo", "xray", "quantumultx",
+                   "surge", "loon", "shadowrocket", "stash",
+                   "egern")
 _PROFILES = ("split", "global", "minimal", "acl4ssr",
              "stealth", "anti-leak")
 _PLATFORMS = ("ios", "android", "desktop", "windows", "macos",

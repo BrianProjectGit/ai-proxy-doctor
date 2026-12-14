@@ -159,7 +159,13 @@ def _parse(text: str, core: str) -> tuple[Any, str, str, list[str]]:
     if core == "quantumultx" or (core == "auto"
                                  and looks_like_quantumultx(text)):
         return parse_quantumultx(text), "quantumultx", "quantumultx", notes
-    if core in ("mihomo", "hysteria2") \
+    from .native_clients import looks_like_ini_client, parse_ini_client
+    ini_client = core if core in ("surge", "loon", "shadowrocket") \
+        else (looks_like_ini_client(text) if core == "auto" else None)
+    if ini_client:
+        return parse_ini_client(text, ini_client), ini_client, \
+            "ini-client", notes
+    if core in ("mihomo", "hysteria2", "stash", "egern") \
             and not text.lstrip().startswith("{"):
         return _yaml(core)
 
@@ -1393,6 +1399,40 @@ def _qx_fix(ctx: _Ctx, body: str) -> str:
     return "\n".join(out) + ("\n" if body.endswith("\n") else "")
 
 
+def _ini_client_fix(ctx: _Ctx, body: str, client: str) -> str:
+    """Safe Surge/Loon/Shadowrocket line fix: append no-resolve to
+    IP rules that lack it (stops resolve-to-test DNS leak)."""
+    prefix = {"surge": "surge", "loon": "loon",
+              "shadowrocket": "sr"}[client]
+    if not (ctx.allowed(f"{prefix}/ip-rule-resolve-leak")
+            or ctx.allowed(f"{prefix}/geoip-resolve-leak")):
+        return body
+    out = []
+    in_rule = False
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_rule = stripped.lower() == "[rule]"
+            out.append(line)
+            continue
+        if in_rule and stripped and not stripped.startswith(
+                ("#", ";", "//")):
+            parts = [p.strip() for p in stripped.split(",")]
+            if parts and parts[0].upper() in (
+                    "IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN") \
+                    and "no-resolve" not in [p.lower()
+                                             for p in parts]:
+                code = (f"{prefix}/geoip-resolve-leak"
+                        if parts[0].upper() == "GEOIP"
+                        else f"{prefix}/ip-rule-resolve-leak")
+                if ctx.allowed(code):
+                    line = line.rstrip() + ",no-resolve"
+                    ctx.applied(code, "[Rule]",
+                                "appended no-resolve")
+        out.append(line)
+    return "\n".join(out) + ("\n" if body.endswith("\n") else "")
+
+
 def fix_text(text: str, core: str = "auto", only: str | None = None,
              ignore: str | None = None, min_severity: str = "info",
              _verify: bool = True) -> FixResult:
@@ -1445,6 +1485,8 @@ def fix_text(text: str, core: str = "auto", only: str | None = None,
             ctx.notes.append(f"no YAML fixers for core {resolved!r}")
     elif fmt == "quantumultx":
         fixed_body = _qx_fix(ctx, body)
+    elif fmt == "ini-client":
+        fixed_body = _ini_client_fix(ctx, body, resolved)
     else:  # ini
         if isinstance(config, dict):
             fixed_body = _ini_wireguard(ctx, config, body)
