@@ -1128,7 +1128,7 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
     these nested fields live -- and free-form maps are skipped.
     Unknown top-level keys remain INFO-only, never errors.
     """
-    from .schema_fields import MIHOMO_SCHEMA_FIELDS
+    from .schema_fields import MIHOMO_KNOWN_KEYS, MIHOMO_SCHEMA_FIELDS
 
     skip = {"headers", "hosts", "ws-headers", "payload"}
 
@@ -1153,6 +1153,8 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
                 return True
         return False
 
+    unknown = [0]
+
     def visit(node, path):
         if isinstance(node, dict):
             if _has_unresolved_merge(node):
@@ -1161,6 +1163,12 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
                 if not isinstance(key, str):
                     continue
                 child = f"{path}.{key}" if path else key
+                if path and key not in MIHOMO_KNOWN_KEYS \
+                        and not key.startswith("x-") and key != "<<" \
+                        and unknown[0] < 20:
+                    unknown[0] += 1
+                    _add(sink, "mihomo/unknown-nested-key", child,
+                         f"Nested key '{key}'.")
                 spec = MIHOMO_SCHEMA_FIELDS.get(key)
                 if spec is not None and value is not None:
                     types, enum = spec
@@ -1184,7 +1192,9 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
             for i, item in enumerate(node):
                 visit(item, f"{path}[{i}]")
 
-    for key in ("listeners", "proxies", "tuic-server"):
+    for key in ("listeners", "proxies", "tuic-server", "dns", "tun",
+                "sniffer", "profile", "experimental", "ntp", "tls",
+                "proxy-groups"):
         if key in ctx.cfg:
             visit({key: ctx.cfg[key]}, "")
 

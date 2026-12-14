@@ -33,6 +33,7 @@ re-audit with scripts/audit_client_lists.py.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import Any
 
@@ -122,14 +123,29 @@ EGERN_LIST_AUDIT: dict[str, tuple[int, int, bool, str]] = {
     "China": (63, 21, True, "2026-12-15"),
     "ChinaDomain": (643, 9, False, "2026-12-15"),
 }
+# Only the China URL is recorded in this repo (generator output);
+# Google/Apple Repcz URLs were counted but not recorded, so the
+# audit script flags them instead of guessing a URL pattern.
+EGERN_LIST_URLS: dict[str, str] = {
+    "China": ("https://raw.githubusercontent.com/Repcz/"
+              "EgernRules/X/Rules/China/China.yaml"),
+}
 
 
 def client_list_url(client: str, name: str,
-                    domain: bool = False) -> str:
+                    domain: bool = False,
+                    resolve: bool = False) -> str:
     folder = {"surge": "Surge", "loon": "Loon",
               "shadowrocket": "Shadowrocket"}[client]
-    suffix = "_Domain" if domain else ""
+    suffix = "_Domain" if domain else "_Resolve" if resolve else ""
     return f"{_BM7}/{folder}/{name}/{name}{suffix}.list"
+
+
+def stash_list_url(stem: str) -> str:
+    folder = stem.split("_")[0]
+    return ("https://raw.githubusercontent.com/blackmatrix7/"
+            "ios_rule_script/release/rule/Clash/"
+            f"{folder}/{stem}.yaml")
 
 
 _SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
@@ -347,6 +363,247 @@ _client_defs("sr", "Shadowrocket", False, "FINAL,PROXY", "FINAL")
 _client_defs("stash", "Stash", True, "MATCH,Proxy", "MATCH")
 _client_defs("egern", "Egern", False, "default: {policy: Proxy}",
              "default")
+
+# DNS bootstrap + remote-priority (generalised from the Quantumult X
+# qx/dns-bootstrap / qx/remote-not-inserted lessons, 2026-12-15).
+# Evidence is graded per client in the text: only Egern documents a
+# bootstrap role in repo docs; Surge/Loon/Stash pairings come from
+# the generator + key semantics, Shadowrocket from the community
+# manual (grade B, no official config docs).
+_def("surge/dns-bootstrap", "warn",
+     "Domain-form encrypted DNS with no IP bootstrap server",
+     "加密 DNS 全是域名形式，没有 IP 引导服务器",
+     "Chicken-and-egg: to use encrypted-dns-server "
+     "https://dns.alidns.com/... Surge must first resolve "
+     "dns.alidns.com itself. Here every encrypted endpoint is a "
+     "hostname and dns-server gives no IP-form server (absent, "
+     "empty, or system only), so that first lookup has no "
+     "documented path in repo docs (evidence grade B): cold "
+     "start/network switch can stall, or fall back to plaintext "
+     "system DNS. The generator pairs domain DoH with plain-IP "
+     "dns-server for this reason.",
+     "先有鸡还是先有蛋：要用 encrypted-dns-server "
+     "https://dns.alidns.com/...，Surge 必须先解析 "
+     "dns.alidns.com 本身。这里每个加密端点都是域名，"
+     "dns-server 又没有 IP 形式服务器（没写、为空或只有 "
+     "system），这第一次查询在仓库文档里没有保证的路径"
+     "（证据等级 B）：冷启动/切网可能卡住，或回落明文系统 "
+     "DNS。生成器把域名 DoH 和明文 IP dns-server 配对就是"
+     "这个原因。",
+     "Add IP-form dns-server (e.g. 223.5.5.5, 119.29.29.29) "
+     "alongside the domain DoH, or use an IP-form encrypted "
+     "endpoint (https://223.5.5.5/dns-query).",
+     "在域名 DoH 旁加 IP 形式 dns-server（如 223.5.5.5、"
+     "119.29.29.29），或改用 IP 形式加密端点"
+     "（https://223.5.5.5/dns-query）。",
+     "dns-server = 223.5.5.5, 119.29.29.29\n"
+     "encrypted-dns-server = https://dns.alidns.com/dns-query")
+_def("loon/dns-bootstrap", "warn",
+     "Domain-form encrypted DNS with no IP bootstrap server",
+     "加密 DNS 全是域名形式，没有 IP 引导服务器",
+     "Chicken-and-egg: to use doh-server/doq-server/doh3-server "
+     "with a hostname, Loon must first resolve that hostname. "
+     "Here every encrypted endpoint is a hostname, dns-server "
+     "gives no IP-form server (absent, empty, or system only), "
+     "and no [Host] server: binding maps the DoH hostname to an "
+     "IP, so that first lookup has no documented path in repo "
+     "docs (evidence grade B): cold start/network switch can "
+     "stall, or fall back to plaintext system DNS. Encrypted "
+     "servers are preferred when both are set, so plain-IP "
+     "dns-server alongside is a bootstrap, not a downgrade.",
+     "先有鸡还是先有蛋：要用域名形式的 doh-server/doq-server/"
+     "doh3-server，Loon 必须先解析那个域名。这里每个加密端点"
+     "都是域名，dns-server 没有 IP 形式服务器（没写、为空或"
+     "只有 system），[Host] 的 server: 绑定也没有把 DoH 域名"
+     "绑到 IP，这第一次查询在仓库文档里没有保证的路径"
+     "（证据等级 B）：冷启动/切网可能卡住，或回落明文系统 "
+     "DNS。两者都设时加密优先，所以旁边的明文 IP dns-server "
+     "是引导，不是降级。",
+     "Add IP-form dns-server (e.g. 223.5.5.5,119.29.29.29), "
+     "use an IP-form DoH endpoint, or bind the DoH hostname in "
+     "[Host] to an IP server.",
+     "加 IP 形式 dns-server（如 223.5.5.5,119.29.29.29），"
+     "改用 IP 形式 DoH 端点，或在 [Host] 把 DoH 域名绑到 IP "
+     "服务器。",
+     "dns-server = 223.5.5.5,119.29.29.29\n"
+     "doh-server = https://dns.alidns.com/dns-query")
+_def("sr/dns-bootstrap", "warn",
+     "Domain-only DoH in dns-server/fallback, no IP bootstrap",
+     "dns-server/fallback 全是域名 DoH，没有 IP 引导",
+     "Chicken-and-egg: Shadowrocket DoH lives in dns-server as "
+     "an https URL, so dns.alidns.com must be resolved before "
+     "the DoH can be used. Here dns-server and "
+     "fallback-dns-server contain no IP-form server at all "
+     "(fallback empty/system is plaintext system DNS, per the "
+     "community manual; evidence grade B, Shadowrocket has no "
+     "official config docs), so that first lookup can stall on "
+     "cold start/network switch or leak to system DNS. This "
+     "also fires on domain-DoH-only configs whose fallback is "
+     "the same domain DoH: a second hostname is not a bootstrap.",
+     "先有鸡还是先有蛋：Shadowrocket 的 DoH 写在 dns-server "
+     "里用 https 地址，所以用 DoH 之前必须先解析 "
+     "dns.alidns.com。这里 dns-server 和 fallback-dns-server "
+     "没有任何 IP 形式服务器（fallback 为空/system 是明文"
+     "系统 DNS，据社区手册；证据等级 B，Shadowrocket 没有"
+     "官方配置文档），这第一次查询冷启动/切网可能卡住，或"
+     "泄漏给系统 DNS。fallback 写同样的域名 DoH 也会报："
+     "第二个域名不是引导。",
+     "Use IP-form DoH in dns-server and fallback-dns-server "
+     "(https://223.5.5.5/dns-query, https://1.12.12.12/"
+     "dns-query; endpoints verified 2026-12-15 for QX).",
+     "dns-server 和 fallback-dns-server 改用 IP 形式 DoH"
+     "（https://223.5.5.5/dns-query、https://1.12.12.12/"
+     "dns-query；端点 2026-12-15 为 QX 实测可用）。",
+     "dns-server = https://223.5.5.5/dns-query,"
+     "https://1.12.12.12/dns-query\n"
+     "fallback-dns-server = https://223.5.5.5/dns-query")
+_def("stash/dns-bootstrap", "warn",
+     "Domain-form nameserver with no IP default-nameserver",
+     "nameserver 全是域名形式，没有 IP default-nameserver",
+     "Chicken-and-egg: a domain-form DoH nameserver hostname "
+     "must be resolved before the DoH can be used. Here no "
+     "nameserver/fallback entry is IP-form and "
+     "default-nameserver gives no IP. default-nameserver "
+     "must-be-IP bootstrap semantics are documented for mihomo, "
+     "not verified for Stash in repo docs (evidence grade B); "
+     "the generator pairs domain DoH with IP "
+     "default-nameserver. Without it, cold start/network "
+     "switch can stall or fall back to plaintext/system DNS.",
+     "先有鸡还是先有蛋：域名形式 DoH nameserver 的主机名必须"
+     "先解析才能用 DoH。这里 nameserver/fallback 没有 IP "
+     "形式条目，default-nameserver 也没有 IP。"
+     "default-nameserver 须为 IP 的引导语义是 mihomo 文档"
+     "写的，Stash 在仓库文档里未验证（证据等级 B）；生成器"
+     "把域名 DoH 和 IP default-nameserver 配对。没有它，冷"
+     "启动/切网可能卡住，或回落明文/系统 DNS。",
+     "Set dns.default-nameserver to plain IPs (223.5.5.5, "
+     "119.29.29.29), or use an IP-form nameserver "
+     "(https://223.5.5.5/dns-query).",
+     "把 dns.default-nameserver 设成明文 IP（223.5.5.5、"
+     "119.29.29.29），或改用 IP 形式 nameserver"
+     "（https://223.5.5.5/dns-query）。",
+     "dns:\n  nameserver: [https://dns.alidns.com/dns-query]\n"
+     "  default-nameserver: [223.5.5.5, 119.29.29.29]")
+_def("egern/dns-bootstrap", "warn",
+     "Domain-form upstreams with no IP bootstrap server",
+     "upstreams 全是域名形式，没有 IP bootstrap 服务器",
+     "Egern dns.bootstrap is documented as the plain-UDP "
+     "resolver for encrypted-DNS hostnames and the final "
+     "fallback. Here every upstream is a hostname and "
+     "bootstrap gives no IP (absent, empty, or system only), "
+     "so resolving the DoH hostname itself falls to plaintext "
+     "system DNS or stalls on cold start/network switch.",
+     "Egern 的 dns.bootstrap 文档写明是解析加密 DNS 主机名"
+     "的明文 UDP 解析器、也是最后兜底。这里每个 upstream "
+     "都是域名，bootstrap 又没有 IP（没写、为空或只有 "
+     "system），解析 DoH 域名本身就会落到明文系统 DNS，或"
+     "在冷启动/切网时卡住。",
+     "Put plain IPs in dns.bootstrap (223.5.5.5, "
+     "119.29.29.29; not system), or use an IP-form upstream.",
+     "在 dns.bootstrap 放明文 IP（223.5.5.5、119.29.29.29；"
+     "不要 system），或改用 IP 形式 upstream。",
+     "dns:\n  bootstrap: [223.5.5.5, 119.29.29.29]")
+_def("surge/remote-shadowed-by-catchall", "warn",
+     "Local domain catch-all shadows later remote lists",
+     "本地域名兜底遮住后面的远程清单",
+     "Surge [Rule] is one ordered list, first match wins "
+     "(same semantics as rules-after-final). A "
+     "DOMAIN-KEYWORD,. / DOMAIN-WILDCARD,* catch-all matches "
+     "every domain, so a RULE-SET/DOMAIN-SET below it with a "
+     "different policy can never decide anything: split "
+     "routing silently collapses to the catch-all policy. "
+     "This is the Surge analogue of QX inserted-resource, "
+     "except here the order is explicit in the file.",
+     "Surge [Rule] 是一张有序表，先命中者胜（和 "
+     "rules-after-final 同一语义）。DOMAIN-KEYWORD,. / "
+     "DOMAIN-WILDCARD,* 兜底匹配每个域名，它下面策略不同的 "
+     "RULE-SET/DOMAIN-SET 永远决定不了任何事：分流悄悄塌成"
+     "兜底策略。这是 QX inserted-resource 在 Surge 的对应"
+     "问题，区别是这里顺序就写在文件里。",
+     "Move remote RULE-SET/DOMAIN-SET lines above the local "
+     "catch-all, or drop the catch-all and let FINAL decide "
+     "unmatched domains.",
+     "把远程 RULE-SET/DOMAIN-SET 行移到本地兜底之前，或删掉"
+     "兜底、让 FINAL 决定未命中域名。")
+_def("sr/remote-shadowed-by-catchall", "warn",
+     "Local domain catch-all shadows later remote lists",
+     "本地域名兜底遮住后面的远程清单",
+     "Shadowrocket [Rule] is one ordered list, first match "
+     "wins (community manual; evidence grade B). A "
+     "DOMAIN-KEYWORD,. / DOMAIN-WILDCARD,* catch-all matches "
+     "every domain, so a RULE-SET/DOMAIN-SET below it with a "
+     "different policy can never decide anything: split "
+     "routing silently collapses to the catch-all policy.",
+     "Shadowrocket [Rule] 是一张有序表，先命中者胜（社区"
+     "手册；证据等级 B）。DOMAIN-KEYWORD,. / "
+     "DOMAIN-WILDCARD,* 兜底匹配每个域名，它下面策略不同的 "
+     "RULE-SET/DOMAIN-SET 永远决定不了任何事：分流悄悄塌成"
+     "兜底策略。",
+     "Move remote RULE-SET/DOMAIN-SET lines above the local "
+     "catch-all, or drop the catch-all and let FINAL decide "
+     "unmatched domains.",
+     "把远程 RULE-SET/DOMAIN-SET 行移到本地兜底之前，或删掉"
+     "兜底、让 FINAL 决定未命中域名。")
+_def("stash/remote-shadowed-by-catchall", "warn",
+     "Local domain catch-all shadows later RULE-SET rules",
+     "本地域名兜底遮住后面的 RULE-SET 规则",
+     "Stash rules are one ordered list, first match wins "
+     "(same semantics as rules-after-final). A "
+     "DOMAIN-KEYWORD,. / DOMAIN-WILDCARD,* catch-all matches "
+     "every domain, so a RULE-SET below it with a different "
+     "policy can never decide anything: split routing "
+     "silently collapses to the catch-all policy.",
+     "Stash rules 是一张有序表，先命中者胜（和 "
+     "rules-after-final 同一语义）。DOMAIN-KEYWORD,. / "
+     "DOMAIN-WILDCARD,* 兜底匹配每个域名，它下面策略不同的 "
+     "RULE-SET 永远决定不了任何事：分流悄悄塌成兜底策略。",
+     "Move RULE-SET lines above the local catch-all, or drop "
+     "the catch-all and let MATCH decide unmatched domains.",
+     "把 RULE-SET 行移到本地兜底之前，或删掉兜底、让 MATCH "
+     "决定未命中域名。")
+_def("egern/remote-shadowed-by-catchall", "warn",
+     "Local domain catch-all shadows later rule_set rules",
+     "本地域名兜底遮住后面的 rule_set 规则",
+     "Egern rules are one ordered list, first match wins "
+     "(same semantics as rules-after-final; dns.forward is "
+     "documented first-match too). A domain_keyword . / "
+     "domain_wildcard * catch-all matches every domain, so a "
+     "rule_set below it with a different policy can never "
+     "decide anything: split routing silently collapses to "
+     "the catch-all policy.",
+     "Egern rules 是一张有序表，先命中者胜（和 "
+     "rules-after-final 同一语义；dns.forward 文档也写先命中"
+     "者胜）。domain_keyword . / domain_wildcard * 兜底匹配"
+     "每个域名，它下面策略不同的 rule_set 永远决定不了任何"
+     "事：分流悄悄塌成兜底策略。",
+     "Move rule_set entries above the local catch-all, or "
+     "drop the catch-all and let default decide unmatched "
+     "domains.",
+     "把 rule_set 条目移到本地兜底之前，或删掉兜底、让 "
+     "default 决定未命中域名。")
+_def("loon/remote-priority-unverifiable", "info",
+     "Remote-vs-local priority unverifiable with a local catch-all",
+     "有本地兜底时，远程与本地的优先级无法核实",
+     "Loon remote lists live in [Remote Rule], separate from "
+     "local [Rule], and repo docs do not state which is "
+     "evaluated first against a local DOMAIN-KEYWORD,. / "
+     "DOMAIN-WILDCARD,* catch-all. Unlike QX there is no "
+     "documented inserted-resource equivalent to set, so this "
+     "is an unverifiable note, not a warning: if local wins, "
+     "the remote lists' different-policy domains are silently "
+     "swallowed by the catch-all.",
+     "Loon 远程清单放在 [Remote Rule]，和本地 [Rule] 分开，"
+     "仓库文档没说它和本地 DOMAIN-KEYWORD,. / "
+     "DOMAIN-WILDCARD,* 兜底谁先求值。不像 QX，这里没有文档"
+     "记载的 inserted-resource 等价开关可设，所以这是无法"
+     "核实的提示、不是警告：如果本地优先，远程清单里策略"
+     "不同的域名会被兜底悄悄吞掉。",
+     "Verify on device (check a domain only the remote list "
+     "routes), or drop the local catch-all and let FINAL "
+     "decide unmatched domains.",
+     "真机验证（查一个只有远程清单会分流的域名），或删掉本地"
+     "兜底、让 FINAL 决定未命中域名。")
+
 
 # Surge-specific
 _def("surge/remote-list-fragment", "warn",
@@ -807,6 +1064,71 @@ def _bm7_name(url: str, folder: str) -> tuple[str, bool, bool]:
     return name, stem.endswith("_Domain"), stem.endswith("_Resolve")
 
 
+def _is_ip_host(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def _split_servers(value: Any) -> list[str]:
+    if isinstance(value, (list, tuple)):
+        out: list[str] = []
+        for item in value:
+            out += _split_servers(item)
+        return out
+    if value is None:
+        return []
+    return [s.strip() for s in str(value).split(",") if s.strip()]
+
+
+_ENCRYPTED_SCHEMES = ("https://", "h3://", "quic://", "tls://",
+                      "doq://")
+
+
+def _encrypted_hosts(values: Any) -> tuple[set[str], bool]:
+    """(domain-form encrypted hosts, any IP-form encrypted)."""
+    domains: set[str] = set()
+    ip_form = False
+    for server in _split_servers(values):
+        low = server.lower()
+        if not low.startswith(_ENCRYPTED_SCHEMES):
+            continue
+        host = re.sub(r"^[a-z0-9]+://", "", low)
+        host = host.split("/")[0].split("#")[0]
+        host = host.rsplit("@", 1)[-1]
+        if host.startswith("["):
+            host = host.split("]")[0] + "]"
+        else:
+            host = host.split(":")[0]
+        if _is_ip_host(host):
+            ip_form = True
+        elif host:
+            domains.add(host)
+    return domains, ip_form
+
+
+def _has_plain_ip(values: Any) -> bool:
+    """Any bare IP[:port] entry (a usable bootstrap server)."""
+    for server in _split_servers(values):
+        if server.lower().startswith(_ENCRYPTED_SCHEMES):
+            continue
+        host = server.split("#")[0]
+        if host.startswith("["):
+            host = host.split("]")[0] + "]"
+        elif host.count(":") == 1:
+            host = host.split(":")[0]
+        if _is_ip_host(host):
+            return True
+    return False
+
+
+def _is_domain_catchall(rtype: str, value: str) -> bool:
+    return (rtype == "DOMAIN-KEYWORD" and value == ".") or \
+        (rtype == "DOMAIN-WILDCARD" and value == "*")
+
+
 def audit_ini_client(config: Any, client: str) -> list[Finding]:
     if not isinstance(config, dict) or not config.get(f"_{client}"):
         config = parse_ini_client(
@@ -825,7 +1147,8 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
     general = _general_kv(config)
     rules = [_parse_rule(e["raw"]) for e in _entries(config, "rule")]
     # Loon remote rules live in [Remote Rule]; Surge/SR in [Rule].
-    remote_refs: list[tuple[str, str]] = []  # (url, policy)
+    # (url, policy, [Rule] index or None for Loon [Remote Rule])
+    remote_refs: list[tuple[str, str, int | None]] = []
     if client == "loon":
         for entry in _entries(config, "remote rule"):
             parts = [p.strip() for p in entry["raw"].split(",")]
@@ -842,12 +1165,12 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
                 elif "=" not in part and not policy:
                     policy = part
             if enabled and url.startswith(("http://", "https://")):
-                remote_refs.append((url, policy))
+                remote_refs.append((url, policy, None))
     else:
-        for rtype, value, policy, _opts in rules:
+        for idx, (rtype, value, policy, _opts) in enumerate(rules):
             if rtype in ("RULE-SET", "DOMAIN-SET") and \
                     value.startswith(("http://", "https://")):
-                remote_refs.append((value, policy))
+                remote_refs.append((value, policy, idx))
 
     # --- rule-level -------------------------------------------------- #
     finals = [i for i, r in enumerate(rules) if r[0] == "FINAL"]
@@ -885,7 +1208,7 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
     folder = {"surge": "Surge", "loon": "Loon",
               "shadowrocket": "Shadowrocket"}[client]
     seen: dict[str, set[bool]] = {}
-    for url, _policy in remote_refs:
+    for url, _policy, _idx in remote_refs:
         if url.startswith("http://"):
             add(f"{prefix}/remote-list-http", "[Rule]", detail=url)
         name, is_domain, is_resolve = _bm7_name(url, folder)
@@ -921,6 +1244,32 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
                            f"{'domain' if True in halves else 'typed'}"
                            f" half referenced, audited {entry[4]}")
 
+    # --- remote vs local catch-all priority -------------------------- #
+    catchalls = [(i, r[2]) for i, r in enumerate(rules)
+                 if _is_domain_catchall(r[0], r[1])]
+    if catchalls and remote_refs:
+        if client == "loon":
+            # Separate [Remote Rule] section: relative priority is
+            # undocumented in repo docs -> info, never warn.
+            shadowed = [url for url, policy, _i in remote_refs
+                        if any(policy.lower() != cp.lower()
+                               for _ci, cp in catchalls)]
+            if shadowed:
+                add("loon/remote-priority-unverifiable", "[Rule]",
+                    detail="local catch-all vs [Remote Rule]: "
+                           + ", ".join(shadowed[:3]))
+        else:
+            shadowed = [url for url, policy, idx in remote_refs
+                        if idx is not None and any(
+                            ci < idx
+                            and policy.lower() != cp.lower()
+                            for ci, cp in catchalls)]
+            if shadowed:
+                add(f"{prefix}/remote-shadowed-by-catchall",
+                    "[Rule]",
+                    detail="shadowed remote list(s): "
+                           + ", ".join(shadowed[:3]))
+
     # --- DNS / general ----------------------------------------------- #
     if client == "surge":
         if "doh-server" in general:
@@ -930,6 +1279,14 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
                 and not general.get("doh-server"):
             add("surge/plaintext-dns", "[General]",
                 detail=dns_server or "unset")
+        hosts, ip_form = _encrypted_hosts(
+            [general.get("encrypted-dns-server", ""),
+             general.get("doh-server", "")])
+        if hosts and not ip_form \
+                and not _has_plain_ip(dns_server):
+            add("surge/dns-bootstrap", "[General]",
+                detail=", ".join(sorted(hosts))
+                       + f"; dns-server={dns_server or 'unset'}")
         real_ip = general.get("always-real-ip", "")
         if real_ip in ("*", "*.*"):
             add("surge/always-real-ip-overbroad", "[General]",
@@ -947,6 +1304,26 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
                    ("doh-server", "doq-server", "doh3-server")):
             add("loon/plaintext-dns", "[General]",
                 detail=general.get("dns-server", "unset"))
+        hosts, ip_form = _encrypted_hosts(
+            [general.get(k, "") for k in
+             ("doh-server", "doq-server", "doh3-server")])
+        if hosts and not ip_form:
+            bound: set[str] = set()
+            for entry in _entries(config, "host"):
+                m = re.match(r"([^=]+)=\s*server:(.+)$",
+                             entry["raw"].strip())
+                if m and _is_ip_host(m.group(2).strip()
+                                     .split(":")[0]):
+                    bound.add(m.group(1).strip().lower())
+            hosts = {h for h in hosts if h not in bound and not any(
+                b.startswith("*.") and h.endswith(b[1:])
+                for b in bound)}
+            if hosts and not _has_plain_ip(
+                    general.get("dns-server", "")):
+                add("loon/dns-bootstrap", "[General]",
+                    detail=", ".join(sorted(hosts))
+                           + "; dns-server="
+                           + (general.get("dns-server") or "unset"))
         real_ip = general.get("real-ip",
                               general.get("always-real-ip", ""))
         if "apple.com" not in real_ip:
@@ -964,6 +1341,15 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
             add("sr/plaintext-dns", "[General]",
                 detail=dns_server or "unset")
         fallback = general.get("fallback-dns-server")
+        hosts, ip_form = _encrypted_hosts(
+            [dns_server, fallback or ""])
+        if hosts and not ip_form and not _has_plain_ip(
+                [dns_server, fallback or ""]):
+            add("sr/dns-bootstrap", "[General]",
+                detail=", ".join(sorted(hosts))
+                       + "; fallback-dns-server="
+                       + (fallback if fallback is not None
+                          else "unset"))
         if fallback is not None and fallback.strip().lower() \
                 in ("", "system"):
             add("sr/fallback-system-dns", "[General]")
@@ -992,7 +1378,7 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
                             .strip().lower())
     seen_undefined: set[str] = set()
     policies = [r[2] for r in rules if r[2]] + \
-        [p for _u, p in remote_refs if p]
+        [p for _u, p, _i in remote_refs if p]
     for policy in policies:
         if policy.lower() not in defined \
                 and policy.lower() not in seen_undefined:
@@ -1094,6 +1480,46 @@ def audit_stash(config: Any) -> list[Finding]:
                 f"rule-providers.{name}",
                 detail=f"type: {prov.get('type')}")
 
+    # Local catch-all before RULE-SET: same ordered list, the
+    # remote set can never decide (MATCH-before-remote is already
+    # rules-after-final; do not duplicate it).
+    catchall_idx = [(i, str(r).split(",")[2].strip())
+                    for i, r in enumerate(rules)
+                    if isinstance(r, str)
+                    and len(str(r).split(",")) >= 3
+                    and _is_domain_catchall(
+                        str(r).split(",")[0].strip().upper(),
+                        str(r).split(",")[1].strip())]
+    if catchall_idx:
+        shadowed = []
+        for i, rule in enumerate(rules):
+            if not isinstance(rule, str):
+                continue
+            parts = [x.strip() for x in rule.split(",")]
+            if parts and parts[0].upper() == "RULE-SET" \
+                    and len(parts) >= 3 and any(
+                        ci < i and parts[2].lower() != cp.lower()
+                        for ci, cp in catchall_idx):
+                shadowed.append(rule)
+        if shadowed:
+            add("stash/remote-shadowed-by-catchall", "rules",
+                detail="shadowed: " + "; ".join(shadowed[:3]))
+
+    policy_values: list[Any] = []
+    ns_policy = dns.get("nameserver-policy")
+    if isinstance(ns_policy, dict):
+        policy_values = list(ns_policy.values())
+    hosts, ip_form = _encrypted_hosts(
+        [dns.get("nameserver"), dns.get("fallback"),
+         policy_values])
+    if hosts and not ip_form and not _has_plain_ip(
+            [dns.get("nameserver"), dns.get("fallback"),
+             dns.get("default-nameserver")]):
+        add("stash/dns-bootstrap", "dns.nameserver",
+            detail=", ".join(sorted(hosts))
+                   + "; default-nameserver="
+                   + str(dns.get("default-nameserver") or "unset"))
+
     nameservers = dns.get("nameserver") or []
     if isinstance(nameservers, str):
         nameservers = [nameservers]
@@ -1184,6 +1610,28 @@ def audit_egern(config: Any) -> list[Finding]:
             elif url.startswith("https://"):
                 add("egern/remote-set-unverifiable", f"rules[{i}]",
                     detail=url)
+    catchalls = [(i, str(_tagged(item)[1].get("policy", "")))
+                 for i, item in enumerate(rules)
+                 if (_tagged(item)[0] == "domain_keyword"
+                     and str(_tagged(item)[1].get("match", ""))
+                     == ".")
+                 or (_tagged(item)[0] == "domain_wildcard"
+                     and str(_tagged(item)[1].get("match", ""))
+                     == "*")]
+    if catchalls:
+        shadowed = []
+        for i, item in enumerate(rules):
+            rtype, body = _tagged(item)
+            if rtype == "rule_set" and any(
+                    ci < i
+                    and str(body.get("policy", "")).lower()
+                    != cp.lower()
+                    for ci, cp in catchalls):
+                shadowed.append(str(body.get("match", "")))
+        if shadowed:
+            add("egern/remote-shadowed-by-catchall", "rules",
+                detail="shadowed remote set(s): "
+                       + ", ".join(shadowed[:3]))
     if not defaults:
         add("egern/final-missing", "rules")
     elif defaults[-1] < len(rules) - 1:
@@ -1197,6 +1645,18 @@ def audit_egern(config: Any) -> list[Finding]:
                                    "h3://", "doq://")):
             add("egern/bootstrap-encrypted", "dns.bootstrap",
                 detail=str(server))
+    upstreams = dns.get("upstreams") \
+        if isinstance(dns.get("upstreams"), dict) else {}
+    hosts, ip_form = _encrypted_hosts(list(upstreams.values()))
+    bootstrap_encrypted = any(
+        str(sv).startswith(_ENCRYPTED_SCHEMES) for sv in bootstrap)
+    if hosts and not ip_form and not bootstrap_encrypted \
+            and not _has_plain_ip(bootstrap):
+        add("egern/dns-bootstrap", "dns.bootstrap",
+            detail=", ".join(sorted(hosts))
+                   + "; bootstrap="
+                   + (", ".join(str(b) for b in bootstrap)
+                      or "unset"))
     forward = dns.get("forward") if isinstance(dns.get("forward"),
                                                list) else []
     has_catchall = False

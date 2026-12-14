@@ -204,6 +204,165 @@ _def("leak/singbox-apple-direct-tradeoff", "info",
      "to what you actually use.",
      "若推送可靠性重要就保留；把后缀列表缩小到你实际用到的。",
      '"domain_suffix": ["apple.com", "icloud.com"]')
+_def("leak/singbox-tun-exclude-defeats-apple-proxy", "warn",
+     "TUN exclusion contradicts the Apple proxy rule (intent conflict)",
+     "TUN 排除与 Apple 代理规则互相矛盾（意图冲突）",
+     "The TUN inbound excludes 17.0.0.0/8 (or a wider range covering "
+     "it) at the IP layer, while a route rule sends apple.com/"
+     "icloud.com (or geosite-apple) to a proxy outbound. Excluded "
+     "traffic never enters the tunnel, so the proxy rule can never "
+     "apply to Apple addresses in that range: those connections go "
+     "direct with your real IP, whatever the rule says. This is a "
+     "consistency check, not a recommendation to proxy Apple -- "
+     "Apple direct is a sensible default for most setups. Either "
+     "side may be the intended one; they just cannot both hold.",
+     "TUN 入站在 IP 层排除了 17.0.0.0/8（或覆盖它的更宽范围），但"
+     "路由规则又把 apple.com/icloud.com（或 geosite-apple）送到代理"
+     "出口。被排除的流量根本不进隧道，代理规则对该范围内的 Apple "
+     "地址永远不会生效：那些连接会带着真实 IP 直连，不管规则怎么写。"
+     "这是意图一致性检查，不是推荐 Apple 走代理——对多数配置，Apple "
+     "直连是合理默认。两边都可能是本意，只是不能同时成立。",
+     "Make the two agree, either way: change the Apple rule to "
+     "direct and keep the exclusion, or -- only if you deliberately "
+     "proxy Apple (e.g. account region) -- remove 17.0.0.0/8 from "
+     "route_exclude_address. Decide by your situation; neither "
+     "direction is forced.",
+     "让两者一致，任一方向都可以：把 Apple 规则改直连并保留排除；"
+     "或——仅当你刻意让 Apple 走代理（如账号地区原因）——把 "
+     "17.0.0.0/8 从 route_exclude_address 去掉。按你的情况决定，"
+     "不强制任一方向。",
+     '"route_exclude_address": ["10.0.0.0/8", "192.168.0.0/16"]\n'
+     '{ "domain": ["cable.auth.com", "push.apple.com"],\n'
+     '  "outbound": "direct" }\n'
+     '{ "domain_suffix": ["apple.com", "icloud.com"],\n'
+     '  "outbound": "proxy" }')
+_def("leak/singbox-apple-auth-no-direct-exception", "info",
+     "Optional: Apple proxied, cable.auth.com has no direct exception",
+     "可选提示：Apple 走代理，cable.auth.com 没有直连例外",
+     "Optional guidance, only relevant if you deliberately proxy "
+     "Apple (e.g. account region); Apple direct is a sensible "
+     "default and needs none of this. Apple/iCloud suffixes are "
+     "proxied, but cable.auth.com is not "
+     "routed direct before that rule (or is explicitly proxied). "
+     "Evidence grade: observational, from device-tested split "
+     "setups, not an Apple-documented guarantee -- in those setups "
+     "Apple ID / passkey authentication prompts fail or stall when "
+     "this host is proxied, while the rest of Apple works proxied. "
+     "Decide by your situation: if sign-in prompts already work, "
+     "ignore this; if they stall, the direct exception is the "
+     "first thing to try.",
+     "可选提示，仅当你刻意让 Apple 走代理（如账号地区原因）时相关；"
+     "Apple 直连是合理默认，不需要这些。Apple/iCloud 后缀走代理，但 "
+     "cable.auth.com 没有在该规则之前"
+     "直连（或被明确代理）。证据等级：观察性结论，来自真机验证的分流"
+     "配置，不是 Apple 官方文档保证——在那些配置里，这个域名走代理时"
+     "Apple ID / 通行密钥认证弹窗会失败或卡住，而 Apple 其余服务走"
+     "代理正常。按你的情况决定：登录弹窗一直正常就忽略；若弹窗卡住，"
+     "直连例外是第一个值得试的调整。",
+     "Optional: if auth prompts stall, try a direct rule for "
+     "cable.auth.com before the Apple proxy rule. Not required if "
+     "sign-in already works.",
+     "可选：若认证弹窗卡住，可试在 Apple 代理规则之前加一条 "
+     "cable.auth.com 直连规则。登录已正常则不需要。",
+     '{ "domain": ["cable.auth.com"], "outbound": "direct" }\n'
+     '{ "domain_suffix": ["apple.com", "icloud.com"],\n'
+     '  "outbound": "proxy" }')
+_def("leak/singbox-apple-cable-ua5v-not-proxy", "info",
+     "Optional: Apple proxied but cable.ua5v.com does not",
+     "可选提示：Apple 走代理，但 cable.ua5v.com 不走代理",
+     "Optional guidance, only relevant if you deliberately proxy "
+     "Apple (e.g. account region); Apple direct is a sensible "
+     "default and needs none of this. Apple/iCloud suffixes are "
+     "proxied, but cable.ua5v.com ends up "
+     "direct. Evidence grade: observational, from the same "
+     "device-tested split pattern as the cable.auth.com exception "
+     "(auth direct, this host proxied, rest of Apple proxied), not "
+     "an Apple-documented requirement. It is not covered by an "
+     "apple.com suffix rule, so it silently follows the final "
+     "outbound instead. Decide by your situation; nothing here is "
+     "forced.",
+     "可选提示，仅当你刻意让 Apple 走代理（如账号地区原因）时相关；"
+     "Apple 直连是合理默认，不需要这些。Apple/iCloud 后缀走代理，但 "
+     "cable.ua5v.com 最终直连。证据等级："
+     "观察性结论，来自与 cable.auth.com 例外相同的真机验证分流模式"
+     "（认证直连、这个域名走代理、Apple 其余走代理），不是 Apple "
+     "官方文档要求。它不被 apple.com 后缀规则覆盖，所以会悄悄跟随"
+     "默认出口。按你的情况决定，这里不强制任何做法。",
+     "Optional: if you follow that split pattern, add a proxy "
+     "rule for cable.ua5v.com before the Apple rule. Skip it if "
+     "your current setup works.",
+     "可选：若你采用那个分流模式，可在 Apple 规则之前加一条 "
+     "cable.ua5v.com 代理规则。当前配置正常则跳过。",
+     '{ "domain": ["cable.ua5v.com"], "outbound": "proxy" }\n'
+     '{ "domain_suffix": ["apple.com", "icloud.com"],\n'
+     '  "outbound": "proxy" }')
+_def("leak/singbox-apple-push-proxy-risk", "info",
+     "Optional: APNs (push.apple.com) is routed through the proxy",
+     "可选提示：APNs（push.apple.com）被路由经代理",
+     "Optional guidance, decide by your push needs and account "
+     "region; Apple direct is a sensible default and needs none "
+     "of this. push.apple.com effectively routes to a proxy "
+     "outbound (an "
+     "explicit push rule, or an apple.com/geosite-apple proxy rule "
+     "with no earlier direct exception, and no 17.0.0.0/8 TUN "
+     "exclusion bypassing it). Evidence grade: observational -- "
+     "APNs is a long-lived connection (port 5223, 443 fallback) "
+     "that commonly delays, drops or fails to re-register behind "
+     "proxies, so notifications and passkey prompts arrive late or "
+     "not at all. If notifications already arrive promptly, "
+     "ignore this; if they lag, a direct push exception is the "
+     "first thing to try. Nothing here is forced.",
+     "可选提示，按你的推送需求和账号地区决定；Apple 直连是合理默认，"
+     "不需要这些。push.apple.com 实际被路由到代理出口（明确的推送"
+     "规则，或没有"
+     "更早直连例外的 apple.com/geosite-apple 代理规则，且没有 "
+     "17.0.0.0/8 TUN 排除让它绕过）。证据等级：观察性结论——APNs "
+     "是长连接（5223 端口，443 回退），经代理时常见延迟、掉线或重新"
+     "注册失败，通知和通行密钥弹窗会迟到或不到。若通知一直及时到达，"
+     "忽略即可；若经常延迟，推送直连例外是第一个值得试的调整。"
+     "这里不强制任何做法。",
+     "Optional: if push lags, try routing push.apple.com direct "
+     "before the Apple proxy rule. Not required if notifications "
+     "already arrive promptly.",
+     "可选：若推送延迟，可试在 Apple 代理规则之前把 "
+     "push.apple.com 直连。通知已及时到达则不需要。",
+     '{ "domain": ["push.apple.com", "cable.auth.com"],\n'
+     '  "outbound": "direct" }\n'
+     '{ "domain_suffix": ["apple.com", "icloud.com"],\n'
+     '  "outbound": "proxy" }')
+_def("leak/singbox-dns-bootstrap-resolver-unsafe", "warn",
+     "Encrypted DNS hostname bootstrap resolver cannot/should not "
+     "resolve it",
+     "加密 DNS 域名引导解析器无法/不应解析它",
+     "An encrypted DNS server is given by domain name, and the "
+     "resolver meant to resolve that hostname first is unusable or "
+     "unsafe: it points at itself (or a cycle of domain-named "
+     "encrypted servers), at a fakeip/rcode/hosts server that "
+     "cannot answer real names, or -- via a per-server "
+     "domain_resolver -- at a local/plaintext server. The DoH/DoT "
+     "hostname then deadlocks, falls back to the system resolver "
+     "in plaintext, or is poisonable before encryption starts. "
+     "(A missing resolver and a plaintext default_domain_resolver "
+     "are reported by their own checks; this is the remaining "
+     "gap.)",
+     "加密 DNS 服务器用域名给出，而负责先解析该域名的解析器不可用或"
+     "不安全：它指向自己（或一圈互相指向的域名型加密服务器）、指向"
+     "无法回答真实域名的 fakeip/rcode/hosts 服务器，或经 per-server "
+     "domain_resolver 指向本地/明文服务器。DoH/DoT 域名于是死锁、"
+     "明文回落到系统解析器，或在加密开始前就可被污染。（完全没有"
+     "解析器、以及明文 default_domain_resolver 已有各自的检查；这是"
+     "剩下的缺口。）",
+     "Use an IP literal for the encrypted DNS server with "
+     "tls.server_name set, or point domain_resolver at an "
+     "IP-addressed encrypted resolver that does not depend on "
+     "this server.",
+     "加密 DNS 服务器用 IP 字面量并设置 tls.server_name，或把 "
+     "domain_resolver 指向一个用 IP 地址、且不依赖本服务器的加密"
+     "解析器。",
+     '{ "type": "https", "tag": "dns-remote", "server": "1.1.1.1",\n'
+     '  "detour": "proxy",\n'
+     '  "tls": { "enabled": true,\n'
+     '           "server_name": "cloudflare-dns.com" } }')
 _def("leak/singbox-process-direct", "info",
      "Whole apps are routed direct by process rule",
      "有应用被进程规则整包直连",
@@ -301,6 +460,32 @@ _def("leak/mihomo-proxy-server-nameserver-plaintext", "warn",
      "Use a DoH proxy-server-nameserver, or use node IPs directly.",
      "proxy-server-nameserver 用 DoH，或节点直接用 IP。",
      "proxy-server-nameserver:\n  - https://223.5.5.5/dns-query")
+_def("leak/mihomo-dns-bootstrap-no-default-nameserver", "warn",
+     "Encrypted DNS by domain but no default-nameserver bootstrap",
+     "加密 DNS 用域名，但没有 default-nameserver 引导",
+     "An encrypted nameserver (nameserver/fallback/proxy-server-"
+     "nameserver/direct-nameserver or a policy entry) is given by "
+     "domain name, but dns.default-nameserver is missing or empty. "
+     "default-nameserver is the bootstrap path that resolves DNS "
+     "server hostnames themselves; without it, that first lookup "
+     "happens outside your DNS policy (system/plaintext fallback) "
+     "or fails, and can be poisoned to point DoH at a fake "
+     "server. A #PROXY fragment does not fix this: the hostname "
+     "still has to be resolved before the proxy path exists.",
+     "有加密 nameserver（nameserver/fallback/proxy-server-"
+     "nameserver/direct-nameserver 或策略条目）用域名给出，但 "
+     "dns.default-nameserver 缺失或为空。default-nameserver 是解析"
+     "DNS 服务器域名本身的引导路径；没有它，第一次查询会发生在你的 "
+     "DNS 策略之外（系统/明文回落）或直接失败，还可能被污染，把 "
+     "DoH 指向假服务器。#PROXY 后缀修不了这个：代理路径存在之前，"
+     "域名仍要先被解析。",
+     "Add default-nameserver with IP-addressed servers (plain IP "
+     "or encrypted-with-IP-host), or use IP literals in the "
+     "encrypted nameserver URLs.",
+     "加上 default-nameserver，用 IP 地址的服务器（明文 IP 或 IP "
+     "主机的加密 DNS），或加密 nameserver URL 直接用 IP 字面量。",
+     "dns:\n  default-nameserver:\n    - tls://223.5.5.5\n"
+     "  nameserver:\n    - https://dns.google/dns-query#PROXY")
 _def("leak/mihomo-direct-nameserver-system", "info",
      "Direct traffic uses the system resolver",
      "直连流量使用系统解析器",
@@ -1232,6 +1417,266 @@ def _check_reality_client(out: list, tls: dict, path: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Apple split / TUN-exclude conflict (sing-box, first-match simulation)
+# --------------------------------------------------------------------------- #
+# Only ranges/domains with a verified service mapping are listed; a
+# guessed range would make the conflict check false-positive-prone.
+_APPLE_NET = ipaddress.ip_network("17.0.0.0/8")
+_APPLE_SUFFIXES = ("apple.com", "icloud.com")
+_PROXY_OUTBOUND_TYPES = {
+    "vless", "vmess", "trojan", "shadowsocks", "shadowtls",
+    "hysteria", "hysteria2", "tuic", "wireguard", "tailscale",
+    "ssh", "socks", "http", "anytls", "tor",
+}
+# Rule fields that narrow a domain match in ways a static host
+# simulation cannot guarantee; a rule carrying any of these is not
+# treated as matching (conservative: no finding from a guess).
+_NARROWING_RULE_KEYS = (
+    "ip_cidr", "ip_is_private", "source_ip_cidr",
+    "source_ip_is_private", "process_name", "process_path",
+    "package_name", "user", "user_id", "clash_mode", "protocol",
+    "ip_version", "source_port", "source_port_range", "port_range",
+    "wifi_ssid", "wifi_bssid", "network_type",
+    "network_is_expensive", "network_is_constrained",
+    "rule_set_ip_cidr_match_source", "source_mac_address",
+    "preferred_by", "auth_user",
+)
+
+
+def _tag_of(item: dict) -> str:
+    tag = item.get("tag")
+    return tag if isinstance(tag, str) else ""
+
+
+def _outbound_class(tag: Any, by_tag: dict, seen: frozenset = frozenset()
+                    ) -> str:
+    """proxy / direct / block / unknown for an outbound tag.
+
+    Determined from the outbounds (+endpoints) list, never from the
+    tag name -- except an undefined literal "direct", whose intent
+    is unambiguous (an undefined-outbound error fires elsewhere).
+    A selector/urltest counts as proxy when any member is a proxy
+    (proxy intent) and as direct only when every member is direct.
+    """
+    if not isinstance(tag, str) or not tag or tag in seen:
+        return "unknown"
+    ob = by_tag.get(tag)
+    if ob is None:
+        return "direct" if tag == "direct" else "unknown"
+    typ = _s(ob.get("type"))
+    if typ == "direct":
+        return "direct"
+    if typ in ("block", "dns"):
+        return "block"
+    if typ in _PROXY_OUTBOUND_TYPES:
+        return "proxy"
+    if typ in ("selector", "urltest"):
+        members = [_outbound_class(m, by_tag, seen | {tag})
+                   for m in _as_list(ob.get("outbounds"))]
+        if "proxy" in members:
+            return "proxy"
+        if members and all(m == "direct" for m in members):
+            return "direct"
+    return "unknown"
+
+
+def _is_apple_host(host: str) -> bool:
+    return any(host == s or host.endswith("." + s)
+               for s in _APPLE_SUFFIXES)
+
+
+def _rule_set_is_apple(tag: Any, defs: dict) -> bool:
+    if not isinstance(tag, str):
+        return False
+    low = tag.strip().lower()
+    if low in ("geosite-apple", "geosite:apple"):
+        return True
+    definition = defs.get(tag) or {}
+    for key in ("url", "path"):
+        value = definition.get(key)
+        if isinstance(value, str) and \
+                "geosite-apple" in value.lower():
+            return True
+    return False
+
+
+def _flatten_rules(rules: list, inherited: dict | None = None
+                   ) -> list[dict]:
+    """Flatten logical rules into matcher dicts with effective
+    outbound/action. AND-of-OR and inverted rules become narrowed
+    (never match in simulation)."""
+    out: list[dict] = []
+    inherited = inherited or {}
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        merged = dict(inherited)
+        for key in ("outbound", "action", "network", "port"):
+            if rule.get(key) is not None:
+                merged[key] = rule.get(key)
+        if rule.get("invert") is True:
+            merged["narrowed"] = True
+        if _s(rule.get("type")) == "logical":
+            subs = [s for s in _as_list(rule.get("rules"))
+                    if isinstance(s, dict)]
+            if _s(rule.get("mode")) == "and" and subs and all(
+                    _s(s.get("type")) != "logical" for s in subs):
+                combined = dict(merged)
+                for sub in subs:
+                    if sub.get("invert") is True:
+                        combined["narrowed"] = True
+                    for key, value in sub.items():
+                        if key in ("type", "mode", "rules", "invert"):
+                            continue
+                        if key in ("domain", "domain_suffix",
+                                   "domain_keyword", "domain_regex",
+                                   "rule_set"):
+                            combined[key] = _as_list(
+                                combined.get(key)) + _as_list(value)
+                        elif combined.get(key) is None:
+                            combined[key] = value
+                out.append(combined)
+            elif _s(rule.get("mode")) == "or":
+                out.extend(_flatten_rules(subs, merged))
+            else:
+                merged["narrowed"] = True
+                out.append(merged)
+            continue
+        for key, value in rule.items():
+            if key not in merged:
+                merged[key] = value
+        out.append(merged)
+    return out
+
+
+def _rule_matches_host(rule: dict, host: str, port: int,
+                       rs_defs: dict) -> tuple[bool, bool]:
+    """(matches, explicit_apple_matcher) for a simulated host:port.
+
+    Matcher groups present in one rule are ANDed (sing-box
+    semantics); values inside a group are ORed. Unknown rule_sets
+    and narrowing fields make the rule not match -- the simulation
+    only claims what it can prove.
+    """
+    if rule.get("narrowed"):
+        return False, False
+    if any(rule.get(k) not in (None, [], False)
+           for k in _NARROWING_RULE_KEYS):
+        return False, False
+    network = _s(rule.get("network"))
+    if network and network != "tcp":
+        return False, False
+    ports = [p for p in _as_list(rule.get("port"))
+             if isinstance(p, int) and not isinstance(p, bool)]
+    if rule.get("port") is not None and port not in ports:
+        return False, False
+    groups = 0
+    explicit_apple = False
+    domains = [_s(d).rstrip(".") for d in _as_list(rule.get("domain"))]
+    if domains:
+        groups += 1
+        if host not in domains:
+            return False, False
+        explicit_apple = explicit_apple or _is_apple_host(host)
+    suffixes = [_s(s).lstrip(".").rstrip(".")
+                for s in _as_list(rule.get("domain_suffix"))]
+    if suffixes:
+        groups += 1
+        hit = [s for s in suffixes
+               if host == s or host.endswith("." + s)]
+        if not hit:
+            return False, False
+        explicit_apple = explicit_apple or any(
+            s in _APPLE_SUFFIXES or _is_apple_host(s) for s in hit)
+    keywords = [_s(k) for k in _as_list(rule.get("domain_keyword"))]
+    if keywords:
+        groups += 1
+        if not any(k and k in host for k in keywords):
+            return False, False
+    regexes = [r for r in _as_list(rule.get("domain_regex"))
+               if isinstance(r, str)]
+    if regexes:
+        groups += 1
+        try:
+            if not any(re.search(r, host) for r in regexes):
+                return False, False
+        except re.error:
+            return False, False
+    rule_sets = _as_list(rule.get("rule_set"))
+    if rule_sets:
+        groups += 1
+        matched = False
+        for tag in rule_sets:
+            if _rule_set_is_apple(tag, rs_defs) and _is_apple_host(host):
+                matched = True
+                explicit_apple = True
+                continue
+            definition = rs_defs.get(tag) if isinstance(tag, str) \
+                else None
+            if definition and _s(definition.get("type")) == "inline":
+                for sub in _flatten_rules(
+                        _dicts(definition.get("rules"))):
+                    sub_match, sub_apple = _rule_matches_host(
+                        sub, host, port, rs_defs)
+                    if sub_match:
+                        matched = True
+                        explicit_apple = explicit_apple or sub_apple
+        if not matched:
+            return False, False
+    return groups > 0, explicit_apple
+
+
+def _simulate_host(flat_rules: list, host: str, port: int,
+                   rs_defs: dict, by_tag: dict,
+                   final_tag: Any) -> tuple[str, bool]:
+    """First-match (class, explicit_apple) for host:port, falling
+    back to route.final (or the first outbound, sing-box default)."""
+    for rule in flat_rules:
+        matched, explicit = _rule_matches_host(
+            rule, host, port, rs_defs)
+        if not matched:
+            continue
+        action = _s(rule.get("action"))
+        if action in ("reject", "block"):
+            return "block", explicit
+        if action in ("", "route") and rule.get("outbound"):
+            return _outbound_class(rule.get("outbound"), by_tag), \
+                explicit
+    return _outbound_class(final_tag, by_tag), False
+
+
+def _resolver_tag(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        server = value.get("server")
+        return server if isinstance(server, str) else ""
+    return ""
+
+
+_ENCRYPTED_DNS_KINDS = ("https", "tls", "quic", "h3")
+
+
+def _dns_kind_host(server: dict) -> tuple[str, str]:
+    """(kind, host) for new-style type/server and legacy address."""
+    kind = _s(server.get("type"))
+    host = server.get("server")
+    if kind:
+        return kind, host.strip().lower() \
+            if isinstance(host, str) else ""
+    address = server.get("address")
+    if isinstance(address, str) and "://" in address:
+        scheme, rest = address.split("://", 1)
+        host = rest.split("/", 1)[0].split("#", 1)[0]
+        host = host.rsplit("@", 1)[-1].rsplit(":", 1)[0] \
+            if not host.startswith("[") else host
+        return scheme.strip().lower(), host.strip("[]").lower()
+    if isinstance(address, str) and address:
+        return "udp", address.strip().lower()
+    return "", ""
+
+
+# --------------------------------------------------------------------------- #
 # sing-box
 # --------------------------------------------------------------------------- #
 def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
@@ -1288,6 +1733,62 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
                         f"route.rules[{i}]", ""))
             break
 
+    # Apple split / TUN-exclude conflict: first-match simulation so
+    # earlier direct exceptions, the final outbound and the TUN
+    # exclusion itself all suppress findings they make moot. Only
+    # fires on combinations (exclude+proxy rule, Apple-proxy
+    # without its exceptions); either half alone is a legitimate
+    # deliberate setup and stays silent.
+    ob_by_tag = {_tag_of(ob): ob for ob in
+                 outbounds + _dicts(cfg.get("endpoints"))
+                 if _tag_of(ob)}
+    rs_defs = {_tag_of(rs): rs
+               for rs in _dicts(route.get("rule_set")) if _tag_of(rs)}
+    flat_rules = _flatten_rules(route_rules)
+    final_tag = route.get("final") or (
+        _tag_of(outbounds[0]) if outbounds else "")
+    apple_proxy = any(
+        cls == "proxy" and explicit for cls, explicit in (
+            _simulate_host(flat_rules, "www.apple.com", 443,
+                           rs_defs, ob_by_tag, final_tag),
+            _simulate_host(flat_rules, "www.icloud.com", 443,
+                           rs_defs, ob_by_tag, final_tag)))
+    tun_excludes_apple = False
+    if tun is not None:
+        for excl in _as_list(tun.get("route_exclude_address")):
+            net = _net(excl)
+            if net is not None and net.version == 4 and \
+                    net.prefixlen <= _APPLE_NET.prefixlen and \
+                    _APPLE_NET.network_address in net:
+                tun_excludes_apple = True
+                break
+    if apple_proxy and tun_excludes_apple:
+        out.append(("leak/singbox-tun-exclude-defeats-apple-proxy",
+                    "inbounds.route_exclude_address", "17.0.0.0/8"))
+    if apple_proxy:
+        auth_class, _ = _simulate_host(
+            flat_rules, "cable.auth.com", 443,
+            rs_defs, ob_by_tag, final_tag)
+        if auth_class != "direct":
+            out.append((
+                "leak/singbox-apple-auth-no-direct-exception",
+                "route.rules",
+                "cable.auth.com routes " + auth_class))
+        ua5v_class, _ = _simulate_host(
+            flat_rules, "cable.ua5v.com", 443,
+            rs_defs, ob_by_tag, final_tag)
+        if ua5v_class in ("direct", "block"):
+            out.append(("leak/singbox-apple-cable-ua5v-not-proxy",
+                        "route.rules",
+                        "cable.ua5v.com routes " + ua5v_class))
+    push_class, push_explicit = _simulate_host(
+        flat_rules, "push.apple.com", 5223,
+        rs_defs, ob_by_tag, final_tag)
+    if push_class == "proxy" and push_explicit \
+            and not tun_excludes_apple:
+        out.append(("leak/singbox-apple-push-proxy-risk",
+                    "route.rules", "push.apple.com:5223 routes proxy"))
+
     rule_sets = {str(rs.get("tag")) for rs in _dicts(route.get("rule_set"))}
     used_sets = set()
     for r in route_rules + dns_rules:
@@ -1312,6 +1813,78 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
                 out.append(("leak/singbox-doh-bootstrap-local",
                             "route.default_domain_resolver", ""))
                 break
+    # Bootstrap gap not covered elsewhere: dns/server-bootstrap
+    # (no resolver at all), leak/singbox-doh-bootstrap-local
+    # (plaintext default_domain_resolver) and
+    # dns/bootstrap-detour-loop (node domain via its own detour)
+    # already fire for those shapes. What remains: a resolver is
+    # named but cannot/should not resolve the encrypted server's
+    # hostname -- self/cycle, fakeip/rcode/hosts-without-entry, or
+    # a plaintext/local per-server domain_resolver.
+    default_resolver = _resolver_tag(route.get("default_domain_resolver"))
+    for i, server in enumerate(dns_servers):
+        kind, host = _dns_kind_host(server)
+        if kind not in _ENCRYPTED_DNS_KINDS or not host \
+                or _is_ip(host) or host == "localhost":
+            continue
+        own = _resolver_tag(server.get("domain_resolver"))
+        tag = own or default_resolver
+        if not tag:
+            continue            # dns/server-bootstrap covers it
+        target = by_tag.get(tag)
+        if target is None:
+            continue            # undefined-resolver checks cover it
+        detail = ""
+        if tag == _tag_of(server):
+            detail = "domain_resolver points at itself"
+        else:
+            t_kind, t_host = _dns_kind_host(target)
+            if t_kind in ("fakeip", "rcode"):
+                detail = f"resolver '{tag}' is {t_kind}"
+            elif t_kind == "hosts" and not target.get("path"):
+                predefined = target.get("predefined")
+                keys = {_s(k).rstrip(".") for k in predefined} \
+                    if isinstance(predefined, dict) else set()
+                if host not in keys:
+                    detail = f"resolver '{tag}' is hosts with no " \
+                             f"entry for the server hostname"
+            elif own and t_kind in ("local", "dhcp", "udp", "tcp"):
+                detail = f"per-server domain_resolver '{tag}' is " \
+                         f"{t_kind} (plaintext/local)"
+            elif t_kind in _ENCRYPTED_DNS_KINDS and t_host \
+                    and not _is_ip(t_host):
+                # Cycle back to this server through domain-named
+                # encrypted resolvers: deadlock. A cycle not
+                # involving this server fires on its own members.
+                seen = {_tag_of(server), tag}
+                current = target
+                for _ in range(len(dns_servers) + 1):
+                    nxt = _resolver_tag(
+                        current.get("domain_resolver")) \
+                        or default_resolver
+                    if not nxt:
+                        break
+                    if nxt == _tag_of(server):
+                        detail = "resolver chain cycles back to " \
+                                 "this server"
+                        break
+                    if nxt in seen:
+                        break
+                    seen.add(nxt)
+                    nxt_server = by_tag.get(nxt)
+                    if nxt_server is None:
+                        break
+                    n_kind, n_host = _dns_kind_host(nxt_server)
+                    if n_kind not in _ENCRYPTED_DNS_KINDS \
+                            or not n_host or _is_ip(n_host):
+                        break
+                    current = nxt_server
+        if detail:
+            detour = server.get("detour")
+            if isinstance(detour, str) and detour:
+                detail += f"; detour '{detour}'"
+            out.append(("leak/singbox-dns-bootstrap-resolver-unsafe",
+                        f"dns.servers[{i}]", detail))
     for i, r in enumerate(dns_rules):
         qtypes = {_s(q).upper() for q in _as_list(r.get("query_type"))}
         server = by_tag.get(str(r.get("server") or ""))
@@ -1457,6 +2030,44 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
             out.append(("leak/mihomo-proxy-server-nameserver-plaintext",
                         "dns.proxy-server-nameserver", ""))
             break
+    # Bootstrap gap: mihomo/default-nameserver-not-ip covers a
+    # present-but-domain default-nameserver; absent/empty with a
+    # domain-named encrypted nameserver was silent. A hosts entry
+    # for the hostname is a valid bootstrap and suppresses this.
+    if dns.get("enable") is not False and \
+            not _as_list(dns.get("default-nameserver")):
+        hosts = cfg.get("hosts")
+        host_keys = {_s(k).rstrip(".") for k in hosts} \
+            if isinstance(hosts, dict) else set()
+        entries: list = []
+        for key in ("nameserver", "fallback",
+                    "proxy-server-nameserver", "direct-nameserver"):
+            entries.extend(_as_list(dns.get(key)))
+        for key in ("nameserver-policy",
+                    "proxy-server-nameserver-policy"):
+            policy = dns.get(key)
+            if isinstance(policy, dict):
+                for value in policy.values():
+                    entries.extend(_as_list(value))
+        for entry in entries:
+            if not isinstance(entry, str) or "://" not in entry:
+                continue
+            scheme, rest = entry.split("://", 1)
+            if scheme.strip().lower() not in _ENCRYPTED_DNS_KINDS:
+                continue
+            host = rest.split("/", 1)[0].split("#", 1)[0] \
+                .split("?", 1)[0].rsplit("@", 1)[-1]
+            if host.startswith("["):
+                host = host.split("]", 1)[0].strip("[]")
+            elif ":" in host:
+                host = host.rsplit(":", 1)[0]
+            host = host.strip().lower().rstrip(".")
+            if host and not _is_ip(host) and host != "localhost" \
+                    and host not in host_keys:
+                out.append((
+                    "leak/mihomo-dns-bootstrap-no-default-nameserver",
+                    "dns.default-nameserver", host))
+                break
     if any(_s(ns) == "system" for ns in _as_list(dns.get("direct-nameserver"))):
         out.append(("leak/mihomo-direct-nameserver-system",
                     "dns.direct-nameserver", ""))

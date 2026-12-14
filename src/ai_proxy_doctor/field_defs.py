@@ -130,6 +130,17 @@ DEFS: list[Def] = [
          "endpoints, route, experimental, services.",
          "核对拼写，顶层只能是 log、dns、ntp、inbounds、outbounds、endpoints、route、experimental、services 等。",
          '"route": { "final": "proxy" }', severity="info"),
+    note("config/unknown-nested-key", "Unknown nested setting (possible typo)",
+         "嵌套层有不认识的设置（可能拼写错误）",
+         "Nested key '{value}' matches no documented sing-box field "
+         "name. It is probably a typo and the setting never applies; "
+         "it may also be a newer option this checker does not know.",
+         "嵌套键「{value}」对不上任何 sing-box 文档字段名。多半是拼错了，"
+         "这个设置根本没生效；也可能是检查器还不认识的新选项。",
+         "Check the spelling against the official configuration "
+         "reference for that section, or delete the key.",
+         "对照官方配置参考里对应段落核对拼写，或者删掉这个键。",
+         '"detour": "proxy"', severity="info"),
     invalid("config/section-not-list", "a list section (inbounds/outbounds/…)",
             "a JSON array [ ... ]", "JSON 数组 [ ... ]",
             '"inbounds": [ { "type": "mixed", "tag": "in" } ]'),
@@ -164,7 +175,7 @@ DEFS: list[Def] = [
     # denominator, see docs/COVERAGE.md).  Matched by field name across
     # contexts, so WARN-capped: never an error for a same-named key in
     # a context the schema does not describe.
-    note("schema/field-type-invalid", "Field has the wrong JSON type",
+    note("schema/field-type-invalid", "Field type may be wrong (matched by name only)",
          "字段的 JSON 类型写错了",
          "Field '{field}' is written as {value}, but the official "
          "sing-box schema defines it as {type}. sing-box will reject "
@@ -176,7 +187,7 @@ DEFS: list[Def] = [
          "把 {field} 改成 schema 规定的类型，看示例；如果本来想写的"
          "是别的字段，就删掉它。",
          '"store": "mozilla"', severity="warn"),
-    note("schema/field-enum-unknown", "Field value is not in the schema list",
+    note("schema/field-enum-unknown", "Field value may be unknown (matched by name only)",
          "字段的值不在 schema 列表里",
          "Field '{field}' is '{value}', which is not one of the values "
          "the official sing-box schema allows for it: {type}.",

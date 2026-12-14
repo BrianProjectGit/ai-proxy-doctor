@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-15
+
+### Added
+
+- **Purification pass** (registry 3,003 -> 3,021, +18 codes):
+  sing-box TUN `route_exclude_address` vs Apple-proxy rule intent
+  conflict (neutral consistency warn; Apple direct stays the
+  sensible default, auth-domain split is optional info guidance
+  only, never a forced default), Apple auth/push split info,
+  sing-box/mihomo DNS bootstrap gaps; DNS bootstrap + remote-list
+  shadowing checks for Surge/Loon/Shadowrocket/Stash/Egern
+  (Loon priority honestly unverifiable-info); nested unknown-key
+  INFO for sing-box/mihomo (known-key inventories, capped,
+  free-form maps skipped); per-code `docs_url` in agent JSON
+  (additive, schema 1.0 unchanged); referenced-list audit
+  registry coverage across all generator outputs with drift check.
+- **Atomic write hardening**: dir-fd pinned paths, hardlink and
+  non-regular target refusal, symlink identity re-verification,
+  expected-content race guard in `--fix`, metadata preservation
+  without special bits, backup mode capping.
+- Shadowrocket generator/example use IP-form DoH bootstrap;
+  examples/agent-workflow.md regenerated from real v0.20 output;
+  schema leaf-match wording now states name-only matching.
+
 ## [0.20.0] - 2026-12-15
 
 ### Added

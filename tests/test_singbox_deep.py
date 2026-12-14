@@ -82,6 +82,7 @@ def WG(**kw):
 CASES = {
     # config shape / unknown types
     "config/unknown-top-level-key": {"outboundz": []},
+    "config/unknown-nested-key": {"dns": {"bogus_nested": 1}},
     "config/section-not-list": {"outbounds": {}},
     "config/section-not-object": {"dns": []},
     "config/item-not-object": {"outbounds": ["x"]},

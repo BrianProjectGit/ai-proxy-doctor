@@ -2588,6 +2588,7 @@ SEVERITIES: dict[str, str] = {
     "config/section-not-list": "error",
     "config/section-not-object": "error",
     "config/unknown-top-level-key": "info",
+    "config/unknown-nested-key": "info",
     "config/unused-dns-server": "info",
     "config/unused-outbound": "info",
     "config/unused-rule-set": "info",
@@ -4312,6 +4313,7 @@ SEVERITIES: dict[str, str] = {
     "mihomo/tunnel-target-missing": "error",
     "mihomo/tunnel-target-type": "warn",
     "mihomo/unknown-top-level-key": "info",
+    "mihomo/unknown-nested-key": "info",
     "mihomo/use-hosts-off-with-hosts": "info",
     "multiplex/brutal-bandwidth-invalid": "error",
     "multiplex/disabled-with-fields": "info",
@@ -5441,3 +5443,180 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
         EXAMPLES[_code] = _example
         EXAMPLES_ZH.setdefault(_code, _example)
 del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
+
+# --- Schema leaf-match wording (audit backlog: nested unknown fields) ---- #
+# schema/* (sing-box) and mihomo/schema-field-* match a field by leaf
+# NAME anywhere inside known sections (checks._check_schema_fields /
+# cores._mihomo_schema_fields); the schema spec they compare against
+# may describe a different context than the one the key sits in. The
+# registry wording ("sing-box will reject it", "只能填：...") stated
+# that as fact, which overclaims: these are WARN-capped precisely
+# because a same-named key in an undescribed context must not be
+# treated as proven wrong. Title/fix (en) and the full zh text say
+# so now. The en *problem* text still comes from the emit site /
+# field_defs.py / mihomo_fields.py, which this file cannot rewrite;
+# the caveat therefore rides in the en title and fix.
+# Nested *unknown* keys are a separate, real gap (not wording):
+# sing-box flags only config/unknown-top-level-key and mihomo only
+# mihomo/unknown-top-level-key (+ geox-url); a typo'd nested key that
+# matches no schema leaf name is silently ignored by both engines.
+TITLES.update({
+    "schema/field-type-invalid":
+        "Field type may be wrong (matched by name only)",
+    "schema/field-enum-unknown":
+        "Field value may be unknown (matched by name only)",
+    "mihomo/schema-field-type-invalid":
+        "Deep field type may be wrong (matched by name only)",
+    "mihomo/schema-field-enum-unknown":
+        "Deep field value may be unknown (matched by name only)",
+})
+FIXES.update({
+    "schema/field-type-invalid":
+        "This check matches the field name only, not its exact "
+        "context, so first confirm the schema entry describes this "
+        "spot; if it does, rewrite {field} with the schema type, "
+        "otherwise this same-named key may be fine as written.",
+    "schema/field-enum-unknown":
+        "This check matches the field name only, not its exact "
+        "context, so first confirm the schema entry describes this "
+        "spot; if it does, change {field} to one of the listed "
+        "values, otherwise this same-named key may be fine.",
+    "mihomo/schema-field-type-invalid":
+        "This check matches the field name only, not its exact "
+        "context, so first confirm the schema entry describes this "
+        "spot; if it does, rewrite the field with the schema type, "
+        "otherwise this same-named key may be fine as written.",
+    "mihomo/schema-field-enum-unknown":
+        "This check matches the field name only, not its exact "
+        "context, so first confirm the schema entry describes this "
+        "spot; if it does, change the field to one of the listed "
+        "values, otherwise this same-named key may be fine.",
+})
+ZH.update({
+    "schema/field-type-invalid": (
+        "字段的 JSON 类型可能写错了（只按字段名匹配）",
+        "字段「{field}」写成了 {value}，而官方 sing-box schema 里"
+        "同名字段应该是 {type}。注意：这条检查只按字段名匹配，"
+        "不看它具体写在哪一段；如果 schema 里那个字段说的不是"
+        "这个位置，这个同名字段可能本来就没写错。",
+        "先确认 schema 里那个字段确实是这个位置的；是的话把 "
+        "{field} 改成 schema 规定的类型，不是的话可以保留。"),
+    "schema/field-enum-unknown": (
+        "字段的值可能不在 schema 列表里（只按字段名匹配）",
+        "字段「{field}」写的是「{value}」，不在官方 sing-box "
+        "schema 同名字段允许的值里（只能填：{type}）。注意："
+        "这条检查只按字段名匹配，不看它具体写在哪一段；如果 "
+        "schema 里那个字段说的不是这个位置，这个同名字段可能"
+        "本来就没写错。",
+        "先确认 schema 里那个字段确实是这个位置的；是的话把 "
+        "{field} 改成列表里的其中一个值，不是的话可以保留。"),
+    "mihomo/schema-field-type-invalid": (
+        "深层字段类型可能写错了（只按字段名匹配）",
+        "{detail} 这个深层嵌套字段的类型和 meta-json-schema 里"
+        "同名字段的定义对不上。注意：这条检查只按字段名匹配，"
+        "不看它具体写在哪一段；如果 schema 里那个字段说的不是"
+        "这个位置，这个同名字段可能本来就没写错，mihomo 也未必"
+        "会拒绝或忽略它。",
+        "先确认 schema 里那个字段确实是这个位置的；是的话把字段"
+        "改成 schema 规定的类型，不是的话可以保留。"),
+    "mihomo/schema-field-enum-unknown": (
+        "深层字段的值可能不在 schema 列表里（只按字段名匹配）",
+        "{detail} 这个深层嵌套字段的值不在 meta-json-schema "
+        "同名字段允许的列表里。注意：这条检查只按字段名匹配，"
+        "不看它具体写在哪一段；如果 schema 里那个字段说的不是"
+        "这个位置，这个同名字段可能本来就没写错。",
+        "先确认 schema 里那个字段确实是这个位置的；是的话把字段"
+        "改成列表里的其中一个值，不是的话可以保留。"),
+})
+
+# --- Per-code docs_url for agent output (additive field) ------------------ #
+# docs_url(code) derives a documentation link from the code prefix:
+# the core's official docs where the prefix names a core/section, and
+# this repo's own docs where the check is ai-proxy-doctor's semantic
+# layer (leak/censor/client/live/qx/native rule lists), which no
+# upstream page describes. Only URLs already cited elsewhere in this
+# repo are used -- no invented deep links that might 404; section
+# prefixes without a cited deep page fall back to the core's config
+# index. Unknown prefixes fall back to the repo README rather than
+# returning ""/None, so every finding can carry the field.
+#
+# Wiring note: cli.agent_payload builds findings[] explicitly and is
+# outside this file; it must add "docs_url": docs_url(finding.code)
+# to each finding (and optionally each next_action). That is an
+# additive field, so AGENT_SCHEMA_VERSION stays "1.0" per
+# docs/agent-output-schema.md ("Additive fields do not bump it");
+# tests asserting the exact finding key set need the new key added.
+_REPO_DOCS = "https://github.com/BrianProjectGit/ai-proxy-doctor/blob/main"
+_SINGBOX = "https://sing-box.sagernet.org/configuration/"
+_MIHOMO = "https://wiki.metacubex.one/en/config/"
+_XRAY = "https://xtls.github.io/en/config/"
+
+DOCS_URL_BY_PREFIX: dict[str, str] = {
+    # sing-box sections (dns/clash/fakeip/... are sing-box checks)
+    "certificate": _SINGBOX,
+    "clash": _SINGBOX,
+    "config": _SINGBOX,
+    "dial": _SINGBOX,
+    "dns": _SINGBOX + "dns/",
+    "endpoint": _SINGBOX + "endpoint/",
+    "experimental": _SINGBOX,
+    "exposure": _SINGBOX,
+    "fakeip": _SINGBOX + "dns/",
+    "http-client": _SINGBOX,
+    "inbound": _SINGBOX + "inbound/",
+    "log": _SINGBOX,
+    "multiplex": _SINGBOX,
+    "ntp": _SINGBOX,
+    "outbound": _SINGBOX,
+    "platform": _SINGBOX,
+    "quic": _SINGBOX,
+    "realm": _SINGBOX + "service/hysteria-realm/",
+    "route": _SINGBOX + "route/",
+    "schema": "https://sing-box.sagernet.org/schema",
+    "security": _SINGBOX,
+    "service": _SINGBOX,
+    "tags": _SINGBOX,
+    "tls": _SINGBOX + "shared/tls/",
+    "transport": _SINGBOX,
+    "tun": _SINGBOX + "inbound/",
+    "udp-over-tcp": _SINGBOX,
+    # other cores: official docs
+    "hysteria2": "https://v2.hysteria.network/docs/advanced/"
+                 "Full-Client-Config",
+    "mihomo": _MIHOMO,
+    "shadowsocks": "https://shadowsocks.org/doc/configs.html",
+    "tuic": _MIHOMO + "proxies/tuic/",
+    "v2ray": _XRAY,
+    "wireguard": "https://www.wireguard.com/quickstart/",
+    "xray": _XRAY,
+    # ai-proxy-doctor semantic layer: this repo's docs
+    "censor": _REPO_DOCS + "/docs/ANTI-CENSORSHIP.md",
+    "client": _REPO_DOCS + "/docs/CLIENT-SETTINGS.md",
+    "leak": _REPO_DOCS + "/docs/ANTI-LEAK.md",
+    "live": _REPO_DOCS + "/docs/live-verification.md",
+    "qx": _REPO_DOCS + "/docs/QUANTUMULTX-GEOSITE.md",
+    # native iOS clients: repo rule-list doc (official manuals are
+    # cited there; the findings are about list/resolve semantics)
+    "egern": _REPO_DOCS + "/docs/CLIENT-RULE-LISTS.md",
+    "loon": _REPO_DOCS + "/docs/CLIENT-RULE-LISTS.md",
+    "sr": _REPO_DOCS + "/docs/CLIENT-RULE-LISTS.md",
+    "stash": _REPO_DOCS + "/docs/CLIENT-RULE-LISTS.md",
+    "surge": _REPO_DOCS + "/docs/CLIENT-RULE-LISTS.md",
+}
+
+_DOCS_URL_FALLBACK = _REPO_DOCS + "/README.md"
+
+
+def docs_url(code: str) -> str:
+    """Documentation URL for a finding code, derived from its prefix.
+
+    Every registered code prefix is covered (asserted by tests
+    against TITLES); an unregistered/future prefix still returns the
+    repo README instead of an empty value, so agent output can carry
+    ``docs_url`` unconditionally.
+    """
+    prefix = str(code).split("/", 1)[0].strip().lower()
+    return DOCS_URL_BY_PREFIX.get(prefix, _DOCS_URL_FALLBACK)
+
+for _code, _def in _HARDENING_DEFS.items():
+    SEVERITIES.setdefault(_code, _def[0])

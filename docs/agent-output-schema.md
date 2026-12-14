@@ -47,6 +47,7 @@ Guarantees:
 | `problem` | string | What is wrong and why it matters |
 | `fix` | string | Concrete instruction (may be `""` for info notes) |
 | `example` | string | Corrected JSON fragment to copy (may be `""`) |
+| `docs_url` | string | Additive: official/core or repo documentation for this code prefix |
 
 ### `summary.next_actions[]`
 
@@ -60,6 +61,7 @@ warnings, then info; audit order within a severity; de-duplicated by
 | `code` / `severity` / `path` | string | As in `findings[]` |
 | `action` | string | The fix instruction (falls back to `title`) |
 | `example` | string | Corrected fragment, as in `findings[]` |
+| `docs_url` | string | As in `findings[]` |
 
 ## Language
 

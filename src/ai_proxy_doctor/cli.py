@@ -391,6 +391,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
                   platform: str | None = None,
                   client: str | None = None) -> dict:
     """Build the --format agent document. Pure function; unit-tested."""
+    from .present import docs_url
     counts = _summary(findings)
     items = []
     for finding in findings:
@@ -403,6 +404,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
             "problem": problem,
             "fix": fix,
             "example": example,
+            "docs_url": docs_url(finding.code),
         })
     # Next actions: errors first, then warnings, then info; audit order
     # preserved within a severity; de-duplicated by (code, path).
@@ -424,6 +426,7 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
             "path": finding.path,
             "action": fix or title,
             "example": example,
+            "docs_url": docs_url(finding.code),
         })
         if len(next_actions) >= _MAX_NEXT_ACTIONS:
             break

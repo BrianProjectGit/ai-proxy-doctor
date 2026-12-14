@@ -243,6 +243,7 @@ WGKEY = "A" * 43 + "="
 EXPLICIT_CASES = {
     "mihomo/section-wrong-type": {"dns": "oops"},
     "mihomo/unknown-top-level-key": cfg(**{"bogus-key": 1}),
+    "mihomo/unknown-nested-key": cfg(dns={"enable": True, "bogus-nested": 1}),
     "mihomo/schema-field-type-invalid": cfg(listeners=[
         {"name": "in1", "type": "tun", "kcp-tun": {"datashard": "x"}}]),
     "mihomo/schema-field-enum-unknown": cfg(listeners=[

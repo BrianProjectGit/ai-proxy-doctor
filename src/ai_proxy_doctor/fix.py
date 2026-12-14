@@ -1570,22 +1570,32 @@ def apply_fix(path: str | Path, result: FixResult) -> Path | None:
     """Write ``result.text`` to ``path`` with a ``.bak`` backup.
 
     Returns the backup path, or None when there is nothing to write.
-    The original file mode is preserved on both the backup and the
-    rewritten config; a symlinked config is written through to its
-    target (the symlink itself is kept). An existing ``.bak`` is
-    never clobbered: ``.bak.1``, ``.bak.2``, ... are used instead.
-    The write is render->check->atomic apply (see atomic_write):
-    temp file in the same directory, fsync, atomic rename; a failure
+    The original file mode is preserved on the rewritten config (the
+    backup is never wider than the original and keeps its
+    timestamps); a symlinked config is written through to its
+    target (the symlink itself is kept and re-verified before the
+    rename). A hard-linked config is refused: the atomic rename
+    would split the links and leave the old content under the other
+    name. An existing ``.bak`` is never clobbered: ``.bak.1``,
+    ``.bak.2``, ... are used instead. The write is
+    render->check->atomic apply (see atomic_write): temp file in the
+    same directory, fsync, atomic rename, directory fsync; a failure
     leaves the original byte-for-byte intact, never a partial file.
+
+    The text the fix was computed from is passed as ``expected`` so
+    the check-then-write race is closed inside the atomic write
+    itself: if the file changed since it was read -- at any point up
+    to the rename -- the apply is refused instead of clobbering the
+    newer edit. (Previously this function resolved the symlink and
+    read the file itself, leaving a window between that read and
+    the rename in which a concurrent edit, or a swapped symlink,
+    would have been silently overwritten.)
     """
     if not result.changed:
         return None
-    target = Path(path).resolve()
-    original_bytes = target.read_bytes()
     expected = getattr(result, "_original", None)
-    if expected is not None \
-            and original_bytes != expected.encode("utf-8"):
-        raise OSError("file changed since it was read; re-run "
-                      "--fix=apply")
-    return atomic_write_bytes(target, result.text.encode("utf-8"),
-                              backup=True, preserve_mode=True)
+    return atomic_write_bytes(
+        path, result.text.encode("utf-8"), backup=True,
+        preserve_mode=True,
+        expected=expected.encode("utf-8")
+        if expected is not None else None)

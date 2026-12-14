@@ -2214,7 +2214,9 @@ def _check_schema_fields(ctx, cfg):
     top-level sections only; unknown top-level subtrees are skipped
     (unknown fields are INFO-only, never errors).
     """
-    from .schema_fields import SINGBOX_SCHEMA_FIELDS
+    from .schema_fields import SINGBOX_KNOWN_KEYS, SINGBOX_SCHEMA_FIELDS
+
+    unknown = [0]
 
     def visit(node, path):
         if isinstance(node, dict):
@@ -2222,6 +2224,11 @@ def _check_schema_fields(ctx, cfg):
                 if not isinstance(key, str):
                     continue
                 child = f"{path}.{key}" if path else key
+                if path and key not in SINGBOX_KNOWN_KEYS \
+                        and unknown[0] < 20:
+                    unknown[0] += 1
+                    _deep_add(ctx, "config/unknown-nested-key", child,
+                              value=key)
                 spec = SINGBOX_SCHEMA_FIELDS.get(key)
                 if spec is not None and value is not None:
                     types, enum = spec
