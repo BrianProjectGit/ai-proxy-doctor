@@ -155,6 +155,42 @@ differences, `2` unreadable. All three are also MCP tools
 (`convert_config`, `explain_config`, `diff_configs`) and library functions
 (`convert_config`, `explain_config`, `diff_configs`).
 
+## Live verification (opt-in): static inference vs network evidence
+
+The default audit is **static**: it infers problems from config logic alone, offline and deterministically — same config in, same verdict out. That cannot prove a node is up, that traffic really exits where you think, or which resolver actually answered. For that there is a separate, explicit subcommand:
+
+```bash
+proxy-doctor live config.json                 # prints what will leave the machine, asks first
+proxy-doctor live config.json --egress        # + egress IP direct vs via local proxy inbound
+proxy-doctor live config.json --dns-test-domain example.org   # your authoritative domain
+proxy-doctor live config.json --format agent --yes            # agent JSON (only with user approval)
+proxy-doctor live config.json --core xray --timeout 3 --lang zh
+```
+
+There is deliberately **no `--live` flag on the static check** (passing one just prints a pointer): mixing network probes into the deterministic audit would break its offline guarantee and the generator's gate (below). `live` is its own opt-in decision, every time.
+
+| | Static audit (default) | Live verification (`live`) |
+| --- | --- | --- |
+| Evidence | Config logic inference | Actual network observations |
+| Network | Never | Only the disclosed probes, after consent |
+| Deterministic | Yes | No — results depend on the network and whether the core is running |
+| Proves | "This config *would* leak / misroute" | "This node answered in 42 ms; egress really differs; the DNS inbound handed out a FakeIP" |
+| Cannot prove | Reachability, real egress, real resolver | That every rule is right, or that auth will succeed (no credentials are sent) |
+
+The five live checks:
+
+1. **Core binary validation** — if the core is on `PATH`, run its validate-only mode (`sing-box check -c`, `xray run -test -c`, `mihomo -t -f`, `v2ray test -c`, `wg-quick strip` with output discarded because it contains the private key). Absent binary = skipped, not failed. Hysteria2/TUIC/Shadowsocks have no validate-only mode (their binaries start a client/server), so they are skipped with an explanation rather than started.
+2. **Node connectivity/latency** — TCP connect to each node's `server:port` from the config, plus a TLS handshake where the config uses TLS (SNI from the config; certificate deliberately not verified — reachability only). No credentials, no application data. UDP nodes (Hysteria2/TUIC/WireGuard) are not TCP-probed and no packet is sent; their evidence comes from checks 3–5 with the core running.
+3. **Egress IP** — only with `--egress` (default endpoint `https://api.ipify.org?format=json`) or `--egress-url URL`: fetch direct, then again through the config's local `mixed`/`http`/`socks` inbound if it has one, and compare. Identical IPs warn. Inbounds requiring auth are skipped — credentials are never sent.
+4. **DNS leak** — no third-party leak-test sites, ever, by default. With `--dns-test-domain` (a domain whose authoritative logs you can read), unique random subdomains are queried via the config's DNS path (local DNS inbound, else its DoH endpoint) and via the system resolver; you compare the source resolver IPs in your authoritative logs — that is the evidence, and the tool does not guess it. Without a domain, only a clearly-labelled *limited* comparison runs: the config's DoH endpoints vs the system resolver for one foreign domain. Different answers are normal (CDN/geo) and prove nothing about leaks.
+5. **FakeIP/routing spot check** — if the config has a local DNS inbound (sing-box `dns` inbound, mihomo `dns.listen`), ask the running core for a CN domain (default `www.baidu.com`) and a foreign domain (default `www.google.com`, both overridable) and verify fake-range vs real answers.
+
+**Privacy contract.** Before any probe, `live` prints exactly what will leave the machine: node host:ports and SNI, system-resolver lookups of node hostnames, the egress URL, the exact DNS query names, and the local binary command. Without `--yes` it asks for confirmation; non-interactive runs without `--yes` abort before any network activity (exit 2). `--yes` skips the prompt for agent use but the disclosure is still printed (to stderr in JSON/agent mode, and embedded in the payload). Config contents, UUIDs, passwords and keys are never sent; every probe has a timeout (`--timeout`, default 5s); failures are findings, not crashes. Exit codes match the static audit: 0 clean, 1 errors (warnings too with `--strict`), 2 unreadable/bad options/consent not given. `--skip binary,node,egress,dns,fakeip` disables sections; `--format agent` emits the same style of stable JSON (`mode: "live"`, disclosure, per-check status/data, findings, `summary.next_actions`). Details: [docs/live-verification.md](docs/live-verification.md).
+
+**Generator gate unchanged.** The config generator still emits only configs that pass the static audit with 0 errors. Live verification is an optional step *after* generation, once the core is actually running — it never gates generation, because a not-yet-deployed config has no live path to probe.
+
+## FAQ
+
 ## What it checks
 
 | Area | Checks |

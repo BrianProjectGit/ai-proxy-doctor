@@ -1,0 +1,96 @@
+# Live verification (`proxy-doctor live`)
+
+Opt-in network evidence, separate from the static audit on purpose:
+the static audit is offline/deterministic config-logic inference and
+gates the generator (0 errors or nothing is emitted); `live` observes
+the actual network and is only meaningful once a core may be running.
+There is no `--live` flag on check — passing one prints a pointer to
+this subcommand.
+
+```bash
+proxy-doctor live config [--core X] [--timeout N] [--egress|--egress-url URL]
+                         [--dns-test-domain DOMAIN] [--cn-domain DOMAIN]
+                         [--foreign-domain DOMAIN] [--max-nodes N]
+                         [--skip binary,node,egress,dns,fakeip]
+                         [--core-binary PATH] [--strict]
+                         [--format text|json|agent] [--lang en|zh|auto] [--yes]
+```
+
+## Privacy contract
+
+Before any probe, the exact disclosure is printed: node host:ports,
+TLS SNI, system-resolver lookups of node hostnames, egress URL (query
+values redacted in print), exact DNS query names, local binary argv.
+Without `--yes`, a TTY prompt must be confirmed; non-interactive runs
+without `--yes` abort with exit 2 and send nothing. `--yes` skips the
+prompt (agents: only after explicit user approval) but disclosure is
+still printed — stderr in JSON/agent mode, embedded in the payload.
+Config contents/UUIDs/passwords/keys are never sent; no credentials
+are used (auth-requiring local inbounds are skipped); binary output
+is redacted/truncated and `wg-quick strip` stdout is discarded.
+Every probe times out (`--timeout`, default 5s, 0.1–60); failures are
+findings (`live/...` codes), never crashes. Exit 0 clean, 1 errors
+(warnings with `--strict`), 2 unreadable/bad options/no consent.
+
+## The five checks
+
+1. **binary** — validate-only mode if the core is on PATH:
+   `sing-box check -c`, `xray run -test -c`, `mihomo -t -f`
+   (also `clash-meta`/`clash`), `v2ray test -c`, `wg-quick strip`
+   (parse only, output discarded). Absent = skip (info).
+   Hysteria2/TUIC/Shadowsocks have no validate-only mode — their
+   binaries start a client/server — so they are skipped with an
+   explanation, never started. Stdin configs skip (never written to
+   a temp file). `--core-binary PATH` overrides PATH lookup.
+2. **node** — TCP connect (+ TLS handshake with config SNI where
+   applicable, certificate not verified: reachability only) to each
+   node's server:port, with latency. No credentials/application
+   data, so auth success is not proven. UDP nodes
+   (Hysteria2/TUIC/WireGuard, QUIC/KCP transports) send nothing and
+   are reported skipped. At most `--max-nodes` (default 20) probed.
+3. **egress** — only with `--egress` (default endpoint
+   `https://api.ipify.org?format=json`) or `--egress-url URL`
+   (http/https, no URL credentials). Fetches direct, then via the
+   config's local mixed/http/socks inbound (HTTP CONNECT or SOCKS5
+   no-auth; HTTPS certificates verified), compares IPs. Same IP =
+   warning; no inbound/auth inbound = direct only, explained.
+4. **dns** — never third-party leak-test sites. With
+   `--dns-test-domain DOMAIN` (yours): `pd-<random>.DOMAIN` via the
+   config DNS path (local DNS inbound, else first DoH endpoint —
+   direct DoH bypassing a proxy detour is flagged) and a different
+   `pd-<random>.DOMAIN` via the system resolver; compare source
+   resolver IPs in your authoritative logs. Without it: limited
+   mode only — config DoH endpoints vs system resolver for the
+   foreign domain, labelled as unable to prove/rule out a leak.
+5. **fakeip** — with a local DNS inbound (sing-box `dns` inbound,
+   mihomo `dns.listen`), query CN (default `www.baidu.com`) and
+   foreign (default `www.google.com`) domains and check answers
+   against the configured FakeIP ranges. No inbound = skip;
+   silent inbound = warning (core probably not running).
+
+## Agent output
+
+`--format agent` (or `--json`): one JSON document on stdout —
+`schema_version`, `mode: "live"`, `tool`, `core`, `ok`, `source`,
+`disclosure[]`, `summary {errors, warnings, info, next_actions[],
+checks {binary|node|egress|dns|fakeip: pass|fail|warn|skip}}`,
+`checks[] {id, status, data, findings[]}`, flattened `findings[]`
+(same shape as static: code/severity/path/title/problem/fix/example).
+Consent abort and unreadable config also emit parseable JSON with an
+`error` field (exit 2).
+
+## Library use
+
+```python
+from proxy_doctor.live import LiveOptions, build_plan, run_live
+plan = build_plan(config_dict, "sing-box", "config.json", "config.json",
+                  LiveOptions(egress=True))
+print("\n".join(plan.disclosure))   # show the user first
+report = run_live(plan)             # failures are findings
+```
+
+All side effects go through `LiveDeps` (which/run/probe_tcp/http_get/
+dns_udp/doh_query/system_resolve/token) so tests and embedders can
+inject fakes; the test suite runs with no network.
+
+Not exposed via the MCP server: live probes need a human consent step, so MCP tools stay static-only.

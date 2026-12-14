@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-14
+
+### Added
+
+- **Live verification** (`proxy-doctor live config`, opt-in only): core
+  binary validation, node reachability/latency, egress IP direct vs via
+  local proxy inbound, DNS leak test via user's own authoritative domain
+  (no third-party leak sites by default), FakeIP spot checks. Privacy
+  disclosure + consent before any probe; static audit stays offline.
+  Docs: docs/live-verification.md; README static-vs-live comparison.
+
 ## [0.11.0] - 2026-12-14
 
 ### Added

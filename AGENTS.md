@@ -133,3 +133,7 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
 - **Do not edit checks to make your config pass.** If you believe a
   finding is a false positive, say so to the user with evidence; the
   fix belongs in this repo as a separate, tested change.
+
+## Live verification (opt-in only)
+
+`proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.

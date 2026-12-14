@@ -162,6 +162,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --fix: only show the diff (the default)",
     )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="not a check flag: live network verification is the "
+             "separate opt-in subcommand `proxy-doctor live config` "
+             "(the static audit stays offline/deterministic); "
+             "passing --live here only prints that pointer",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -624,6 +632,9 @@ def _main(argv: list[str] | None = None) -> int:
     if effective and effective[0] == "mcp":
         from .mcp_server import mcp_main
         return mcp_main(effective[1:])
+    if effective and effective[0] == "live":
+        from .live import live_main
+        return live_main(effective[1:])
     if effective and effective[0] == "convert":
         from .convert import convert_main
         return convert_main(effective[1:])
@@ -636,6 +647,13 @@ def _main(argv: list[str] | None = None) -> int:
     if effective and effective[0] == "check":
         effective = effective[1:]
     args = build_parser().parse_args(_normalize_argv(effective))
+    if getattr(args, "live", False):
+        print("proxy-doctor: live verification is a separate opt-in "
+              "subcommand, so the static audit stays offline: "
+              f"proxy-doctor live {args.config} "
+              "[--egress] [--dns-test-domain DOMAIN] [--yes]",
+              file=sys.stderr)
+        return 2
     if args.fix or args.write or args.dry_run:
         if not args.fix:
             print("proxy-doctor: --write/--dry-run need --fix",

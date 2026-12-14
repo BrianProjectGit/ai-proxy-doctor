@@ -117,6 +117,19 @@ diff——节点/分组/入站的新增、删除、变更，路由/DNS 规则的
 具体值。退出码 `0` 相同、`1` 有差异、`2` 读不了。三者也都是 MCP
 工具（`convert_config`、`explain_config`、`diff_configs`）和库函数。
 
+## 实时验证（可选）：静态推断 vs 网络证据
+
+默认审计是**静态**的：只根据配置逻辑推断问题，离线、确定性。生成配置时也是静态 0 错误才输出。**实时验证**是独立的可选子命令，在核心运行时用真实网络证据确认：
+
+```bash
+proxy-doctor live config.json                 # 先打印会离开本机的内容，询问确认
+proxy-doctor live config.json --egress        # + 出口 IP 直连 vs 经本地代理入站对比
+proxy-doctor live config.json --dns-test-domain example.org   # 用你自己的权威域名测 DNS 泄漏
+proxy-doctor live config.json --format agent --yes            # agent JSON（需用户批准）
+```
+
+五项检查：核心二进制校验（sing-box check / xray run -test / mihomo -t，有才跑）、节点连通与延迟（TCP+TLS 握手，不发凭据）、出口 IP 对比、DNS 泄漏（默认不用第三方泄漏站；用你自己的权威域名看解析器来源）、FakeIP 抽查。探测前会打印确切披露内容；无 `--yes` 需确认；配置内容、UUID、密码、密钥永不发送。静态 = 配置逻辑推断，实时 = 实际网络证据，两者互补。详情：[docs/live-verification.md](docs/live-verification.md)。
+
 ## 常见问题
 
 **能替代 `sing-box check` 吗？**

@@ -5,7 +5,7 @@ sing-box-doctor in v0.6.0; the sing_box_doctor package remains as a
 compatibility shim.
 """
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 from .checks import Finding, Severity, audit_config, score_findings
 from .fix import AppliedFix, FixResult, SkippedFix, apply_fix, fix_text

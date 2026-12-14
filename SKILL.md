@@ -70,3 +70,7 @@ private keys — never quote them. See docs/generator-v2.md.
 Full instructions: [AGENTS.md](AGENTS.md) ·
 Schema: [docs/agent-output-schema.md](docs/agent-output-schema.md) ·
 Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)
+
+## Live verification (opt-in only)
+
+`proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
