@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: sing-box documentation
+    url: https://sing-box.sagernet.org/
+    about: For sing-box itself (not this auditor), check the upstream docs first.
