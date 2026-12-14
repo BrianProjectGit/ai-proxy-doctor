@@ -474,6 +474,19 @@ def _json_singbox(ctx: _Ctx, cfg: dict) -> None:
                 ctx.applied("route/no-final", "route.final",
                             f"added \"final\": \"{choice}\" (the obvious "
                             "final outbound)")
+    # route/rule-set-download-conflict: http_client + deprecated
+    # download_detour prevents sing-box startup; drop the deprecated field.
+    if route is not None and ctx.allowed("route/rule-set-download-conflict"):
+        for i, rs in enumerate(_dicts(route.get("rule_set"))):
+            if rs.get("download_detour") and (
+                    rs.get("http_client")
+                    or route.get("default_http_client")):
+                del rs["download_detour"]
+                ctx.applied("route/rule-set-download-conflict",
+                            f"route.rule_set[{i}].download_detour",
+                            "removed deprecated download_detour "
+                            "(conflicts with http_client; sing-box "
+                            "refuses to start with both)")
     elif route is not None and route.get("final") \
             and ctx.allowed("route/final-undefined"):
         ctx.skip("route/final-undefined", "route.final",

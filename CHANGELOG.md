@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-15
+
+### Fixed: rule-set http_client false positive (real-device)
+
+- `route/rule-set-no-download-detour` fired even when the rule-set
+  already pinned downloads via `http_client` (or
+  `route.default_http_client`); following its advice to add
+  `download_detour` made sing-box fail to start ("http_client is
+  conflict with deprecated download_detour field", verified on a
+  real iOS device). The check now stays silent when either
+  http_client form is present, and its advice prefers `http_client`
+  over the deprecated field.
+- New error `route/rule-set-download-conflict`: both `http_client`
+  (per-set or default) and `download_detour` present. `--fix`
+  removes the deprecated field. Registry 3,050 -> 3,051.
+- Generator audited: it emits only `download_detour` (no
+  http_client), so no conflict; kept for older-core compatibility.
+
 ## [0.25.0] - 2026-12-15
 
 ### Quantumult X UDP/IPv6 hardening (Chief approved)

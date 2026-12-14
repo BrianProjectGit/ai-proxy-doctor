@@ -1232,14 +1232,26 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
                 ctx.add(Severity.ERROR, "route/rule-set-no-url",
                         f"Remote rule-set '{tag}' has no url.", path=path)
             detour = rule_set.get("download_detour")
-            if not detour:
+            http_client = rule_set.get("http_client") or route.get("default_http_client")
+            if detour and http_client:
+                # Real-device verified (sing-box 1.14): startup fails with
+                # "http_client is conflict with deprecated download_detour".
+                ctx.add(Severity.ERROR, "route/rule-set-download-conflict",
+                        f"Rule-set '{tag}' sets both http_client and the deprecated "
+                        "download_detour; sing-box refuses to start "
+                        "(http_client is conflict with deprecated download_detour field).",
+                        path=path,
+                        hint="Delete download_detour and keep http_client "
+                             "(its detour field chooses the download outbound).")
+            elif not detour and not http_client:
                 # Download follows route rules by design; often intended.
                 ctx.add(Severity.INFO, "route/rule-set-no-download-detour",
-                        f"Remote rule-set '{tag}' sets no download_detour; "
+                        f"Remote rule-set '{tag}' sets no http_client or download_detour; "
                         "the download follows route rules and may go direct or fail before the proxy is up.",
                         path=path,
-                        hint="Set download_detour explicitly (proxy for foreign lists, direct for domestic mirrors).")
-            elif str(detour) not in outbound_tags:
+                        hint="Set http_client explicitly (preferred; its detour chooses proxy/direct). "
+                             "download_detour is deprecated and conflicts with http_client.")
+            elif detour and str(detour) not in outbound_tags:
                 ctx.add(Severity.ERROR, "route/rule-set-detour-undefined",
                         f"Rule-set '{tag}' download_detour '{detour}' is not a defined outbound.",
                         path=path)

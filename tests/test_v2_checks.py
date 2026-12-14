@@ -97,6 +97,29 @@ class V2ChecksTest(unittest.TestCase):
         self.assertIn("route/rule-set-no-download-detour", found)
         self.assertIn("route/rule-set-update-too-frequent", found)
 
+    def test_rule_set_http_client_silent_and_conflict(self):
+        # Real-device regression: http_client (or default_http_client)
+        # already pins the download path; advising download_detour made
+        # sing-box fail to start (deprecated-field conflict).
+        for use_default in (False, True):
+            cfg = self.base()
+            rs = cfg["route"]["rule_set"][0]
+            for item in cfg["route"]["rule_set"]:
+                item.pop("download_detour", None)
+            cfg["http_clients"] = [{"tag": "dl", "detour": "proxy"}]
+            if use_default:
+                cfg["route"]["default_http_client"] = "dl"
+            else:
+                for item in cfg["route"]["rule_set"]:
+                    item["http_client"] = "dl"
+            found = codes(audit_config(cfg))
+            self.assertNotIn("route/rule-set-no-download-detour", found)
+            self.assertNotIn("route/rule-set-download-conflict", found)
+            rs["download_detour"] = "proxy"
+            found = codes(audit_config(cfg))
+            self.assertIn("route/rule-set-download-conflict", found)
+            self.assertNotIn("route/rule-set-no-download-detour", found)
+
     # -- dns ------------------------------------------------------------- #
     def test_dns_strategy_and_cache_suggestions(self):
         cfg = self.base()
