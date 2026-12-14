@@ -56,7 +56,8 @@ class TestLeakChecks(unittest.TestCase):
                      "qx/filter-region-dns-leak", "qx/remote-ip-rules",
                      "qx/doh-syntax-error", "qx/no-system-missing",
                      "qx/plaintext-dns", "qx/dns-exclusion-overbroad",
-                     "qx/final-direct", "qx/tls-verification-off"):
+                     "qx/final-direct", "qx/tls-verification-off",
+                     "qx/fallback-udp-direct"):
             self.assertIn(code, got)
 
     def test_catchall_suppresses_geoip_leak(self):
@@ -256,3 +257,57 @@ class TestExternalAuditFixes(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertNotIn("tls-verification", text)
         self.assertNotIn("no-ipv6", text)  # IPv6 kept by default
+
+
+class TestFallbackUdpHardening(unittest.TestCase):
+    """fallback_udp_policy + IPv6 LAN direct (official sample:
+    default reject since v1.0.19, evidence grade B)."""
+
+    BASE = ("[dns]\nno-system\n"
+            "doh-server = https://223.5.5.5/dns-query\n"
+            "[server_local]\ntrojan=a.example.com:443, "
+            "password=<redacted>\n"
+            "[filter_local]\nhost-keyword, ., proxy\n"
+            "final, proxy\n")
+
+    def test_direct_warns_grade_b(self):
+        text = "[general]\nfallback_udp_policy = direct\n" + self.BASE
+        hits = [f for f in audit_quantumultx(parse_quantumultx(text))
+                if f.code == "qx/fallback-udp-direct"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity.value, "warn")
+        self.assertEqual(hits[0].evidence_grade, "B")
+        self.assertNotIn("qx/fallback-udp-default", codes(text))
+
+    def test_absent_info_relying_on_default(self):
+        hits = [f for f in audit_quantumultx(
+            parse_quantumultx(self.BASE))
+            if f.code == "qx/fallback-udp-default"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity.value, "info")
+        self.assertEqual(hits[0].evidence_grade, "B")
+
+    def test_explicit_reject_silent(self):
+        text = "[general]\nfallback_udp_policy = reject\n" + self.BASE
+        got = codes(text)
+        self.assertNotIn("qx/fallback-udp-direct", got)
+        self.assertNotIn("qx/fallback-udp-default", got)
+
+    def test_generated_hardening(self):
+        for profile in ("split", "global", "minimal", "acl4ssr",
+                        "stealth", "anti-leak"):
+            text, findings = generate_and_verify(
+                [parse_link(VLESS)], core="quantumultx",
+                profile=profile, platform="ios")
+            self.assertIn("fallback_udp_policy = reject", text,
+                          profile)
+            for needle in ("ip6-cidr, ::1/128, direct",
+                           "ip6-cidr, fe80::/10, direct",
+                           "ip6-cidr, fc00::/7, direct"):
+                self.assertIn(needle, text, profile)
+            got = {f.code for f in findings}
+            self.assertNotIn("qx/fallback-udp-direct", got, profile)
+            self.assertNotIn("qx/fallback-udp-default", got, profile)
+            self.assertFalse(
+                [f for f in findings
+                 if f.severity.value in ("error", "warn")], profile)

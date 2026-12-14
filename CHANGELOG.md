@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-15
+
+### Quantumult X UDP/IPv6 hardening (Chief approved)
+
+- **Generator**: QX output now writes
+  `fallback_udp_policy = reject` explicitly in `[general]`
+  (official sample: default is reject since v1.0.19; explicit so
+  a changed default/setting cannot silently send unrelayable UDP
+  direct) and IPv6 LAN direct rules (`ip6-cidr ::1/128`,
+  `fe80::/10`, `fc00::/7`) so pure-IPv6 LAN traffic no longer
+  falls through to `final, proxy`. IPv6 stays enabled (no
+  `no-ipv6`).
+- **New checks** (evidence grade B, official sample):
+  `qx/fallback-udp-direct` (warn: `fallback_udp_policy = direct`
+  sends UDP the node cannot relay -- STUN/WebRTC, QUIC,
+  DNS-over-UDP -- out on the real network, exposing the real
+  IP) and `qx/fallback-udp-default` (info: key absent, relying
+  on the documented default reject). One code, one severity.
+  Registry 3,048 -> 3,050 (Quantumult X 31 -> 33).
+- Examples regenerated (good: explicit reject + IPv6 LAN rules;
+  bad: `fallback_udp_policy = direct` triggers the warn);
+  docs/QUANTUMULTX-GEOSITE.md updated.
+
 ## [0.24.0] - 2026-12-15
 
 ### Security / correctness (external-audit mindset, Task B)

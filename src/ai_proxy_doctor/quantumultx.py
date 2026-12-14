@@ -682,6 +682,48 @@ _def("qx/remote-list-unpinned", "info",
      "换成锁定 commit 的地址。")
 
 
+
+_def("qx/fallback-udp-direct", "warn",
+     "fallback_udp_policy = direct leaks UDP outside the tunnel",
+     "fallback_udp_policy = direct 会让 UDP 绕过隧道直连泄漏",
+     "fallback_udp_policy controls UDP the node cannot relay: "
+     "the official sample.conf (v1.0.19+) documents the default "
+     "as reject -- unrelayable UDP is refused, never sent "
+     "direct. Setting direct sends that UDP (STUN/WebRTC, QUIC, "
+     "DNS-over-UDP, game/voice) out on the real network, "
+     "exposing the real IP and bypassing every proxy rule. "
+     "Evidence grade B (official sample).",
+     "fallback_udp_policy 控制节点无法转发的 UDP 去向：官方 "
+     "sample.conf（v1.0.19+）写明默认是 reject——无法转发的 "
+     "UDP 直接拒绝，绝不直连。设成 direct 会让这部分 UDP"
+     "（STUN/WebRTC、QUIC、UDP DNS、游戏/语音）走真实网络"
+     "出去，暴露真实 IP 并绕过所有代理规则。证据等级 B"
+     "（官方示例）。",
+     "Set 'fallback_udp_policy = reject' in [general] (or "
+     "delete the line to use the documented default).",
+     "在 [general] 设 'fallback_udp_policy = reject'"
+     "（或删掉这行用文档记载的默认值）。",
+     "[general]\nfallback_udp_policy = reject")
+_def("qx/fallback-udp-default", "info",
+     "fallback_udp_policy not written (relying on default reject)",
+     "没有写 fallback_udp_policy（靠默认 reject）",
+     "No fallback_udp_policy in [general]: UDP the node cannot "
+     "relay is rejected only because the documented default is "
+     "reject (official sample.conf, v1.0.19+; evidence grade "
+     "B). Relying on the default means a changed default or "
+     "app setting could silently turn unrelayable UDP direct "
+     "and leak the real IP.",
+     "[general] 没有 fallback_udp_policy：节点无法转发的 UDP "
+     "之所以被拒绝，只是因为文档记载的默认值是 reject（官方 "
+     "sample.conf，v1.0.19+；证据等级 B）。靠默认值意味着"
+     "默认值或应用设置一变，无法转发的 UDP 可能静默变直连、"
+     "泄漏真实 IP。",
+     "Write it explicitly: 'fallback_udp_policy = reject' in "
+     "[general], so the behaviour cannot drift with defaults.",
+     "显式写明：在 [general] 加 'fallback_udp_policy = "
+     "reject'，行为不随默认值漂移。",
+     "[general]\nfallback_udp_policy = reject")
+
 # --------------------------------------------------------------------------- #
 # Audit
 # --------------------------------------------------------------------------- #
@@ -894,8 +936,12 @@ def audit_quantumultx(config: Any) -> list[Finding]:
         add("qx/apple-system-dns", "[dns]")
 
     # --- general / dns_exclusion_list -------------------------------- #
+    fallback_udp = None
     for entry in general:
         kv = _kv(entry)
+        if kv and kv[0] == "fallback_udp_policy":
+            fallback_udp = kv[1].strip().lower()
+            continue
         if kv and kv[0] == "server_check_url" and \
                 kv[1].lower().startswith("http://"):
             add("qx/server-check-http", "[general]")
@@ -913,6 +959,10 @@ def audit_quantumultx(config: Any) -> list[Finding]:
         elif items:
             add("qx/dns-exclusion-placeholder",
                 "[general]")
+    if fallback_udp == "direct":
+        add("qx/fallback-udp-direct", "[general]")
+    elif fallback_udp is None:
+        add("qx/fallback-udp-default", "[general]")
 
     # --- policies / servers ------------------------------------------ #
     defined: set[str] = set(_BUILTIN_POLICIES)

@@ -31,8 +31,15 @@ class RenameCompatTest(unittest.TestCase):
         self.assertIsNone(importlib.util.find_spec("proxy_doctor"))
 
     def test_version_matches_package(self):
+        import pathlib
+        import re
+
         import ai_proxy_doctor
-        self.assertEqual(ai_proxy_doctor.__version__, "0.22.0")
+        pyproject = (pathlib.Path(__file__).resolve().parent.parent
+                     / "pyproject.toml").read_text()
+        declared = re.search(r'^version = "([^"]+)"', pyproject,
+                             re.M).group(1)
+        self.assertEqual(ai_proxy_doctor.__version__, declared)
 
 
 class DetectTest(unittest.TestCase):

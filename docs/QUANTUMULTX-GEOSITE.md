@@ -106,6 +106,7 @@ ip-cidr 与它重复（`qx/filter-lan-redundant`），生成器不再
 ```ini
 [general]
 dns_exclusion_list = *.cmpassport.com, *.jegotrip.com.cn, *.icitymobile.mobi, id6.me
+fallback_udp_policy = reject
 
 [dns]
 no-system
@@ -151,6 +152,19 @@ server = /*.icloud.com/system
   Reality 行都省略，校验由 reality-base64-pubkey 完成
   （`qx/reality-tls-verification` info）；普通 TLS 节点
   省略等于关校验，必须保留 true。
+- **fallback_udp_policy 显式写 reject**
+  （`qx/fallback-udp-direct` warn / `qx/fallback-udp-default`
+  info，证据等级 B）：官方 sample.conf（v1.0.19+）写明节点
+  无法转发的 UDP 默认 reject、绝不直连；设成 direct 会让
+  STUN/WebRTC、QUIC、UDP DNS 走真实网络暴露真实 IP。生成器
+  在 [general] 显式写 `fallback_udp_policy = reject`，不靠
+  默认值——默认值或应用设置变了也不会静默泄漏。没写这行
+  只报 info（靠默认），写 direct 报 warn。
+- **IPv6 局域网直连**：生成器在 [filter_local] 兜底之前写
+  `ip6-cidr, ::1/128, direct`、`ip6-cidr, fe80::/10, direct`、
+  `ip6-cidr, fc00::/7, direct`（回环/链路本地/ULA），纯
+  IPv6 的 LAN 流量不再落到 final, proxy。IPv6 本身保持
+  启用，不写 no-ipv6。
 - `udp-relay=true` 把 QUIC/STUN/语音游戏 UDP 封装进 TCP
   隧道：防 UDP 绕过，但 QUIC-over-TCP 可能队头阻塞
   （`qx/udp-relay-quic` info）。不需要 UDP 应用时改
@@ -177,7 +191,8 @@ ai-proxy-doctor generate --from "vless://..." --core quantumultx \
 规则的远程清单、远程清单未 inserted-resource、DoH 无引导、
 兜底遮住规则/兜底直连、final 缺失/直连、no-system 缺失、
 DoH 语法错误、明文 DNS、dns_exclusion_list 过宽、策略未定义、
-节点 tls-verification 关闭，以及 IPv6/Apple-system/QUIC/
+节点 tls-verification 关闭、fallback_udp_policy 直连 UDP 泄漏，
+以及 IPv6/Apple-system/QUIC/
 清单未锁定等取舍 info。生成器支持
 vless/vmess/trojan/shadowsocks 节点（含 Reality）；hysteria2/
 tuic 官方 sample 无此协议，生成器会明确拒绝。

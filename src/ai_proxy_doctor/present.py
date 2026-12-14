@@ -5666,3 +5666,8 @@ for _code, _def in _HARDENING_DEFS.items():
 from .hardening import EVIDENCE_GRADES as _HARDENING_EVIDENCE  # noqa: E402
 
 EVIDENCE_GRADES: dict[str, str] = dict(_HARDENING_EVIDENCE)
+# QX fallback-UDP semantics are documented in the official
+# sample.conf (v1.0.19+: default reject) -- grade B, like other
+# official-documentation checks.
+EVIDENCE_GRADES["qx/fallback-udp-direct"] = "B"
+EVIDENCE_GRADES["qx/fallback-udp-default"] = "B"

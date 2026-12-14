@@ -2716,6 +2716,11 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
         "dns_exclusion_list = *.cmpassport.com, *.jegotrip.com.cn, "
         "*.icitymobile.mobi, id6.me",
         "server_check_url = https://cp.cloudflare.com/generate_204",
+        # UDP the node cannot relay is rejected, never sent direct
+        # (official sample: default is reject since v1.0.19;
+        # explicit so a changed default/setting cannot silently
+        # leak UDP -- qx/fallback-udp-direct).
+        "fallback_udp_policy = reject",
         "",
         "[dns]",
         "no-system",
@@ -2772,6 +2777,12 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
             "host-suffix, apple-dns.net, direct",
         ]
     lines += [
+        "# IPv6 LAN direct (loopback/link-local/ULA): without these,",
+        "# pure-IPv6 LAN traffic falls through to final, proxy.",
+        "# IPv6 stays enabled.",
+        "ip6-cidr, ::1/128, direct",
+        "ip6-cidr, fe80::/10, direct",
+        "ip6-cidr, fc00::/7, direct",
         "# LAN/private ranges: FILTER_LAN above (inserted-resource).",
         "# Skip DNS query for all non-matched hosts (official sample):",
         "# unknown domains go via proxy and resolve on the remote side.",
