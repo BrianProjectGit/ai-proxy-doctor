@@ -1,6 +1,6 @@
 # proxy-doctor
 
-> Deterministic verifier for proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard),
+> Deterministic verifier for proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray),
 > built for AI agents that
 > write configs. Offline, read-only by default, zero dependencies (Python 3.10+).
 > Convert/explain/diff: `proxy-doctor convert config --to sing-box|mihomo|xray`
@@ -11,10 +11,10 @@
 > `--fix=apply` (writes, .bak backup, re-audited; ambiguous fixes skipped).
 > Catches what schema checks cannot: DNS leaks, FakeIP collisions,
 > split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
-> management surfaces, and dangerous defaults. 2,849 checks, stable codes,
+> management surfaces, and dangerous defaults. 2,853 finding codes (824 generated field-shape; see README honest counting), stable codes,
 > English + Simplified Chinese explanations.
 
-> Client/platform dimension: 42 clients, 99 verified client x platform combos,
+> Client/platform dimension: 42 clients, 99 client x platform guide combos (evidence-graded, not device-verified),
 > `--platform/--client/--client-version` aware checks, companion
 > setup guide (`proxy-doctor guide`), versioned knowledge base with
 > staleness warnings. Docs: docs/CLIENT-SETTINGS.md
@@ -35,7 +35,7 @@ Run after creating or editing any sing-box/mihomo/Xray/Hysteria2/TUIC/WireGuard 
     # no install, from a clone:
     PYTHONPATH=src python3 -m proxy_doctor --format agent config.json
     # install from GitHub (NOT PyPI: that name is an unrelated project):
-    # pip install git+https://github.com/BrianProjectGit/proxy-doctor.git
+    # pip install git+https://github.com/BrianProjectGit/proxy-doctor.git  # PyPI name ai-proxy-doctor, not yet published; bare proxy-doctor on PyPI is an unrelated project, never install it
 
 Fix loop: read summary.next_actions in priority order, apply fixes,
 re-run until summary.errors == 0 (max 5 iterations, then ask the user).

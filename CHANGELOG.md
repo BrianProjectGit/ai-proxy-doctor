@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-15
+
+### Fixed
+
+- **README rewrite + distribution renamed ai-proxy-doctor (audit H1/H2/H3)**
+  Both READMEs rewritten to current reality: 8 cores, generator/live/
+  guide/MCP/fix/convert, honest check counting (2,853 codes, 824
+  generated field-shape disclosed), 99 guide combos with evidence
+  honesty (22/42 version-pinned, not device-verified), corrected
+  example numbers, qualified offline/read-only positioning.
+  Distribution name is now ai-proxy-doctor (maintainer decision;
+  CLI/import names unchanged, not yet published to PyPI; bare
+  proxy-doctor on PyPI remains a stranger's package). llms.txt
+  counts/labels aligned.
+
+
 ## [0.15.5] - 2026-12-15
 
 ### Fixed

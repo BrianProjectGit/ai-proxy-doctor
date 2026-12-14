@@ -26,6 +26,15 @@ class InstallDocsTest(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIn(GIT_INSTALL, text, f"{name} lacks the GitHub install path")
 
+    def test_distribution_name_is_ai_proxy_doctor(self):
+        pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('name = "ai-proxy-doctor"', pyproject)
+        # CLI command and import package stay proxy-doctor/proxy_doctor.
+        self.assertIn('proxy-doctor = "proxy_doctor.cli:main"', pyproject)
+        for name in ("README.md", "README.zh-CN.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("ai-proxy-doctor", text, name)
+
 
 if __name__ == "__main__":
     unittest.main()

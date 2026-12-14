@@ -3,14 +3,14 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "proxy-doctor"
-version = "0.15.5"
-description = "Deterministic verifier for AI-generated proxy configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard): DNS leaks, FakeIP, split routing, mode consistency"
+name = "ai-proxy-doctor"
+version = "0.15.6"
+description = "Deterministic verifier for AI-generated proxy configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray): DNS leaks, FakeIP, split routing, mode consistency"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "proxy-doctor contributors" }]
-keywords = ["sing-box", "mihomo", "clash", "xray", "hysteria2", "tuic", "wireguard", "dns", "fakeip", "proxy", "audit", "cli", "ai-agent", "llm", "verification"]
+keywords = ["sing-box", "mihomo", "clash", "xray", "hysteria2", "tuic", "wireguard", "shadowsocks", "v2ray", "dns", "fakeip", "proxy", "audit", "cli", "ai-agent", "llm", "verification"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
