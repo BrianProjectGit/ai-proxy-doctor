@@ -108,9 +108,9 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**2,994 finding codes** in the registry (mihomo 1,365 incl. clash/*; Xray 559; sing-box 456; cross-core leak/censor/client/live 142; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 21; Surge/Loon/Shadowrocket/Stash/Egern 79; V2Ray 17). The 41 `live/*` codes are emitted only by live mode but are registered like the rest.
+**3,003 finding codes** in the registry (mihomo 1,365 incl. clash/*; Xray 559; sing-box 456; cross-core leak/censor/client/live 142; Hysteria2 126; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 30; Surge/Loon/Shadowrocket/Stash/Egern 79; V2Ray 17). The 41 `live/*` codes are emitted only by live mode but are registered like the rest.
 
-That headline needs its denominator: **824 of the 2,994 codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not 824 distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
+That headline needs its denominator: **824 of the 3,003 codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not 824 distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Client matrix honesty note
 

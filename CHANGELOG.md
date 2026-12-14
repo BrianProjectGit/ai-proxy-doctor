@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
+### Added
+
+- **Quantumult X external-audit fixes** (each claim verified
+  against the official crossutility sample.conf v1.9.0 build 973
+  before implementing; 9 new codes, registry 2,994 -> 3,003,
+  QX 21 -> 30): `qx/remote-not-inserted` (warn, evidence grade
+  B -- official sample puts `inserted-resource=true` on
+  FILTER_REGION/FILTER_LAN but does not document semantics;
+  non-inserted remote lists may lose to the local
+  `host-keyword, .,` catch-all), `qx/dns-bootstrap` (warn:
+  no-system + domain-only DoH has no bootstrap path; official
+  sample says add a customized server like 223.5.5.5), and
+  info-level trade-offs `qx/server-check-http`,
+  `qx/reality-tls-verification`, `qx/no-ipv6-absent`,
+  `qx/apple-system-dns`, `qx/udp-relay-quic`,
+  `qx/filter-lan-redundant`, `qx/remote-list-unpinned`.
+  Generator: `inserted-resource=true` on every filter_remote
+  line, IP-form DoH (223.5.5.5 + 1.12.12.12, endpoints
+  verified live), https server_check_url, Reality lines drop
+  tls-verification (official Reality examples omit it),
+  FILTER_LAN replaces duplicated local private ip-cidr lines.
+  IPv6 is kept by default (no no-ipv6 forced). Docs gain
+  Reality dest ASN-matching and OPSEC guidance
+  (docs/QUANTUMULTX-GEOSITE.md section 6).
+
 ## [0.19.0] - 2026-12-15
 
 ### Added

@@ -182,3 +182,77 @@ class TestListAudit(unittest.TestCase):
             "IP-CIDR,1.2.3.0/24,Global\nGEOIP,CN,Global\n\n"
             "USER-AGENT,foo*,Global\n")
         self.assertEqual((total, ip), (4, 2))
+
+
+class TestExternalAuditFixes(unittest.TestCase):
+    """2026-12-15 external audit critique, verified vs official
+    sample.conf (crossutility, v1.9.0 build 973)."""
+
+    def test_remote_not_inserted_warns_with_catchall(self):
+        text = ("[dns]\nno-system\n"
+                "doh-server = https://223.5.5.5/dns-query\n"
+                "[server_local]\ntrojan=a.example.com:443, "
+                "password=x, tag=N\n[filter_remote]\n"
+                + qx_list_url("ChinaMaxNoIP") +
+                ", tag=CN, force-policy=direct, enabled=true\n"
+                "[filter_local]\nhost-keyword, ., proxy\n"
+                "final, proxy\n")
+        self.assertIn("qx/remote-not-inserted", codes(text))
+        fixed = text.replace("force-policy=direct, enabled",
+                             "force-policy=direct, "
+                             "inserted-resource=true, enabled")
+        self.assertNotIn("qx/remote-not-inserted", codes(fixed))
+
+    def test_dns_bootstrap(self):
+        base = ("[server_local]\ntrojan=a.example.com:443, "
+                "password=x, tag=N\n[filter_local]\n"
+                "host-keyword, ., proxy\nfinal, proxy\n")
+        domain_only = ("[dns]\nno-system\n"
+                       "doh-server = https://dns.alidns.com/dns-query, "
+                       "https://doh.pub/dns-query\n" + base)
+        self.assertIn("qx/dns-bootstrap", codes(domain_only))
+        ip_form = ("[dns]\nno-system\n"
+                   "doh-server = https://223.5.5.5/dns-query, "
+                   "https://1.12.12.12/dns-query\n" + base)
+        self.assertNotIn("qx/dns-bootstrap", codes(ip_form))
+        bound = ("[dns]\nno-system\n"
+                 "doh-server = https://dns.alidns.com/dns-query\n"
+                 "server = /dns.alidns.com/223.5.5.5\n" + base)
+        self.assertNotIn("qx/dns-bootstrap", codes(bound))
+
+    def test_info_tradeoffs(self):
+        text = ("[general]\n"
+                "server_check_url = http://cp.cloudflare.com/"
+                "generate_204\n[dns]\nno-system\n"
+                "doh-server = https://223.5.5.5/dns-query\n"
+                "server = /*.apple.com/system\n"
+                "[server_local]\n"
+                "vless=a.example.com:443, method=none, password=x, "
+                "obfs=over-tls, obfs-host=www.example.com, "
+                "tls-verification=true, "
+                "reality-base64-pubkey=abc, udp-relay=true, tag=N\n"
+                "[filter_remote]\n"
+                "FILTER_LAN, tag=LAN, force-policy=direct, "
+                "inserted-resource=true, enabled=true\n"
+                "[filter_local]\nip-cidr, 192.168.0.0/16, direct\n"
+                "host-keyword, ., proxy\nfinal, proxy\n")
+        got = codes(text)
+        for code in ("qx/server-check-http",
+                     "qx/reality-tls-verification",
+                     "qx/no-ipv6-absent", "qx/apple-system-dns",
+                     "qx/udp-relay-quic", "qx/filter-lan-redundant"):
+            self.assertIn(code, got)
+
+    def test_generated_shape(self):
+        text, findings = generate_and_verify(
+            [parse_link(VLESS)], core="quantumultx",
+            profile="anti-leak", platform="ios")
+        self.assertFalse([f for f in findings
+                          if f.severity.value in ("error", "warn")])
+        for needle in ("inserted-resource=true",
+                       "https://223.5.5.5/dns-query",
+                       "https://1.12.12.12/dns-query",
+                       "server_check_url = https://"):
+            self.assertIn(needle, text)
+        self.assertNotIn("tls-verification", text)
+        self.assertNotIn("no-ipv6", text)  # IPv6 kept by default

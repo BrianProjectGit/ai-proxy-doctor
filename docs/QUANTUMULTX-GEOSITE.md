@@ -43,8 +43,8 @@ icloud-content.com、apple-dns.net）代替。生成器因此只引用
 
 ```ini
 [filter_remote]
-https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/QuantumultX/ChinaMaxNoIP/ChinaMaxNoIP.list, tag=CN, force-policy=direct, enabled=true
-FILTER_LAN, tag=LAN, force-policy=direct, enabled=true
+https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/QuantumultX/ChinaMaxNoIP/ChinaMaxNoIP.list, tag=CN, force-policy=direct, inserted-resource=true, enabled=true
+FILTER_LAN, tag=LAN, force-policy=direct, inserted-resource=true, enabled=true
 ```
 
 ```ini
@@ -76,13 +76,21 @@ all the non-matched hosts」。在 `[filter_local]` 的 `final`
 
 ```ini
 [filter_local]
-ip-cidr, 10.0.0.0/8, direct
-ip-cidr, 172.16.0.0/12, direct
-ip-cidr, 192.168.0.0/16, direct
-ip-cidr, 127.0.0.0/8, direct
 host-keyword, ., proxy
 final, proxy
 ```
+
+**inserted-resource=true 不能省**（`qx/remote-not-inserted`）：
+官方 sample.conf 在内置 FILTER_REGION/FILTER_LAN 行上写了
+`inserted-resource=true`，但注释没有说明语义（证据等级 B）。
+社区/审计报告称：未 inserted 的远程资源在本地规则之后求值，
+或在「分流匹配优化」下同类规则输给本地 `host-keyword, .,`
+兜底——ChinaMaxNoIP 里的直连域名会被代理兜底吞掉，分流
+静默失效。官方文档未证实，所以检查器报 warn 不报 error；
+生成器给每条 filter_remote 都加 inserted-resource=true。
+局域网段交给 FILTER_LAN（同样 inserted），本地手写私网
+ip-cidr 与它重复（`qx/filter-lan-redundant`），生成器不再
+重复写。
 
 未知域名直接走代理、跳过 IP 判断；IP 规则从此只分类纯 IP
 请求。具体的域名直连/拒绝规则必须放在兜底**之前**，否则被
@@ -101,23 +109,58 @@ dns_exclusion_list = *.cmpassport.com, *.jegotrip.com.cn, *.icitymobile.mobi, id
 
 [dns]
 no-system
-doh-server = https://dns.alidns.com/dns-query, https://doh.pub/dns-query
+doh-server = https://223.5.5.5/dns-query, https://1.12.12.12/dns-query
 server = /*.apple.com/system
 server = /*.icloud.com/system
 ```
 
 - `no-system`：不混入当前网络的系统 DNS。（设了 doh-server 时
   明文/系统服务器按官方示例会被忽略，但写上更明确。）
+- **DoH 必须有引导（bootstrap）**（`qx/dns-bootstrap`）：
+  no-system 下如果 DoH 全是域名形式（dns.alidns.com /
+  doh.pub），解析 DoH 域名本身没有文档保证的路径，冷启动/
+  切网可能死锁或回落明文系统 DNS。官方示例提醒：用
+  no-system 时「至少加一个自定义 DNS 服务器如
+  server=223.5.5.5」，并给出 IP 形式
+  `doh-server = https://223.5.5.5/dns-query`。生成器用
+  IP 形式 DoH（223.5.5.5 阿里 + 1.12.12.12 腾讯，端点
+  2026-12-15 实测 200 且证书校验通过）；保留域名 DoH 时
+  给每个 DoH 域名绑 `server = /dns.alidns.com/223.5.5.5`
+  这类 IP 引导也算过关。
 - 国内 DoH 解析直连域名，CDN 调度正确；DoH 地址必须写
   `doh-server=`，写成 `server=https://...` 是语法错误
   （`server=` 只接受 IP / IP:port / `/域名/IP`）。
-- Apple 域名绑定 system，保推送/passkey。
+- Apple 域名绑定 system，保推送/passkey。代价是这些查询走
+  本地明文 DNS、运营商可见（`qx/apple-system-dns`）；国内
+  DoH 通常也返回就近 CDN，去掉绑定是隐私/可靠性取舍，
+  改完要验证推送。
 - `dns_exclusion_list` 里的域名失去占位 IP（198.18.0.0/15）
   映射、在本地解析——只放银行/运营商认证这类需要真实 IP 的
   具体域名，绝不要写 `*.com` 这类通配。其余域名走占位 IP +
   远端解析，走代理的域名不在本机解析。
 - `no-ipv6` 不是防泄漏必需项：它让 AAAA 查询失败，能防 IPv6
-  绕过但也关掉 IPv6。有域名兜底时按需取舍。
+  绕过但也关掉 IPv6。有域名兜底时按需取舍——生成器默认
+  **保留 IPv6**（不写 no-ipv6），检查器对写与不写都只报
+  info 说明取舍（`qx/no-ipv6` / `qx/no-ipv6-absent`），
+  不强制关 IPv6。双栈下若实测到 IPv6 绕过再加。
+- `server_check_url` 用 https（生成器默认
+  `https://cp.cloudflare.com/generate_204`）；http 测速走
+  隧道内、本地看不到，但出口明文且周期性小包有模式
+  （`qx/server-check-http`，官方示例本身用 http，故 info）。
+- Reality 节点行不写 `tls-verification`：官方示例所有
+  Reality 行都省略，校验由 reality-base64-pubkey 完成
+  （`qx/reality-tls-verification` info）；普通 TLS 节点
+  省略等于关校验，必须保留 true。
+- `udp-relay=true` 把 QUIC/STUN/语音游戏 UDP 封装进 TCP
+  隧道：防 UDP 绕过，但 QUIC-over-TCP 可能队头阻塞
+  （`qx/udp-relay-quic` info）。不需要 UDP 应用时改
+  false，或用官方示例的 `udp_drop_list = QUIC, STUN`
+  让浏览器回退 TCP 443。
+- 远程清单从 raw.githubusercontent.com 的 master 拉取：
+  冷启动/节点掉线时该域名常不可达，先开代理让清单缓存
+  成功并确认日志无 404；高敏感场景锁定 commit hash、
+  更新前重跑 `scripts/audit_qx_lists.py` 审计内容
+  （`qx/remote-list-unpinned` info）。
 
 ## 4. 用 ai-proxy-doctor 检查和生成
 
@@ -131,9 +174,11 @@ ai-proxy-doctor generate --from "vless://..." --core quantumultx \
 ```
 
 检查覆盖：geosite 误写、geoip/FILTER_REGION 无兜底泄漏、含 IP
-规则的远程清单、兜底遮住规则/兜底直连、final 缺失/直连、
-no-system 缺失、DoH 语法错误、明文 DNS、dns_exclusion_list
-过宽、策略未定义、节点 tls-verification 关闭等。生成器支持
+规则的远程清单、远程清单未 inserted-resource、DoH 无引导、
+兜底遮住规则/兜底直连、final 缺失/直连、no-system 缺失、
+DoH 语法错误、明文 DNS、dns_exclusion_list 过宽、策略未定义、
+节点 tls-verification 关闭，以及 IPv6/Apple-system/QUIC/
+清单未锁定等取舍 info。生成器支持
 vless/vmess/trojan/shadowsocks 节点（含 Reality）；hysteria2/
 tuic 官方 sample 无此协议，生成器会明确拒绝。
 
@@ -149,3 +194,23 @@ tuic 官方 sample 无此协议，生成器会明确拒绝。
    正常、银行/运营商 App 登录正常（dns_exclusion_list）。
 4. 若某国内小站走了代理：把它的域名加进 `[filter_local]`
    兜底之前的 host-suffix direct 规则，不要为它恢复 geoip。
+
+## 6. Reality 目标站（dest/SNI）与 OPSEC
+
+Reality 的隐蔽性一半在「偷站合理性」：审查方若对大流量加密
+连接做 IP 与 SNI 的 ASN/归属交叉校验，一个云厂商 IP 长期
+承载指向异网段站点的 TLS 握手是异常特征。选 dest 目标站
+的原则（服务端 dest/serverNames 与客户端 obfs-host 同步改）：
+
+- 与节点同 ASN、同地区（最好同云厂商同区域网段）托管；
+- 支持 TLS 1.3 + HTTP/2 + X25519，证书链正常；
+- 访问根路径不 301/302 跳转到别的域名；
+- 是真实有流量的常规海外业务站，不是冷门小站。
+
+OPSEC：节点 IP + 端口 + SNI 一旦在公开场合出现（提问、
+截图、日志），指纹就不再隐蔽——脱敏 UUID/公钥/short-id
+不够。要求高时换弹性 IP，至少换端口与伪装域名，并把新
+组合只放在自己的配置里。Apple 全量直连同理是取舍：保
+App Store/云同步体验，但 Apple 服务 SNI 暴露在本地网络，
+境外特性（Private Relay 等）也走不了代理；按隐私优先级
+决定是否精简 Apple 直连后缀。

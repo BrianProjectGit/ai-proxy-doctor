@@ -27,6 +27,7 @@ the generator only references lists verified to have 0 IP rules.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import Any
 
@@ -209,7 +210,8 @@ _def("qx/filter-region-dns-leak", "warn",
      "用 ChinaMaxNoIP 域名清单（force-policy=direct）代替 "
      "FILTER_REGION，并在 final 之前加 'host-keyword, ., proxy'。",
      "[filter_remote]\n" + qx_list_url("ChinaMaxNoIP") +
-     ", tag=CN, force-policy=direct, enabled=true")
+     ", tag=CN, force-policy=direct, "
+     "inserted-resource=true, enabled=true")
 _def("qx/ip-rules-with-catchall", "info",
      "IP rules only see pure-IP traffic (catch-all present)",
      "IP 规则只处理纯 IP 流量（已有域名兜底）",
@@ -246,7 +248,8 @@ _def("qx/remote-ip-rules", "warn",
      "兜底下冗余可删；Apple 改本地 host-suffix 规则。保留 final "
      "之前的 'host-keyword, ., proxy'。",
      qx_list_url("ChinaMaxNoIP") +
-     ", tag=CN, force-policy=direct, enabled=true")
+     ", tag=CN, force-policy=direct, "
+     "inserted-resource=true, enabled=true")
 _def("qx/geosite-unsupported", "error",
      "geosite rule does not exist in Quantumult X",
      "Quantumult X 不支持 geosite 规则",
@@ -263,7 +266,8 @@ _def("qx/geosite-unsupported", "error",
      "删掉 geosite 行，改加等价的 filter_remote 域名清单（见 "
      "docs/QUANTUMULTX-GEOSITE.md 映射表）。",
      "[filter_remote]\n" + qx_list_url("ChinaMaxNoIP") +
-     ", tag=CN, force-policy=direct, enabled=true")
+     ", tag=CN, force-policy=direct, "
+     "inserted-resource=true, enabled=true")
 _def("qx/unknown-rule-type", "warn",
      "Unknown filter rule type",
      "未知的分流规则类型",
@@ -340,7 +344,7 @@ _def("qx/no-system-missing", "warn",
      "server/doh-server.",
      "在 [dns] 加 'no-system'，并保留至少一个显式 server/"
      "doh-server。",
-     "[dns]\nno-system\ndoh-server = https://dns.alidns.com/dns-query")
+     "[dns]\nno-system\ndoh-server = https://223.5.5.5/dns-query")
 _def("qx/doh-syntax-error", "error",
      "DoH URL written as server= (illegal syntax)",
      "DoH 地址写成了 server=（语法错误）",
@@ -379,8 +383,8 @@ _def("qx/plaintext-dns", "warn",
      "for direct domains), e.g. AliDNS or DNSPod DoH.",
      "改用 doh-server 加国内 DoH（直连域名 CDN 调度正确），如阿里"
      "或腾讯 DoH。",
-     "doh-server = https://dns.alidns.com/dns-query, "
-     "https://doh.pub/dns-query")
+     "doh-server = https://223.5.5.5/dns-query, "
+     "https://1.12.12.12/dns-query")
 _def("qx/dns-exclusion-overbroad", "warn",
      "dns_exclusion_list is overbroad",
      "dns_exclusion_list 过宽",
@@ -475,6 +479,195 @@ _def("qx/no-ipv6", "info",
      "只有当你的网络真有 IPv6 绕过风险且不需要 IPv6 时才保留。")
 
 
+_def("qx/remote-not-inserted", "warn",
+     "Remote list may lose to the local catch-all "
+     "(no inserted-resource)",
+     "远程清单可能被本地兜底抢先（没有 inserted-resource）",
+     "This [filter_remote] line has no inserted-resource=true "
+     "while [filter_local] has a domain catch-all "
+     "(host-keyword, ., ...). Evidence grade B: the official "
+     "sample.conf puts inserted-resource=true on its built-in "
+     "FILTER_REGION/FILTER_LAN lines but does not document the "
+     "semantics in comments; community/audit reports say "
+     "non-inserted remote resources are evaluated after local "
+     "rules (or lose same-type matches to the local catch-all "
+     "under match optimization), so direct domains in the list "
+     "can be swallowed by the proxy catch-all and split routing "
+     "silently breaks. Not proven from official docs, hence "
+     "warn, not error.",
+     "这条 [filter_remote] 没有 inserted-resource=true，而 "
+     "[filter_local] 有域名兜底（host-keyword, ., ...）。"
+     "证据等级 B：官方 sample.conf 在内置 FILTER_REGION/"
+     "FILTER_LAN 行上写了 inserted-resource=true，但注释里"
+     "没有说明语义；社区/审计报告称未 inserted 的远程资源在"
+     "本地规则之后求值（或在匹配优化下同类规则输给本地兜底），"
+     "清单里的直连域名会被代理兜底吞掉，分流静默失效。官方"
+     "文档未证实，所以是 warn 不是 error。",
+     "Add inserted-resource=true to every enabled "
+     "[filter_remote] line so remote domain lists are evaluated "
+     "before the local catch-all.",
+     "给每条启用的 [filter_remote] 加 inserted-resource=true，"
+     "让远程域名清单在本地兜底之前求值。",
+     qx_list_url("ChinaMaxNoIP") +
+     ", tag=CN, force-policy=direct, inserted-resource=true, "
+     "enabled=true")
+_def("qx/dns-bootstrap", "warn",
+     "no-system with domain-only DoH has no bootstrap",
+     "no-system 加纯域名 DoH 没有引导解析",
+     "no-system disables system DNS, but every encrypted DNS "
+     "endpoint here is a hostname (no IP-form DoH/DoQ, no "
+     "server=IP, no /domain/IP bootstrap binding). Resolving "
+     "the DoH hostname itself then has no documented path: "
+     "cold start / network switch can deadlock or fall back "
+     "to plaintext system DNS. The official sample warns: "
+     "with no-system 'you should at least add one customized "
+     "DNS server like server=223.5.5.5', and shows IP-form "
+     "doh-server = https://223.5.5.5/dns-query.",
+     "no-system 关掉了系统 DNS，但这里每个加密 DNS 端点都是"
+     "域名（没有 IP 形式 DoH/DoQ、没有 server=IP、没有 "
+     "/域名/IP 引导绑定）。解析 DoH 域名本身就没有文档保证"
+     "的路径：冷启动/切网可能死锁，或回落明文系统 DNS。"
+     "官方示例提醒：用 no-system 时「至少加一个自定义 DNS "
+     "服务器如 server=223.5.5.5」，并给出 IP 形式 "
+     "doh-server = https://223.5.5.5/dns-query。",
+     "Use IP-form DoH (https://223.5.5.5/dns-query, "
+     "https://1.12.12.12/dns-query; endpoints verified "
+     "2026-12-15), or bind each DoH hostname to an IP: "
+     "server = /dns.alidns.com/223.5.5.5.",
+     "改用 IP 形式 DoH（https://223.5.5.5/dns-query、"
+     "https://1.12.12.12/dns-query；端点 2026-12-15 实测"
+     "可用），或给每个 DoH 域名绑 IP 引导："
+     "server = /dns.alidns.com/223.5.5.5。",
+     "[dns]\nno-system\ndoh-server = https://223.5.5.5/dns-query, "
+     "https://1.12.12.12/dns-query")
+_def("qx/server-check-http", "info",
+     "server_check_url is plaintext http",
+     "server_check_url 是明文 http",
+     "The latency check URL is http://. The check runs through "
+     "the proxy, so the local network does not see it, but the "
+     "node egress sends a plaintext request and periodic checks "
+     "add a recognizable pattern. The official sample itself "
+     "uses http, so this is info, not a leak error.",
+     "延迟测试地址是 http://。测试走代理隧道，本地网络看不到，"
+     "但节点出口发的是明文请求，周期性测试也有可识别的模式。"
+     "官方示例本身也用 http，所以这是提示不是泄漏错误。",
+     "Use https://cp.cloudflare.com/generate_204.",
+     "改用 https://cp.cloudflare.com/generate_204。",
+     "server_check_url = https://cp.cloudflare.com/generate_204")
+_def("qx/reality-tls-verification", "info",
+     "tls-verification on a Reality node is redundant",
+     "Reality 节点上的 tls-verification 是冗余的",
+     "This node enables Reality (reality-base64-pubkey replaces "
+     "standard TLS, official sample) and also sets "
+     "tls-verification. Every Reality example line in the "
+     "official sample omits tls-verification; key checking is "
+     "done by the Reality public key. Keeping it is not "
+     "documented to break anything, but if a QX version shows "
+     "handshake verification anomalies, remove it first.",
+     "这个节点启用了 Reality（reality-base64-pubkey 替换标准 "
+     "TLS，官方示例），同时又写了 tls-verification。官方示例"
+     "所有 Reality 示例行都不写 tls-verification；校验由 "
+     "Reality 公钥完成。保留它没有文档说会出问题，但某个 QX "
+     "版本出现握手校验异常时，先删它。",
+     "Drop tls-verification from Reality node lines (keep it "
+     "on plain-TLS nodes, where omitted means off).",
+     "Reality 节点行删掉 tls-verification（普通 TLS 节点保留，"
+     "省略等于关校验）。")
+_def("qx/no-ipv6-absent", "info",
+     "No no-ipv6: AAAA/IPv6 trade-off",
+     "没有 no-ipv6：AAAA/IPv6 取舍",
+     "Without no-ipv6, AAAA queries are answered and IPv6 "
+     "connectivity works; if the tunnel/server IPv6 handling "
+     "is inconsistent, IPv6 can bypass or slow connections. "
+     "With no-ipv6, AAAA fails and IPv6 is off entirely. "
+     "Neither is required for leak prevention when the domain "
+     "catch-all is present -- this is a trade-off to choose "
+     "deliberately, not a default to force.",
+     "没有 no-ipv6 时 AAAA 查询正常应答、IPv6 能用；若隧道/"
+     "服务端 IPv6 处理不一致，IPv6 可能绕过或变慢。加 "
+     "no-ipv6 则 AAAA 失败、IPv6 全关。有域名兜底时两者都"
+     "不是防泄漏必需项——这是要主动选择的取舍，不是该强制"
+     "的默认。",
+     "Keep IPv6 if you use it and the node handles it; add "
+     "no-ipv6 only if IPv6 bypass is observed on your network.",
+     "用 IPv6 且节点处理正常就保留；只有实测到 IPv6 绕过时"
+     "才加 no-ipv6。")
+_def("qx/apple-system-dns", "info",
+     "Apple/iCloud domains bound to plaintext system DNS",
+     "Apple/iCloud 域名绑定明文系统 DNS",
+     "server = /*.apple.com/system (and icloud) sends those "
+     "queries to the local network's plaintext DNS: the ISP "
+     "sees Apple-ecosystem lookups. The benefit is push/"
+     "passkey reliability and local CDN scheduling. Domestic "
+     "DoH usually returns nearby CDN answers too, so dropping "
+     "the binding is a privacy/reliability trade-off, not a "
+     "clear win either way.",
+     "server = /*.apple.com/system（及 icloud）把这些查询发给"
+     "本地网络的明文 DNS：运营商能看到 Apple 生态的解析。"
+     "好处是推送/passkey 可靠和本地 CDN 调度。国内 DoH 通常"
+     "也返回就近 CDN，所以去掉绑定是隐私与可靠性的取舍，"
+     "没有一边倒的答案。",
+     "Keep for push reliability, or drop the /system bindings "
+     "to resolve Apple domains over encrypted domestic DoH "
+     "and verify push still works.",
+     "保推送就保留；重隐私就删掉 /system 绑定、让 Apple 域名"
+     "走加密国内 DoH，并验证推送仍正常。")
+_def("qx/udp-relay-quic", "info",
+     "udp-relay=true tunnels QUIC over TCP",
+     "udp-relay=true 把 QUIC 封装进 TCP",
+     "This TCP-based node has udp-relay=true, so UDP (QUIC/"
+     "HTTP3 on UDP 443, STUN, game/voice traffic) is carried "
+     "through the tunnel. That prevents UDP bypass, but QUIC "
+     "over a TCP tunnel can head-of-line block and look "
+     "unusual. QX also has udp_drop_list (official sample: "
+     "can contain STUN, QUIC) to fail UDP fast and fall back "
+     "to TCP.",
+     "这个基于 TCP 的节点开了 udp-relay=true，UDP（UDP 443 "
+     "上的 QUIC/HTTP3、STUN、游戏/语音）会被隧道承载。这样"
+     "能防 UDP 绕过，但 QUIC 走 TCP 隧道可能队头阻塞、流量"
+     "形态异常。QX 也有 udp_drop_list（官方示例：可含 STUN、"
+     "QUIC）让 UDP 快速失败回退 TCP。",
+     "Keep udp-relay=true if you need voice/games/STUN; "
+     "otherwise udp-relay=false or udp_drop_list = QUIC, "
+     "STUN makes browsers fall back to TCP 443.",
+     "需要语音/游戏/STUN 就保留 udp-relay=true；否则 "
+     "udp-relay=false 或 udp_drop_list = QUIC, STUN 让浏览器"
+     "回退 TCP 443。")
+_def("qx/filter-lan-redundant", "info",
+     "FILTER_LAN duplicates local private ip-cidr rules",
+     "FILTER_LAN 与本地私网 ip-cidr 规则重复",
+     "FILTER_LAN already covers LAN/private ranges, and "
+     "[filter_local] also lists private ip-cidr direct rules. "
+     "Harmless duplication, but two sources of truth drift; "
+     "keep one. Local rules are the fallback if the built-in "
+     "resource ever fails to load.",
+     "FILTER_LAN 已覆盖局域网/私网段，[filter_local] 又列了"
+     "私网 ip-cidr 直连规则。重复无害，但两处真相会漂移，"
+     "保留一处即可。本地规则是内置资源加载失败时的兜底。",
+     "Drop either FILTER_LAN or the local private ip-cidr "
+     "lines.",
+     "删掉 FILTER_LAN 或本地私网 ip-cidr 行，二选一。")
+_def("qx/remote-list-unpinned", "info",
+     "Remote list tracks a moving branch (cold-start risk)",
+     "远程清单跟随移动分支（冷启动风险）",
+     "This filter_remote list is fetched from "
+     "raw.githubusercontent.com tracking master: that host is "
+     "often unreachable without a working proxy (cold start / "
+     "node down = stale or missing rules), and upstream "
+     "changes flow in unreviewed. First enable with the proxy "
+     "up so the list caches; high-sensitivity setups pin a "
+     "commit hash and re-audit content before updating.",
+     "这条 filter_remote 清单从 raw.githubusercontent.com "
+     "的 master 分支拉取：该域名没有可用代理时常常不可达"
+     "（冷启动/节点掉线 = 规则过期或缺失），上游变更也会"
+     "未经审查直接流入。首次启用先开代理让清单缓存成功；"
+     "高敏感场景锁定 commit hash，更新前重新审计内容。",
+     "Verify the list cached successfully (QX log, no 404); "
+     "optionally pin .../<commit>/... instead of /master/.",
+     "确认清单已缓存成功（QX 日志无 404）；可选把 /master/ "
+     "换成锁定 commit 的地址。")
+
+
 # --------------------------------------------------------------------------- #
 # Audit
 # --------------------------------------------------------------------------- #
@@ -548,6 +741,9 @@ def audit_quantumultx(config: Any) -> list[Finding]:
     # --- filter_remote ---------------------------------------------- #
     has_domain_list = False
     has_filter_region = False
+    has_filter_lan = False
+    not_inserted: list[str] = []
+    unpinned = False
     ip_list_names: list[tuple[str, int]] = []
     for entry in remote:
         raw = entry["raw"]
@@ -555,10 +751,15 @@ def audit_quantumultx(config: Any) -> list[Finding]:
         if params.get("enabled", "true").lower() == "false":
             continue
         head = positional[0] if positional else raw
+        if params.get("inserted-resource", "").lower() != "true":
+            not_inserted.append(params.get("tag") or head[:60])
+        if "raw.githubusercontent.com" in head and "/master/" in head:
+            unpinned = True
         if head.upper() == "FILTER_REGION":
             has_filter_region = True
             continue
         if head.upper() == "FILTER_LAN":
+            has_filter_lan = True
             continue
         m = re.search(r"/QuantumultX/([^/]+)/", head)
         name = m.group(1) if m else ""
@@ -593,11 +794,33 @@ def audit_quantumultx(config: Any) -> list[Finding]:
         add("qx/ip-rules-with-catchall", "[filter_local]")
     if not has_domain_list:
         add("qx/no-domain-lists", "[filter_remote]")
+    if has_catchall and not_inserted:
+        add("qx/remote-not-inserted", "[filter_remote]",
+            detail=", ".join(not_inserted))
+    if unpinned:
+        add("qx/remote-list-unpinned", "[filter_remote]")
+    private_cidr = [r for r in rules if r[0] == "ip-cidr" and r[1]
+                    .split("/")[0] in ("10.0.0.0", "172.16.0.0",
+                                       "192.168.0.0", "127.0.0.0")]
+    if has_filter_lan and private_cidr:
+        add("qx/filter-lan-redundant", "[filter_remote] FILTER_LAN")
 
     # --- dns --------------------------------------------------------- #
     dns_flags = {e["raw"].strip().lower() for e in dns
                  if "=" not in e["raw"]}
     has_doh = has_plain = False
+    ip_form_dns = False
+    doh_hosts: set[str] = set()
+    bootstrap_hosts: set[str] = set()
+    apple_system = False
+
+    def _is_ip(host: str) -> bool:
+        try:
+            ipaddress.ip_address(host.strip("[]"))
+            return True
+        except ValueError:
+            return False
+
     for entry in dns:
         kv = _kv(entry)
         if not kv:
@@ -611,21 +834,58 @@ def audit_quantumultx(config: Any) -> list[Finding]:
             if key == "doh-server" and "https://" not in value:
                 add("qx/doh-server-not-https",
                     "[dns]")
+            for url in re.findall(r"(?:https|quic)://([^/,\s]+)",
+                                  value):
+                host = url.rsplit("@", 1)[-1].split(":")[0]
+                if _is_ip(host):
+                    ip_form_dns = True
+                elif host:
+                    doh_hosts.add(host.lower())
+            # /domain/https://IP binding bootstraps that domain.
+            for dom, host in re.findall(
+                    r"/([^/\s]+)/(?:https|quic)://([^/,\s]+)",
+                    value):
+                if _is_ip(host.split(":")[0]):
+                    bootstrap_hosts.add(dom.lower().lstrip("*."))
         elif key == "server":
             # /domain/system and /domain/IP bindings are not plain
             # global plaintext servers.
             if not value.startswith("/"):
                 has_plain = True
+                if _is_ip(value.split(":")[0]):
+                    ip_form_dns = True
+            else:
+                m = re.match(r"/([^/]+)/(.+)$", value)
+                if m:
+                    dom, target = m.group(1).lower(), m.group(2)
+                    if target.lower() == "system" and (
+                            "apple.com" in dom
+                            or "icloud.com" in dom):
+                        apple_system = True
+                    elif _is_ip(target.split(":")[0]):
+                        bootstrap_hosts.add(dom.lstrip("*."))
     if "no-system" not in dns_flags and not has_doh:
         add("qx/no-system-missing", "[dns]")
+    if "no-system" in dns_flags and not ip_form_dns and not (
+            doh_hosts and doh_hosts <= bootstrap_hosts):
+        add("qx/dns-bootstrap", "[dns]",
+            detail=", ".join(sorted(doh_hosts)) or "no IP-form DNS")
     if has_plain and not has_doh:
         add("qx/plaintext-dns", "[dns]")
     if "no-ipv6" in dns_flags:
         add("qx/no-ipv6", "[dns]")
+    elif has_catchall:
+        add("qx/no-ipv6-absent", "[dns]")
+    if apple_system:
+        add("qx/apple-system-dns", "[dns]")
 
     # --- general / dns_exclusion_list -------------------------------- #
     for entry in general:
         kv = _kv(entry)
+        if kv and kv[0] == "server_check_url" and \
+                kv[1].lower().startswith("http://"):
+            add("qx/server-check-http", "[general]")
+            continue
         if not kv or kv[0] != "dns_exclusion_list":
             continue
         items = [i.strip() for i in kv[1].split(",") if i.strip()]
@@ -657,6 +917,16 @@ def audit_quantumultx(config: Any) -> list[Finding]:
         if params.get("tls-verification", "").lower() == "false":
             add("qx/tls-verification-off",
                 "[server_local]")
+        if "reality-base64-pubkey" in params and \
+                params.get("tls-verification", "").lower() \
+                not in ("", "false"):
+            add("qx/reality-tls-verification", "[server_local]")
+        if params.get("udp-relay", "").lower() == "true" and (
+                "reality-base64-pubkey" in params
+                or params.get("obfs", "").lower()
+                in ("over-tls", "wss")
+                or params.get("over-tls", "").lower() == "true"):
+            add("qx/udp-relay-quic", "[server_local]")
     if not server_lines:
         add("qx/no-servers", "[server_local]")
     seen_undefined: set[str] = set()

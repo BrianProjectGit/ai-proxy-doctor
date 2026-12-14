@@ -32,7 +32,7 @@ class RenameCompatTest(unittest.TestCase):
 
     def test_version_matches_package(self):
         import ai_proxy_doctor
-        self.assertEqual(ai_proxy_doctor.__version__, "0.19.0")
+        self.assertEqual(ai_proxy_doctor.__version__, "0.20.0")
 
 
 class DetectTest(unittest.TestCase):

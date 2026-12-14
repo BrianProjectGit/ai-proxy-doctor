@@ -2653,7 +2653,10 @@ def _qx_server_line(node: Node, name: str) -> str:
             parts.append("obfs=over-tls")
             if node.sni:
                 parts.append(f"obfs-host={node.sni}")
-        parts.append("tls-verification=true")
+        if node.security != "reality":
+            # Official Reality example lines omit tls-verification;
+            # the Reality public key does the checking.
+            parts.append("tls-verification=true")
     if node.security == "reality":
         parts.append(
             f"reality-base64-pubkey={node.reality_public_key}")
@@ -2682,12 +2685,16 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
         "[general]",
         "dns_exclusion_list = *.cmpassport.com, *.jegotrip.com.cn, "
         "*.icitymobile.mobi, id6.me",
-        "server_check_url = http://cp.cloudflare.com/generate_204",
+        "server_check_url = https://cp.cloudflare.com/generate_204",
         "",
         "[dns]",
         "no-system",
-        "doh-server = https://dns.alidns.com/dns-query, "
-        "https://doh.pub/dns-query",
+        # IP-form DoH: no-system + domain-only DoH has no
+        # bootstrap path for the DoH hostname itself (official
+        # sample: at least one customized server like 223.5.5.5;
+        # endpoints verified 2026-12-15).
+        "doh-server = https://223.5.5.5/dns-query, "
+        "https://1.12.12.12/dns-query",
         "server = /*.apple.com/system",
         "server = /*.icloud.com/system",
         "",
@@ -2708,13 +2715,16 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
     if profile in ("split", "anti-leak", "acl4ssr"):
         lines.append(
             f"{qx_list_url('ChinaMaxNoIP')}, tag=CN, "
-            "force-policy=direct, enabled=true")
+            "force-policy=direct, inserted-resource=true, "
+            "enabled=true")
         if profile == "acl4ssr":
             lines.append(
                 f"{qx_list_url('Microsoft')}, tag=Microsoft, "
-                "force-policy=direct, enabled=true")
+                "force-policy=direct, inserted-resource=true, "
+                "enabled=true")
     lines += [
-        "FILTER_LAN, tag=LAN, force-policy=direct, enabled=true",
+        "FILTER_LAN, tag=LAN, force-policy=direct, "
+        "inserted-resource=true, enabled=true",
         "",
         "[filter_local]",
     ]
@@ -2732,10 +2742,7 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
             "host-suffix, apple-dns.net, direct",
         ]
     lines += [
-        "ip-cidr, 10.0.0.0/8, direct",
-        "ip-cidr, 172.16.0.0/12, direct",
-        "ip-cidr, 192.168.0.0/16, direct",
-        "ip-cidr, 127.0.0.0/8, direct",
+        "# LAN/private ranges: FILTER_LAN above (inserted-resource).",
         "# Skip DNS query for all non-matched hosts (official sample):",
         "# unknown domains go via proxy and resolve on the remote side.",
         "host-keyword, ., proxy",
