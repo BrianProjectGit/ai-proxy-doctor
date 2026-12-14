@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-15
+
+### Fixed
+
+- **Guide output atomic write + no file destruction (audit H1)**
+  Guide writes (guide -o, generate/generate-server --guide-output) now
+  go through atomic temp+fsync+rename with .bak kept, refuse to
+  overwrite the input/generated config or write through a symlink,
+  and fail with exit 2 before any secret config is emitted.
+  generate-server --guide-output is implemented instead of silently
+  ignored.
+
+
 ## [0.15.3] - 2026-12-15
 
 ### Fixed

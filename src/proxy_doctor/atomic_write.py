@@ -134,3 +134,44 @@ def atomic_write_text(path: str | Path, text: str, *,
     """``atomic_write_bytes`` for UTF-8 text."""
     return atomic_write_bytes(path, text.encode("utf-8"), mode=mode,
                               backup=backup, preserve_mode=preserve_mode)
+
+
+def same_path(a: str | Path, b: str | Path) -> bool:
+    """True when two paths name the same file (symlink/hardlink aware)."""
+    pa, pb = Path(a), Path(b)
+    try:
+        if pa.exists() and pb.exists() and os.path.samefile(pa, pb):
+            return True
+    except OSError:
+        pass
+    return pa.resolve() == pb.resolve()
+
+
+def guide_target_error(path: str | Path,
+                       protected: list[str | Path | None]) -> str | None:
+    """Refuse guide writes that would destroy a config or follow a link.
+
+    A guide is documentation, never a config: writing it over the
+    input config, the generated output, or through a symlink onto
+    either silently destroys secrets (audit 2026-12-15 H1).
+    """
+    target = Path(path)
+    if target.is_symlink():
+        return (f"guide output {path} is a symlink; refusing to write "
+                "through it (point --guide-output/-o at a real file)")
+    if target.exists() and not target.is_file():
+        return f"guide output {path} exists and is not a regular file"
+    for other in protected:
+        if other and same_path(target, other):
+            return (f"guide output {path} is the same file as {other}; "
+                    "refusing to overwrite a config with the guide")
+    return None
+
+
+def write_guide_text(path: str | Path, text: str,
+                     protected: list[str | Path | None]) -> Path | None:
+    """Atomically write a guide (0644, .bak kept) after target checks."""
+    error = guide_target_error(path, protected)
+    if error:
+        raise ValueError(error)
+    return atomic_write_text(path, text, mode=0o644, backup=True)

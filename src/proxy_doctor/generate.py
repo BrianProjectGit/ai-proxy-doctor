@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from .atomic_write import atomic_write_text
+from .atomic_write import atomic_write_text, write_guide_text
 from .checks import Finding, Severity, audit_config, score_findings
 
 CORES = ("sing-box", "mihomo", "xray")
@@ -3120,6 +3120,25 @@ def generate_server_main(argv: list[str] | None = None) -> int:
     except GenerateError as exc:
         print(f"proxy-doctor generate-server: {exc}", file=sys.stderr)
         return 2
+    if args.guide_output:
+        from .cli import resolve_lang
+        from .clients import render_guide
+        try:
+            guide_cfg = json.loads(result.text)
+        except (ValueError, TypeError):
+            guide_cfg = None
+        guide = render_guide(guide_cfg, result.core, None, args.client,
+                             resolve_lang(args.lang),
+                             source=args.output or "<generated server>")
+        try:
+            write_guide_text(args.guide_output, guide,
+                             [args.output, args.client_output])
+        except (ValueError, OSError) as exc:
+            print(f"proxy-doctor generate-server: {exc}",
+                  file=sys.stderr)
+            return 2
+        print(f"proxy-doctor generate-server: guide={args.guide_output}",
+              file=sys.stderr)
     backup = None
     try:
         if args.output:
@@ -3232,6 +3251,29 @@ def generate_main(argv: list[str] | None = None) -> int:
     except GenerateError as exc:
         print(f"proxy-doctor generate: {exc}", file=sys.stderr)
         return 2
+    if args.guide_output:
+        # Guide first: a bad guide target must fail before the secret
+        # config is written or emitted (audit 2026-12-15 H1).
+        from .cli import resolve_lang
+        from .clients import render_guide
+        guide = render_guide(
+            generate_config(nodes, args.core, args.profile,
+                            args.platform),
+            args.core,
+            None if args.platform == "desktop" else args.platform,
+            args.client, resolve_lang(args.lang),
+            source=args.output or "<generated>")
+        source_file = args.source if args.source and \
+            not args.source.startswith(("http://", "https://")) and \
+            "://" not in args.source else None
+        try:
+            write_guide_text(args.guide_output, guide,
+                             [args.output, source_file])
+        except (ValueError, OSError) as exc:
+            print(f"proxy-doctor generate: {exc}", file=sys.stderr)
+            return 2
+        print(f"proxy-doctor generate: guide={args.guide_output}",
+              file=sys.stderr)
     backup = None
     if args.output:
         try:
@@ -3242,19 +3284,6 @@ def generate_main(argv: list[str] | None = None) -> int:
             return 2
     else:
         sys.stdout.write(text)
-    if args.guide_output:
-        from .cli import resolve_lang
-        from .clients import render_guide
-        guide = render_guide(
-            generate_config(nodes, args.core, args.profile,
-                            args.platform),
-            args.core,
-            None if args.platform == "desktop" else args.platform,
-            args.client, resolve_lang(args.lang),
-            source=args.output or "<generated>")
-        Path(args.guide_output).write_text(guide, encoding="utf-8")
-        print(f"proxy-doctor generate: guide={args.guide_output}",
-              file=sys.stderr)
     counts = {sev: sum(1 for f in findings if f.severity is sev)
               for sev in Severity}
     summary = (f"proxy-doctor generate: core={args.core} "

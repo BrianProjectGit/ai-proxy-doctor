@@ -1633,7 +1633,12 @@ def guide_main(argv: list[str] | None = None) -> int:
                         source=args.config or "",
                         client_version=args.client_version)
     if args.output:
-        Path(args.output).write_text(text, encoding="utf-8")
+        from .atomic_write import write_guide_text
+        try:
+            write_guide_text(args.output, text, [args.config])
+        except (ValueError, OSError) as exc:
+            print(f"proxy-doctor guide: {exc}", file=sys.stderr)
+            return 2
         print(f"proxy-doctor guide: wrote {args.output}",
               file=sys.stderr)
     else:
