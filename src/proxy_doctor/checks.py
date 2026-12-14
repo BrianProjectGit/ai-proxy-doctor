@@ -236,10 +236,12 @@ def _enrich(findings: list[Finding]) -> list[Finding]:
 def audit_config(config: Any, core: str = "auto") -> list[Finding]:
     """Audit a parsed config for the given core (auto-detect by default).
 
-    core: "auto" | "sing-box" | "mihomo" | "xray". Unknown values raise
+    core: "auto" | "sing-box" | "mihomo" | "xray" | "hysteria2" | "tuic" |
+    "wireguard". Unknown values raise
     ValueError. sing-box remains the default for ambiguous configs.
     """
-    if core not in ("auto", "sing-box", "mihomo", "xray"):
+    if core not in ("auto", "sing-box", "mihomo", "xray", "hysteria2",
+                    "tuic", "wireguard"):
         raise ValueError(f"unknown core: {core!r}")
     if core == "auto":
         from .cores import detect_core
@@ -250,6 +252,15 @@ def audit_config(config: Any, core: str = "auto") -> list[Finding]:
     if core == "mihomo":
         from .cores import audit_mihomo
         return audit_mihomo(config)
+    if core == "hysteria2":
+        from .cores import audit_hysteria2
+        return audit_hysteria2(config)
+    if core == "tuic":
+        from .cores import audit_tuic
+        return audit_tuic(config)
+    if core == "wireguard":
+        from .cores import audit_wireguard
+        return audit_wireguard(config)
     ctx = _Context(config if isinstance(config, dict) else {})
     if not isinstance(config, dict):
         ctx.add(

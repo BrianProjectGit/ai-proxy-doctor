@@ -1,0 +1,16 @@
+{
+  "relay": {
+    "server": "example.com:443",
+    "uuid": "11111111-2222-3333-4444-555555555555",
+    "password": "replace-with-a-long-random-password",
+    "udp_relay_mode": "quic",
+    "congestion_control": "bbr",
+    "alpn": ["h3"],
+    "zero_rtt_handshake": false,
+    "heartbeat": "3s"
+  },
+  "local": {
+    "server": "127.0.0.1:1080"
+  },
+  "log_level": "warn"
+}

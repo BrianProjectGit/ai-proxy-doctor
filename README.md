@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**The deterministic verifier for AI-generated proxy configs — [sing-box](https://sing-box.sagernet.org/), mihomo (Clash.Meta), and Xray.**
+**The deterministic verifier for AI-generated proxy configs — [sing-box](https://sing-box.sagernet.org/), mihomo (Clash.Meta), Xray, Hysteria2, TUIC, and WireGuard.**
 
 > Renamed from sing-box-doctor in v0.6.0 as it grew beyond one core. The old `sing-box-doctor` command and `sing_box_doctor` package still work as aliases. Multi-core plan: [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md).
 
@@ -22,7 +22,7 @@ AI agents write configs now. They don't make typos — they invent fields that d
 
 ## For AI agents
 
-After creating or editing any proxy config (sing-box, mihomo, or Xray — the core is auto-detected, or force it with `--core`), before applying it:
+After creating or editing any proxy config (sing-box, mihomo, Xray, Hysteria2, TUIC, or WireGuard — the core is auto-detected, or force it with `--core`), before applying it:
 
 ```bash
 proxy-doctor --format agent config.json
@@ -159,7 +159,7 @@ No. It is a local, offline, read-only static analysis. Your UUIDs and server add
 Use `--ignore dns/plaintext,route/final-direct` (exact codes, or prefixes ending in `/` like `dns/`), or `--only` to focus on one area. Findings are advisory: exit code only fails on `error` (or warnings with `--strict`).
 
 **Which cores and versions are supported?**
-sing-box (deepest, 113 checks), Xray-core and mihomo/Clash.Meta (starter engines since v0.6.0, growing daily — see [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md)). For sing-box:
+sing-box (deepest, 113 checks), Xray-core (16) and mihomo/Clash.Meta (15) since v0.6.0, Hysteria2 (32), TUIC (18), and WireGuard (21) since v0.7.0 — 215 checks total, growing daily; see [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md). Good examples per core: [`examples/hysteria2-config.yaml`](examples/hysteria2-config.yaml), [`examples/tuic-config.json`](examples/tuic-config.json), [`examples/wireguard.conf`](examples/wireguard.conf) (all score 100). For sing-box:
 The checks target the config shapes used by sing-box 1.8+ through current releases, including the legacy DNS `address` format that many existing configs still use.
 
 **Can I use it as a library?**
@@ -174,9 +174,9 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap
 
-AI-first, in phases: **P1 agent interface** (this release — AGENTS.md, SKILL.md, llms.txt, `--format agent`), **P2 auto-fix loop** (`--fix` dry-run diffs), **P3 MCP server + skill packaging**, **P4 CI/GitHub Action + SARIF**, **P5 ecosystem** (community rule packs, subscription configs). Full plan: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) （简体中文）.
+AI-first, in phases: **P1 agent interface** (this release — AGENTS.md, SKILL.md, llms.txt, `--format agent`), **P2 auto-fix loop** (`--fix` dry-run diffs), **P3 MCP server + skill packaging**, **P4 CI/GitHub Action + SARIF**, **P5 ecosystem** (community rule packs, subscription configs). Full plan: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) （简体中文）. Next major phase after v0.7.0: a config **generator** — share links / subscriptions / manual fields in, template-generated config out, emitted only if it passes doctor with 0 errors; plan: [docs/GENERATOR-PLAN.md](docs/GENERATOR-PLAN.md) （简体中文）.
 
-Underneath, checks keep growing one version per day: a themed roadmap covering every area of sing-box, mihomo, and Xray (then Hysteria2/TUIC/WireGuard/Shadowsocks) (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
+Underneath, checks keep growing one version per day: a themed roadmap covering every area of sing-box, mihomo, Xray, Hysteria2, TUIC, and WireGuard (then Shadowsocks/V2Ray) (DNS, FakeIP, routing, inbounds, protocols, TLS/Reality, Clash Mode, platform quirks, performance, security, migration) on the way to v1.0.0. See [docs/EVOLUTION.md](docs/EVOLUTION.md). The Clash Mode checks are designed in [docs/clash-mode-design.md](docs/clash-mode-design.md) and the DNS-deep checks in [docs/dns-deep-design.md](docs/dns-deep-design.md).
 
 ## Contributing
 

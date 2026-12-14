@@ -1,11 +1,11 @@
 # proxy-doctor
 
-> Deterministic verifier for proxy core configs (sing-box, mihomo, Xray),
+> Deterministic verifier for proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard),
 > built for AI agents that
 > write configs. Offline, read-only, zero dependencies (Python 3.10+).
 > Catches what schema checks cannot: DNS leaks, FakeIP collisions,
 > split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
-> management surfaces, and dangerous defaults. 113 checks, stable codes,
+> management surfaces, and dangerous defaults. 215 checks, stable codes,
 > English + Simplified Chinese explanations.
 
 ## For AI agents
@@ -15,8 +15,10 @@
 - Output schema: docs/agent-output-schema.md
 - Worked fix-loop example: examples/agent-workflow.md
 - Roadmap (AI-first): docs/AI-FIRST-PLAN.md
+- Roadmap (multi-core): docs/MULTI-CORE-PLAN.md
+- Roadmap (config generator, planned): docs/GENERATOR-PLAN.md
 
-Run after creating or editing any sing-box/mihomo/Xray config (core auto-detected; --core to force), before applying it:
+Run after creating or editing any sing-box/mihomo/Xray/Hysteria2/TUIC/WireGuard config (core auto-detected; --core to force), before applying it:
 
     proxy-doctor --format agent config.json
     # no install, from a clone:

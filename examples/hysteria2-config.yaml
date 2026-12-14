@@ -1,0 +1,31 @@
+# Good Hysteria2 server config (example) — scores 100.
+listen: :443
+
+tls:
+  cert: /etc/hysteria/server.crt
+  key: /etc/hysteria/server.key
+
+auth:
+  type: password
+  password: "replace-with-a-long-random-password"
+
+masquerade:
+  type: proxy
+  proxy:
+    url: https://example.com
+    rewriteHost: true
+
+resolver:
+  type: https
+  https:
+    addr: 1.1.1.1:443
+    sni: cloudflare-dns.com
+    timeout: 4s
+
+trafficStats:
+  listen: 127.0.0.1:9999
+  secret: "replace-with-a-long-random-secret"
+
+bandwidth:
+  up: 100 mbps
+  down: 100 mbps

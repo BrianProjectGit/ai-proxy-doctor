@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
+### Added
+
+- **Hysteria2 engine (32 checks, YAML server + client):** missing/weak
+  auth, unknown auth type, HTTP-auth insecure, TLS missing/incomplete,
+  tls+acme conflict, client `tls.insecure` (error; info when
+  `pinSHA256` pins the cert), obfs unknown type / no password / gecko
+  packet size, obfs+masquerade conflict, masquerade type/incomplete/
+  proxy-insecure, trafficStats exposed without secret, plaintext or
+  insecure resolver, ACL multiple sources and dangling outbound
+  references (rules + inline), sniff rewriteDomain, bandwidth
+  invalid/absurd/tiny/ignored, congestion type, QUIC window absurd,
+  local socks5/http listen exposed, listen port invalid.
+- **TUIC engine (18 checks, JSON client + server):** uuid missing/
+  malformed, weak password, token+uuid mixing, unknown congestion
+  control / UDP relay mode, ALPN missing or without h3, 0-RTT replay
+  warning, heartbeat and max-packet absurd values, skip_cert_verify,
+  local listen exposed, server users empty, certificate/private_key
+  missing or incomplete, listen port invalid.
+- **WireGuard engine (21 checks, INI .conf)** with a zero-dependency
+  INI parser (repeated [Peer] sections, fuzz-tested): interface/peer
+  missing, private/public/preshared key format (44-char base64),
+  address missing/invalid, full-tunnel DNS missing, DNS outside the
+  tunnel, AllowedIPs missing/invalid/overlapping across peers,
+  IPv6/IPv4 leak (0.0.0.0/0 without ::/0 and vice versa), endpoint
+  missing/invalid, MTU and PersistentKeepalive absurd, ListenPort
+  invalid. Server peers without Endpoint (with ListenPort) and
+  split-tunnel configs are legitimate and stay clean.
+- Core auto-detection and `--core` extended:
+  `auto|sing-box|mihomo|xray|hysteria2|tuic|wireguard`. Agent/JSON
+  schema unchanged; `core` gains the three new values. All new checks
+  have EN + 简体中文 beginner text and fix examples where feasible.
+- Examples scoring 100: `examples/hysteria2-config.yaml`,
+  `examples/tuic-config.json`, `examples/wireguard.conf`.
+- **Generator plan** (`docs/GENERATOR-PLAN.md`, planning only): generate
+  configs from share links / subscriptions / manual fields via
+  templates, emitted only after doctor self-verify passes with
+  0 errors; slotted as the next major phase after v0.7.0 in
+  AI-FIRST-PLAN / EVOLUTION / MULTI-CORE-PLAN.
+
 ## [0.6.0] - 2026-12-14
 
 ### Changed

@@ -1,17 +1,17 @@
 ---
 name: proxy-doctor
-description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray) deterministically — DNS leaks, FakeIP mistakes, split-routing errors, mode inconsistency, dangerous defaults. Use after creating, editing, or converting any such config, and before applying or handing it to the user.
+description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard) deterministically — DNS leaks, FakeIP mistakes, split-routing errors, mode inconsistency, dangerous defaults. Use after creating, editing, or converting any such config, and before applying or handing it to the user.
 ---
 
 # proxy-doctor
 
-Deterministic, offline, read-only verifier for proxy core configs (sing-box/Xray JSON, mihomo YAML; core auto-detected, `--core` to force).
+Deterministic, offline, read-only verifier for proxy core configs (sing-box/Xray/TUIC JSON, mihomo/Hysteria2 YAML, WireGuard .conf; core auto-detected, `--core` to force).
 Zero dependencies (Python 3.10+ standard library). You write the config;
 this skill checks it. Treat `error` findings as failing tests.
 
 ## When to use
 
-- You just created or edited a sing-box, mihomo, or Xray config (any section).
+- You just created or edited a sing-box, mihomo, Xray, Hysteria2, TUIC, or WireGuard config (any section).
 - You converted a subscription / airport config to a core's format.
 - The user reports DNS leaks, broken split routing, or Clash Mode
   (Rule/Global/Direct) behaving inconsistently.

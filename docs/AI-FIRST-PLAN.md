@@ -24,9 +24,12 @@ AI 生成的东西，必须由一个**不是 AI 的东西**来验证。proxy-doc
 测试越重要。proxy-doctor 就是 AI 写代理配置时的测试环节。
 
 > v0.6.0 更新：项目更名为 proxy-doctor 并扩展到多核心
-> （sing-box / mihomo / Xray，后续 Hysteria2/TUIC/WireGuard 等），
-> 见 [MULTI-CORE-PLAN.md](MULTI-CORE-PLAN.md)。AI-first 五阶段不变，
-> 与多核心深化穿插推进；agent 接口（代号、schema、退出码）跨核心共用。
+> （sing-box / mihomo / Xray），见 [MULTI-CORE-PLAN.md](MULTI-CORE-PLAN.md)。
+> v0.7.0 更新：新增 Hysteria2 / TUIC / WireGuard 三个引擎（共 215 条
+> 检查）；下一个主要阶段是配置生成器——从分享链接/订阅按模板生成
+> 配置，生成后自检 0 error 才输出，见 [GENERATOR-PLAN.md](GENERATOR-PLAN.md)。
+> AI-first 五阶段不变，与多核心深化、生成器穿插推进；agent 接口
+> （代号、schema、退出码）跨核心共用。
 
 ## 目标用户
 

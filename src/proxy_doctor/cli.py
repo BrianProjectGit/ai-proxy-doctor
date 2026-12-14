@@ -19,17 +19,20 @@ def build_parser() -> argparse.ArgumentParser:
         prog="proxy-doctor",
         description=(
             "Deterministic verifier for proxy core configs (sing-box, "
-            "mihomo/Clash.Meta, Xray) — built for AI agents that write "
+            "mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard) — "
+            "built for AI agents that write "
             "configs, readable by humans too. Audits DNS-leak risks, "
             "FakeIP misconfiguration, split-routing mistakes, mode "
             "inconsistency, and dangerous defaults. "
             "Agents: use --format agent (see AGENTS.md)."
         ),
     )
-    parser.add_argument("config", help="path to a proxy config (sing-box/Xray JSON, mihomo YAML; or - for stdin)")
+    parser.add_argument("config", help="path to a proxy config (sing-box/Xray/TUIC JSON, "
+             "mihomo/Hysteria2 YAML, WireGuard .conf; or - for stdin)")
     parser.add_argument(
         "--core",
-        choices=["auto", "sing-box", "mihomo", "xray"],
+        choices=["auto", "sing-box", "mihomo", "xray", "hysteria2", "tuic",
+                 "wireguard"],
         default="auto",
         help="which proxy core the config belongs to (default auto: "
              "detect from structure; mihomo YAML is detected by its "
@@ -144,21 +147,44 @@ def _load_config(source: str, core: str = "auto") -> tuple[object, str | None, s
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         return None, f"cannot read {source}: not valid UTF-8 ({exc.reason} at byte {exc.start})", core
-    from .cores import detect_core, looks_like_mihomo_yaml, parse_yaml_subset
+    from .cores import (detect_core, looks_like_hysteria2_yaml,
+                        looks_like_mihomo_yaml, looks_like_wireguard_ini,
+                        parse_wireguard_ini, parse_yaml_subset)
 
-    def _yaml() -> tuple[object, str | None, str]:
+    def _yaml(resolved: str = "mihomo") -> tuple[object, str | None, str]:
         try:
-            return parse_yaml_subset(text), None, "mihomo"
+            parsed = parse_yaml_subset(text)
+            if resolved == "auto-yaml":
+                resolved = detect_core(parsed)
+                if resolved == "sing-box":
+                    resolved = ("hysteria2"
+                                if looks_like_hysteria2_yaml(text)
+                                and not looks_like_mihomo_yaml(text)
+                                else "mihomo")
+            return parsed, None, resolved
         except (ValueError, RecursionError) as exc:
-            return None, f"invalid YAML in {source}: {exc}", "mihomo"
+            return None, f"invalid YAML in {source}: {exc}", \
+                "mihomo" if resolved == "auto-yaml" else resolved
 
-    if core == "mihomo" and not text.lstrip().startswith("{"):
-        return _yaml()
+    def _ini() -> tuple[object, str | None, str]:
+        try:
+            return parse_wireguard_ini(text), None, "wireguard"
+        except ValueError as exc:
+            return None, f"invalid WireGuard config in {source}: {exc}", \
+                "wireguard"
+
+    if core == "wireguard" or (core == "auto"
+                               and looks_like_wireguard_ini(text)):
+        return _ini()
+    if core in ("mihomo", "hysteria2") \
+            and not text.lstrip().startswith("{"):
+        return _yaml(core)
     try:
         config = json.loads(strip_json_comments(text))
     except json.JSONDecodeError as exc:
-        if core == "auto" and looks_like_mihomo_yaml(text):
-            return _yaml()
+        if core == "auto" and (looks_like_mihomo_yaml(text)
+                               or looks_like_hysteria2_yaml(text)):
+            return _yaml("auto-yaml")
         return None, f"invalid JSON in {source}: {exc}", core
     except RecursionError:
         return None, f"invalid JSON in {source}: nested too deeply", core

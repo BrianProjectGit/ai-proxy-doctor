@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for AI agents
 
-proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray; more cores coming — see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray` if detection is wrong.
+proxy-doctor is a **deterministic verifier for proxy core configs** (sing-box, mihomo/Clash.Meta, Xray, Hysteria2, TUIC, WireGuard; see docs/MULTI-CORE-PLAN.md). The core is auto-detected from the config structure; force it with `--core sing-box|mihomo|xray|hysteria2|tuic|wireguard` if detection is wrong.
 You (the agent) write and edit configs; this tool checks them. It is
 offline, read-only, zero-dependency, and always returns the same result
 for the same config. Treat its `error` findings as failing tests.
@@ -92,7 +92,7 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
   When reporting findings, quote codes and paths, not secret values.
 - **Do not invent fields to satisfy a finding.** If `fix`/`example`
   does not cover the situation, check the core's official documentation
-  (sing-box.sagernet.org, wiki.metacubex.one, xtls.github.io) instead of
+  (sing-box.sagernet.org, wiki.metacubex.one, xtls.github.io, v2.hysteria.network, wireguard.com) instead of
   guessing field names.
 - **Do not skip the re-run.** A fix you did not re-verify is not a fix.
 - **Do not edit checks to make your config pass.** If you believe a

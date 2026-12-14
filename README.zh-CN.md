@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
-**给 AI 生成的代理配置做确定性验证——[sing-box](https://sing-box.sagernet.org/)、mihomo（Clash.Meta）、Xray。**
+**给 AI 生成的代理配置做确定性验证——[sing-box](https://sing-box.sagernet.org/)、mihomo（Clash.Meta）、Xray、Hysteria2、TUIC、WireGuard。**
 
 > v0.6.0 由 sing-box-doctor 更名为 proxy-doctor，因为它已经不只查一个核心了。旧命令 `sing-box-doctor` 和旧包名 `sing_box_doctor` 仍可使用。多核心计划见 [docs/MULTI-CORE-PLAN.md](docs/MULTI-CORE-PLAN.md)。
 
@@ -106,9 +106,9 @@ proxy-doctor --lang en config.json    # English
 
 ## 路线图
 
-AI-first 分阶段推进：**P1 agent 接口**（本版：AGENTS.md、SKILL.md、llms.txt、`--format agent`）、**P2 自动修复循环**（`--fix` 先出 diff）、**P3 MCP server + 技能打包**、**P4 CI/GitHub Action + SARIF**、**P5 生态**（社区规则包、订阅配置）。完整计划见 [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md)。
+AI-first 分阶段推进：**P1 agent 接口**（本版：AGENTS.md、SKILL.md、llms.txt、`--format agent`）、**P2 自动修复循环**（`--fix` 先出 diff）、**P3 MCP server + 技能打包**、**P4 CI/GitHub Action + SARIF**、**P5 生态**（社区规则包、订阅配置）。完整计划见 [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md)。v0.7.0 起支持六个核心共 215 条检查（sing-box 113、Hysteria2 32、WireGuard 21、TUIC 18、Xray 16、mihomo 15）；好配置示例见 examples/hysteria2-config.yaml、examples/tuic-config.json、examples/wireguard.conf（均 100 分）。下一个主要阶段是配置生成器：分享链接/订阅/手动字段输入、模板生成、自检 0 error 才输出，计划见 [docs/GENERATOR-PLAN.md](docs/GENERATOR-PLAN.md)。
 
-底层检查继续每天一个版本：30 天主题路线图覆盖 sing-box 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)，rcode/hosts/EDNS/缓存的正确写法在 [examples/dns-deep-config.json](examples/dns-deep-config.json)（0 错误、0 警告），设计见 [docs/dns-deep-design.md](docs/dns-deep-design.md)。
+底层检查继续每天一个版本：30 天主题路线图覆盖 sing-box、mihomo、Xray、Hysteria2、TUIC、WireGuard 的各个方面（DNS、FakeIP、路由、入站、协议、TLS/Reality、Clash 模式、平台差异、性能、安全、版本迁移），目标 v1.0.0。见 [docs/EVOLUTION.md](docs/EVOLUTION.md)。Clash 模式检查的设计见 [docs/clash-mode-design.md](docs/clash-mode-design.md)。连贯的 Clash 模式示例（Rule/Global/Direct 与 DNS 规则成对）在 [examples/clash-mode-config.json](examples/clash-mode-config.json)，rcode/hosts/EDNS/缓存的正确写法在 [examples/dns-deep-config.json](examples/dns-deep-config.json)（0 错误、0 警告），设计见 [docs/dns-deep-design.md](docs/dns-deep-design.md)。
 
 ## 贡献
 

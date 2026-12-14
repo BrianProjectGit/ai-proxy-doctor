@@ -11,7 +11,9 @@ Multi-core expansion (v0.6.0): renamed sing-box-doctor -> proxy-doctor,
 Xray + mihomo starter engines, core auto-detection; see
 [MULTI-CORE-PLAN.md](MULTI-CORE-PLAN.md). Daily versions now interleave
 three tracks: AI-first phases, multi-core depth (xray/mihomo check areas,
-then Hysteria2/TUIC/WireGuard/Shadowsocks), and sing-box themed days.
+then Shadowsocks/V2Ray), the config generator
+([GENERATOR-PLAN.md](GENERATOR-PLAN.md), next major phase after v0.7.0),
+and sing-box themed days.
 
 Already shipped: v0.1.0 (core DNS/FakeIP/route/exposure checks), v0.2.0
 (deep outbound/route/DNS/inbound checks, health score, filters), v0.3.0
@@ -19,7 +21,10 @@ Already shipped: v0.1.0 (core DNS/FakeIP/route/exposure checks), v0.2.0
 [clash-mode-design.md](clash-mode-design.md)), v0.4.0 (Day 1: DNS deep
 II — rcode/dhcp/hosts, client_subnet, cache flags, rewrite_ttl; see
 [dns-deep-design.md](dns-deep-design.md)), v0.4.1–v0.4.4 (hardening,
-beginner output, full EN/简体中文), **v0.5.0 (AI-first P1)**, **v0.6.0 (multi-core: rename to proxy-doctor, Xray + mihomo engines)**. Next: deepen xray/mihomo, FakeIP deep, then P2.
+beginner output, full EN/简体中文), **v0.5.0 (AI-first P1)**, **v0.6.0 (multi-core: rename to proxy-doctor, Xray + mihomo engines)**,
+**v0.7.0 (Hysteria2 + TUIC + WireGuard engines, 215 checks total;
+generator plan added)**. Next: config generator G1–G2
+([GENERATOR-PLAN.md](GENERATOR-PLAN.md)), deepen xray/mihomo, then P2.
 
 ## AI-first phases (interleaved, take precedence)
 
