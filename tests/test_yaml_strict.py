@@ -97,6 +97,24 @@ class MihomoRealConfigRegressionTest(unittest.TestCase):
         self.assertNotIn("mihomo/unknown-nested-key",
                          [f.code for f in findings])
 
+    def test_fake_ip_filter_lan_local_not_broad(self):
+        for entry in ("+.lan", "+.local", "*.lan", "lan", "local"):
+            findings = audit_mihomo({"dns": {
+                "enable": True, "enhanced-mode": "fake-ip",
+                "fake-ip-filter": [entry]}})
+            self.assertNotIn(
+                "leak/mihomo-fake-ip-filter-broad",
+                [f.code for f in findings], entry)
+
+    def test_fake_ip_filter_broad_tld_warns(self):
+        for entry in ("+.com", "*.com", "com"):
+            findings = audit_mihomo({"dns": {
+                "enable": True, "enhanced-mode": "fake-ip",
+                "fake-ip-filter": [entry]}})
+            self.assertIn(
+                "leak/mihomo-fake-ip-filter-broad",
+                [f.code for f in findings], entry)
+
     def test_bogus_nested_key_still_flagged(self):
         findings = audit_mihomo(
             {"dns": {"enable": True, "bogus-nested": 1}})

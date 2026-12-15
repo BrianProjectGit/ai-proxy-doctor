@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selectors) and `sniffer.sniff` (protocol names HTTP/QUIC/TLS)
   are user data, not config keys, and are no longer flagged.
   Bogus nested keys elsewhere are still reported.
+- `leak/mihomo-fake-ip-filter-broad` false positive on `+.lan` /
+  `+.local`: the whitelist compared the prefixed form against bare
+  names. `+.` / `*.` prefixes are now stripped before the
+  whitelist check (`+.com` still warns).
 
 ## [0.25.1] - 2026-12-15
 

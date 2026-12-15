@@ -2093,9 +2093,10 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
         if mode == "blacklist":
             for f in _as_list(dns.get("fake-ip-filter")):
                 fs = str(f).strip().lower()
-                if re.fullmatch(r"(\+\.)?[a-z]{2,}", fs) and \
-                        fs not in ("lan", "local", "home", "internal",
-                                   "arpa", "onion"):
+                bare = re.sub(r"^(\+\.|\*\.)", "", fs)
+                if re.fullmatch(r"(\+\.|\*\.)?[a-z]{2,}", fs) and \
+                        bare not in ("lan", "local", "home",
+                                     "internal", "arpa", "onion"):
                     out.append(("leak/mihomo-fake-ip-filter-broad",
                                 "dns.fake-ip-filter", str(f)))
                     break
