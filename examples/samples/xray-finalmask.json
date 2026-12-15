@@ -1,0 +1,327 @@
+{
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "port": 10808,
+      "protocol": "socks",
+      "settings": {
+        "udp": true
+      },
+      "streamSettings": {
+        "finalmask": {
+          "tcp": [
+            {
+              "settings": {
+                "version": 2
+              },
+              "type": "proxy-protocol"
+            },
+            {
+              "settings": {
+                "allowedSourceIPs": [
+                  "geoip:cn",
+                  "10.0.0.0/8",
+                  "fd00::/8"
+                ],
+                "blockedSourceIPs": [
+                  "10.20.0.0/16"
+                ]
+              },
+              "type": "filter"
+            }
+          ]
+        },
+        "network": "tcp"
+      },
+      "tag": "socks-in"
+    }
+  ],
+  "log": {
+    "loglevel": "warning"
+  },
+  "outbounds": [
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.10",
+            "port": 443,
+            "users": [
+              {
+                "encryption": "none",
+                "flow": "xtls-rprx-vision",
+                "id": "11111111-2222-3333-4444-555555555555"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "bbrProfile": "standard",
+            "congestion": "bbr"
+          },
+          "tcp": [
+            {
+              "settings": {
+                "clients": [
+                  [
+                    {
+                      "delay": 0,
+                      "rand": 8,
+                      "randRange": "0-255"
+                    },
+                    {
+                      "delay": 10,
+                      "packet": "GET ",
+                      "type": "str"
+                    }
+                  ]
+                ],
+                "errors": [
+                  [
+                    {
+                      "delay": 0,
+                      "packet": "aGVsbG8=",
+                      "type": "base64"
+                    }
+                  ]
+                ],
+                "servers": [
+                  [
+                    {
+                      "delay": 0,
+                      "packet": "48545450",
+                      "type": "hex"
+                    }
+                  ]
+                ]
+              },
+              "type": "header-custom"
+            },
+            {
+              "settings": {
+                "delays": [
+                  "10-20"
+                ],
+                "lengths": [
+                  "3-5",
+                  "6-8",
+                  "10-20"
+                ],
+                "maxSplit": "3-6",
+                "packets": "tlshello"
+              },
+              "type": "fragment"
+            },
+            {
+              "settings": {
+                "ascii": "",
+                "customTable": "",
+                "customTables": [
+                  ""
+                ],
+                "paddingMax": 100,
+                "paddingMin": 0,
+                "password": "fake-pass-123456"
+              },
+              "type": "sudoku"
+            }
+          ],
+          "udp": [
+            {
+              "settings": {
+                "client": [
+                  {
+                    "rand": 8,
+                    "randRange": "0-255"
+                  }
+                ],
+                "server": [
+                  {
+                    "packet": [
+                      1,
+                      2,
+                      3
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "header-custom"
+            },
+            {
+              "settings": {
+                "header": "dns",
+                "value": "example.com"
+              },
+              "type": "mkcp-legacy"
+            },
+            {
+              "settings": {
+                "noise": [
+                  {
+                    "delay": "10-20",
+                    "rand": "1-100",
+                    "randRange": "0-255"
+                  },
+                  {
+                    "delay": "10-20",
+                    "packet": "<b 0d0a0d0a><t><r 24>",
+                    "type": "exp"
+                  }
+                ],
+                "reset": "30-60"
+              },
+              "type": "noise"
+            },
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "fake-pass-123456"
+              },
+              "type": "salamander"
+            },
+            {
+              "settings": {
+                "dgram": false,
+                "ips": [
+                  "203.0.113.10"
+                ]
+              },
+              "type": "xicmp"
+            },
+            {
+              "settings": {
+                "ipMode": "dual",
+                "portMapping": {
+                  "enabled": false,
+                  "lifetime": 600,
+                  "timeout": 10
+                },
+                "stunServers": [
+                  "stun.example.com:3478"
+                ],
+                "tlsConfig": {},
+                "url": "realm://public@example.com/your-realm-name"
+              },
+              "type": "realm"
+            },
+            {
+              "settings": {
+                "interval": "5-10",
+                "mode": "intervallocal,intervalremote",
+                "remoteIPs": [
+                  "203.0.113.0/24"
+                ],
+                "remotePorts": "20000-50000,443"
+              },
+              "type": "udphop"
+            }
+          ]
+        },
+        "network": "tcp",
+        "realitySettings": {
+          "fingerprint": "chrome",
+          "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "serverName": "www.microsoft.com",
+          "shortId": "abcd1234",
+          "spiderX": "/"
+        },
+        "security": "reality"
+      },
+      "tag": "proxy"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.11",
+            "port": 443,
+            "users": [
+              {
+                "encryption": "none",
+                "id": "11111111-2222-3333-4444-555555555555"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "finalmask": {
+          "udp": [
+            {
+              "settings": {
+                "domains": [
+                  {
+                    "alphabet": "v9u8t0s1rqponmlkjihgfedcba765432",
+                    "edns0": 1232,
+                    "labelLimit": 63,
+                    "lenLimit": 255,
+                    "names": [
+                      "t.example.com"
+                    ],
+                    "types": [
+                      1,
+                      5,
+                      16,
+                      28
+                    ]
+                  }
+                ],
+                "extraPoll": 0,
+                "resolvers": [
+                  {
+                    "addrs": [
+                      "udp://8.8.8.8:53",
+                      "tcp://1.1.1.1"
+                    ]
+                  },
+                  {
+                    "addrs": [
+                      "https://dns.google/dns-query"
+                    ],
+                    "quicConfig": {},
+                    "tlsConfig": {
+                      "serverName": "dns.google"
+                    },
+                    "worker": 32
+                  }
+                ]
+              },
+              "type": "xdns"
+            }
+          ]
+        },
+        "kcpSettings": {
+          "mtu": 900,
+          "tti": 200
+        },
+        "network": "kcp",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "www.example.com",
+          "fingerprint": "chrome"
+        }
+      },
+      "tag": "xdns-out"
+    },
+    {
+      "protocol": "freedom",
+      "tag": "direct"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "network": "tcp,udp",
+        "outboundTag": "proxy",
+        "type": "field"
+      }
+    ]
+  }
+}

@@ -2349,7 +2349,11 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
             out.append(("censor/grpc-service-name-default", path, ""))
         if network == "kcp":
             kcp = _d(stream.get("kcpSettings"))
-            if _s(_d(kcp.get("header")).get("type")) in ("", "none"):
+            # FinalMask UDP masks replace kcp header obfuscation.
+            fm = _d(stream.get("finalmask"))
+            has_udp_mask = bool(_dicts(fm.get("udp")))
+            if not has_udp_mask and _s(
+                    _d(kcp.get("header")).get("type")) in ("", "none"):
                 out.append(("censor/xray-kcp-no-header-obfs", path, ""))
         if network == "quic" and security in ("", "none"):
             out.append(("censor/xray-quic-security-none", path, ""))

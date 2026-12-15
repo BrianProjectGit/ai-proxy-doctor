@@ -336,7 +336,6 @@ schema_fields 注册表按名放行），不新增检查。
 
 | 缺口 | 原因 | 来源 |
 |---|---|---|
-| finalmask 每种掩码的 settings 内部字段（header-custom/proxy-protocol/fragment/sudoku/filter/mkcp-legacy/noise/salamander/xdns/xicmp/realm/udphop，约 40 字段） | 只清单到条目级 + 类型校验，内部未逐字段建模 | https://xtls.github.io/llms-full.txt |
 | masque `warp` 对象内部 | 只做 dict 类型检查 | https://xtls.github.io/llms-full.txt |
 | xhttp `xmux`/`downloadSettings` 内部 | 已清单字段名，内部未建模 | https://xtls.github.io/llms-full.txt |
 | sockopt `happyEyeballs`/`customSockopt` 内部 | 同上 | https://xtls.github.io/llms-full.txt |
@@ -344,6 +343,17 @@ schema_fields 注册表按名放行），不新增检查。
 | `xdriveSettings` 内部 | 仅识别字段名 | https://xtls.github.io/llms-full.txt |
 
 ---
+
+### 2026-12-15 finalmask 内部建模（v0.27.0）
+
+官方 FinalMask 页逐掩码核实后补齐 settings 内部：19 个新上下文
+（tcp/udp × 掩码类型 + 嵌套条目）、65 条字段形状检查、19 条
+未知字段 INFO、10 条语义跨字段检查，注册表 3,051 -> 3,145
+（Xray 563 -> 657）。文档未定值的字段（sudoku ascii/customTable、
+realm ipMode）只做类型检查，不猜枚举；官方示例的空字符串/空列表
+形态保持零误报（样本 `xray-finalmask.json` 零 findings）。
+同轮修复：mKCP tti 误报范围（官方 xdns 指南推荐 TTI 200，核心
+接受至 1000）、finalmask UDP 掩码存在时不再报 kcp 无 seed/header。
 
 ## Hysteria2（v2.hysteria.network / hy2.io）
 

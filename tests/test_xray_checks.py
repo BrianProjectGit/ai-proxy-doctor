@@ -451,6 +451,63 @@ CROSS_CASES = {
             "network": "tcp", "security": "tls",
             "finalmask": {"udp": [{"type": "bogus-mask",
                                    "settings": {}}]}})]},
+    "finalmask-filter-not-last": {"inbounds": [
+        {"protocol": "socks", "listen": "127.0.0.1", "port": 1080,
+         "streamSettings": {"finalmask": {"tcp": [
+             {"type": "filter", "settings": {}},
+             {"type": "fragment", "settings": {}}]}}}],
+        "outbounds": [FREEDOM]},
+    "finalmask-filter-on-outbound": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"tcp": [
+                {"type": "filter", "settings": {}}]}})]},
+    "finalmask-fragment-last-length-zero": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"tcp": [{"type": "fragment", "settings": {
+                "packets": "tlshello", "lengths": ["3-5", "0"],
+                "delays": ["10-20"]}}]}})]},
+    "finalmask-fragment-delay-zero-tlshello": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"tcp": [{"type": "fragment", "settings": {
+                "packets": "tlshello", "lengths": ["3-5"],
+                "delays": ["0"]}}]}})]},
+    "finalmask-rand-packet-conflict": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"udp": [{"type": "noise", "settings": {
+                "noise": [{"rand": "1-100", "packet": [1, 2]}]}}]}})]},
+    "finalmask-sudoku-padding-order": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"tcp": [{"type": "sudoku", "settings": {
+                "paddingMin": 100, "paddingMax": 0}}]}})]},
+    "finalmask-xdns-non-mkcp": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"udp": [{"type": "xdns",
+                                   "settings": {}}]}})]},
+    "finalmask-xdns-https-no-tlsconfig": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "kcp", "security": "tls",
+            "kcpSettings": {"seed": "fake-seed-123456"},
+            "finalmask": {"udp": [{"type": "xdns", "settings": {
+                "resolvers": [{"addrs": [
+                    "https://dns.google/dns-query"]}]}}]}})]},
+    "finalmask-noise-exp-invalid": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"udp": [{"type": "noise", "settings": {
+                "noise": [{"type": "exp",
+                           "packet": "<bogus 3>"}]}}]}})]},
+    "finalmask-mkcp-value-ignored": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(stream={
+            "network": "tcp", "security": "tls",
+            "finalmask": {"udp": [{"type": "mkcp-legacy",
+                "settings": {"header": "dtls",
+                             "value": "example.com"}}]}})]},
 }
 
 

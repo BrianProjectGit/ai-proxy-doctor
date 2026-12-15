@@ -818,8 +818,11 @@ FIELD_SPECS += [
     ("kcpSettings", "mtu", "kcp-mtu-invalid", E, "intrange",
      {"lo": 576, "hi": 1460, "good": 1350},
      "mKCP mtu is out of range", "mKCP mtu 超出合理范围"),
+    # Docs say 10-100, but the core accepts up to 1000 and the
+    # official xdns guide recommends TTI 200; error only outside
+    # the core's accepted range.
     ("kcpSettings", "tti", "kcp-tti-invalid", E, "intrange",
-     {"lo": 10, "hi": 100, "good": 50}, "mKCP tti is out of range",
+     {"lo": 10, "hi": 1000, "good": 50}, "mKCP tti is out of range",
      "mKCP tti 超出合理范围"),
     ("kcpSettings", "uplinkCapacity", "kcp-uplink-capacity-invalid", E,
      "posint", {"good": 12}, "mKCP uplinkCapacity must be > 0",
@@ -1145,6 +1148,53 @@ ALLOWLISTS.update({
     "quic-udphop": {"ports", "interval"},
     "reality-limit": {"afterBytes", "bytesPerSec", "burstBytesPerSec"},
 })
+# FinalMask per-mask settings internals (official FinalMask page,
+# xtls.github.io/en/config/transports/finalmask.html, checked
+# 2026-12-15). Contexts are keyed by (direction, mask type); the
+# settings object of each mask is yielded under its context.
+ALLOWLISTS.update({
+    "fm-tcp-header-custom": {"clients", "servers", "errors"},
+    "fm-tcp-header-item": {"delay", "rand", "randRange", "type",
+                           "packet"},
+    "fm-proxy-protocol": {"version"},
+    "fm-fragment": {"packets", "lengths", "delays", "maxSplit"},
+    "fm-sudoku": {"password", "ascii", "customTable", "customTables",
+                  "paddingMin", "paddingMax"},
+    "fm-filter": {"allowedSourceIPs", "blockedSourceIPs"},
+    "fm-udp-header-custom": {"client", "server"},
+    "fm-udp-header-item": {"rand", "randRange", "type", "packet"},
+    "fm-mkcp-legacy": {"header", "value"},
+    "fm-noise": {"reset", "noise"},
+    "fm-noise-item": {"rand", "randRange", "type", "packet", "delay"},
+    "fm-salamander": {"password", "packetSize"},
+    "fm-xdns": {"domains", "resolvers", "extraPoll"},
+    "fm-xdns-domain": {"names", "lenLimit", "labelLimit", "types",
+                       "edns0", "alphabet"},
+    "fm-xdns-resolver": {"addrs", "worker", "tlsConfig", "quicConfig"},
+    "fm-xicmp": {"dgram", "ips"},
+    "fm-realm": {"url", "stunServers", "tlsConfig", "ipMode",
+                 "portMapping"},
+    "fm-realm-port-mapping": {"enabled", "timeout", "lifetime"},
+    "fm-udphop": {"mode", "interval", "remoteIPs", "remotePorts"},
+})
+
+_FINALMASK_SETTINGS_CTX = {
+    ("tcp", "header-custom"): "fm-tcp-header-custom",
+    ("tcp", "proxy-protocol"): "fm-proxy-protocol",
+    ("tcp", "fragment"): "fm-fragment",
+    ("tcp", "sudoku"): "fm-sudoku",
+    ("tcp", "filter"): "fm-filter",
+    ("udp", "header-custom"): "fm-udp-header-custom",
+    ("udp", "mkcp-legacy"): "fm-mkcp-legacy",
+    ("udp", "noise"): "fm-noise",
+    ("udp", "salamander"): "fm-salamander",
+    ("udp", "sudoku"): "fm-sudoku",
+    ("udp", "xdns"): "fm-xdns",
+    ("udp", "xicmp"): "fm-xicmp",
+    ("udp", "realm"): "fm-realm",
+    ("udp", "udphop"): "fm-udphop",
+    ("udp", "filter"): "fm-filter",
+}
 for _ctx, _extra in (
         ("burst-ping", {"httpMethod"}),
         ("in-tunnel", {"allowedNetwork", "portMap"}),
@@ -1522,6 +1572,285 @@ FIELD_SPECS += [
     ("sockopt", "V6Only", "sockopt-v6-only-type", E, "bool",
      {"good": False}, "sockopt V6Only must be true or false",
      "sockopt V6Only 必须是 true 或 false"),
+]
+
+# FinalMask per-mask settings (official FinalMask page, checked
+# 2026-12-15). Shape errors are E like other field specs; values the
+# docs leave open (sudoku ascii/customTable, realm ipMode) are only
+# type-checked, never enum-guessed.
+FIELD_SPECS += [
+    ("fm-tcp-header-custom", "clients", "fm-tcp-header-clients-type",
+     E, "listtype", {"good": [[{"rand": 8}]]},
+     "header-custom clients must be a list of packet groups",
+     "header-custom clients 必须是包组列表"),
+    ("fm-tcp-header-custom", "servers", "fm-tcp-header-servers-type",
+     E, "listtype", {"good": [[{"rand": 8}]]},
+     "header-custom servers must be a list of packet groups",
+     "header-custom servers 必须是包组列表"),
+    ("fm-tcp-header-custom", "errors", "fm-tcp-header-errors-type",
+     E, "listtype", {"good": [[{"rand": 8}]]},
+     "header-custom errors must be a list of packet groups",
+     "header-custom errors 必须是包组列表"),
+    ("fm-tcp-header-item", "delay", "fm-tcp-header-delay-invalid",
+     E, "nonnegint", {"good": 0},
+     "header-custom delay must be >= 0 milliseconds",
+     "header-custom delay 必须是 >= 0 的毫秒数"),
+    ("fm-tcp-header-item", "rand", "fm-tcp-header-rand-invalid",
+     E, "nonnegint", {"good": 8},
+     "header-custom rand must be >= 0",
+     "header-custom rand 不能是负数"),
+    ("fm-tcp-header-item", "randRange",
+     "fm-tcp-header-rand-range-invalid", E, "byterange",
+     {"good": "0-255"},
+     "header-custom randRange must be a byte range like 0-255",
+     "header-custom randRange 必须是 0-255 这样的字节范围"),
+    ("fm-tcp-header-item", "type", "fm-tcp-header-type-unknown",
+     E, "enum", _en(("array", "str", "hex", "base64", ""), "array"),
+     "header-custom packet type is not known",
+     "header-custom packet type 不认识"),
+    ("fm-tcp-header-item", "packet", "fm-tcp-header-packet-invalid",
+     E, "packetvalue", {"good": [1, 2, 3]},
+     "header-custom packet must be a byte array or string",
+     "header-custom packet 必须是字节数组或字符串"),
+    ("fm-proxy-protocol", "version", "fm-proxy-protocol-version-invalid",
+     E, "proxyversion", {"good": 2},
+     "PROXY protocol version must be 1 or 2",
+     "PROXY protocol version 必须是 1 或 2"),
+    ("fm-fragment", "packets", "fm-fragment-packets-invalid",
+     E, "fragmentpackets", {"good": "tlshello"},
+     "fragment packets must be tlshello or a write range like 1-3",
+     "fragment packets 必须是 tlshello 或 1-3 这样的范围"),
+    ("fm-fragment", "lengths", "fm-fragment-lengths-invalid",
+     E, "int32rangelist", {"good": ["3-5", "6-8", "10-20"]},
+     "fragment lengths must be a list of ranges",
+     "fragment lengths 必须是范围列表"),
+    ("fm-fragment", "delays", "fm-fragment-delays-invalid",
+     E, "int32rangelist", {"good": ["10-20"]},
+     "fragment delays must be a list of ranges",
+     "fragment delays 必须是范围列表"),
+    ("fm-fragment", "maxSplit", "fm-fragment-max-split-invalid",
+     E, "int32range", {"good": "3-6"},
+     "fragment maxSplit must be a range like 3-6",
+     "fragment maxSplit 必须是 3-6 这样的范围"),
+    ("fm-sudoku", "password", "fm-sudoku-password-type",
+     E, "stropt", {"good": "fake-pass-123456"},
+     "sudoku password must be a string",
+     "sudoku password 必须是字符串"),
+    ("fm-sudoku", "ascii", "fm-sudoku-ascii-type",
+     E, "stropt", {"good": ""},
+     "sudoku ascii must be a string",
+     "sudoku ascii 必须是字符串"),
+    ("fm-sudoku", "customTable", "fm-sudoku-custom-table-type",
+     E, "stropt", {"good": ""},
+     "sudoku customTable must be a string",
+     "sudoku customTable 必须是字符串"),
+    ("fm-sudoku", "customTables", "fm-sudoku-custom-tables-invalid",
+     E, "strlist", {"good": [""]},
+     "sudoku customTables must be a string list",
+     "sudoku customTables 必须是字符串列表"),
+    ("fm-sudoku", "paddingMin", "fm-sudoku-padding-min-invalid",
+     E, "nonnegint", {"good": 0},
+     "sudoku paddingMin must be >= 0",
+     "sudoku paddingMin 不能是负数"),
+    ("fm-sudoku", "paddingMax", "fm-sudoku-padding-max-invalid",
+     E, "nonnegint", {"good": 0},
+     "sudoku paddingMax must be >= 0",
+     "sudoku paddingMax 不能是负数"),
+    ("fm-filter", "allowedSourceIPs", "fm-filter-allowed-ips-invalid",
+     E, "iplist", {"good": ["geoip:cn", "10.0.0.0/8"]},
+     "filter allowedSourceIPs list is invalid",
+     "filter allowedSourceIPs 列表写错了"),
+    ("fm-filter", "blockedSourceIPs", "fm-filter-blocked-ips-invalid",
+     E, "iplist", {"good": ["10.20.0.0/16"]},
+     "filter blockedSourceIPs list is invalid",
+     "filter blockedSourceIPs 列表写错了"),
+    ("fm-udp-header-custom", "client", "fm-udp-header-client-type",
+     E, "listtype", {"good": [{"rand": 8}]},
+     "UDP header-custom client must be a list",
+     "UDP header-custom client 必须是列表"),
+    ("fm-udp-header-custom", "server", "fm-udp-header-server-type",
+     E, "listtype", {"good": [{"rand": 8}]},
+     "UDP header-custom server must be a list",
+     "UDP header-custom server 必须是列表"),
+    ("fm-udp-header-item", "rand", "fm-udp-header-rand-invalid",
+     E, "nonnegint", {"good": 8},
+     "UDP header-custom rand must be >= 0",
+     "UDP header-custom rand 不能是负数"),
+    ("fm-udp-header-item", "randRange",
+     "fm-udp-header-rand-range-invalid", E, "byterange",
+     {"good": "0-255"},
+     "UDP header-custom randRange must be a byte range like 0-255",
+     "UDP header-custom randRange 必须是 0-255 这样的字节范围"),
+    ("fm-udp-header-item", "type", "fm-udp-header-type-unknown",
+     E, "enum", _en(("array", "str", "hex", "base64", ""), "array"),
+     "UDP header-custom packet type is not known",
+     "UDP header-custom packet type 不认识"),
+    ("fm-udp-header-item", "packet", "fm-udp-header-packet-invalid",
+     E, "packetvalue", {"good": [1, 2, 3]},
+     "UDP header-custom packet must be a byte array or string",
+     "UDP header-custom packet 必须是字节数组或字符串"),
+    ("fm-mkcp-legacy", "header", "fm-mkcp-legacy-header-unknown",
+     E, "enum",
+     _en(("", "dns", "dtls", "srtp", "utp", "wechat", "wireguard"),
+         "dns"),
+     "mkcp-legacy header is not a known forgery type",
+     "mkcp-legacy header 不是已知的伪装类型"),
+    ("fm-mkcp-legacy", "value", "fm-mkcp-legacy-value-type",
+     E, "stropt", {"good": "example.com"},
+     "mkcp-legacy value must be a string",
+     "mkcp-legacy value 必须是字符串"),
+    ("fm-noise", "reset", "fm-noise-reset-invalid",
+     E, "int32range", {"good": "30-60"},
+     "noise reset must be a range in seconds like 30-60",
+     "noise reset 必须是 30-60 这样的秒数范围"),
+    ("fm-noise", "noise", "fm-noise-list-type",
+     E, "listtype", {"good": [{"rand": "1-100"}]},
+     "noise list must be a list",
+     "noise 必须是列表"),
+    ("fm-noise-item", "rand", "fm-noise-rand-invalid",
+     E, "int32range", {"good": "1-8192"},
+     "noise rand must be a range like 1-8192",
+     "noise rand 必须是 1-8192 这样的范围"),
+    ("fm-noise-item", "randRange", "fm-noise-rand-range-invalid",
+     E, "byterange", {"good": "0-255"},
+     "noise randRange must be a byte range like 0-255",
+     "noise randRange 必须是 0-255 这样的字节范围"),
+    ("fm-noise-item", "type", "fm-noise-type-unknown",
+     E, "enum", _en(("array", "str", "hex", "base64", "exp", ""),
+                    "array"),
+     "noise packet type is not known",
+     "noise packet type 不认识"),
+    ("fm-noise-item", "packet", "fm-noise-packet-invalid",
+     E, "packetvalue", {"good": [1, 2, 3]},
+     "noise packet must be a byte array or string",
+     "noise packet 必须是字节数组或字符串"),
+    ("fm-noise-item", "delay", "fm-noise-delay-invalid",
+     E, "int32range", {"good": "10-20"},
+     "noise delay must be a range in milliseconds like 10-20",
+     "noise delay 必须是 10-20 这样的毫秒范围"),
+    ("fm-salamander", "password", "fm-salamander-password-weak",
+     W, "weak", {"good": "fake-pass-123456"},
+     "Salamander password is missing or weak",
+     "Salamander password 缺失或太弱"),
+    ("fm-salamander", "packetSize", "fm-salamander-packet-size-invalid",
+     E, "geckopacketsize", {"good": "512-1200"},
+     "Salamander packetSize (gecko) must be a range with upper "
+     "bound <= 2048",
+     "Salamander packetSize（gecko）必须是上限 <= 2048 的范围"),
+    ("fm-xdns", "domains", "fm-xdns-domains-type",
+     E, "listtype", {"good": [{"names": ["t.example.com"]}]},
+     "xdns domains must be a list",
+     "xdns domains 必须是列表"),
+    ("fm-xdns", "resolvers", "fm-xdns-resolvers-type",
+     E, "listtype", {"good": [{"addrs": ["udp://8.8.8.8:53"]}]},
+     "xdns resolvers must be a list",
+     "xdns resolvers 必须是列表"),
+    ("fm-xdns", "extraPoll", "fm-xdns-extra-poll-out-of-range",
+     E, "intrange", {"lo": 0, "hi": 3, "good": 0},
+     "xdns extraPoll must be 0-3",
+     "xdns extraPoll 必须是 0-3"),
+    ("fm-xdns-domain", "names", "fm-xdns-names-invalid",
+     E, "strlist", {"good": ["t.example.com"]},
+     "xdns domain names must be a string list",
+     "xdns names 必须是字符串列表"),
+    ("fm-xdns-domain", "lenLimit", "fm-xdns-len-limit-out-of-range",
+     E, "intrange", {"lo": 0, "hi": 255, "good": 255},
+     "xdns lenLimit must be 0-255",
+     "xdns lenLimit 必须是 0-255"),
+    ("fm-xdns-domain", "labelLimit",
+     "fm-xdns-label-limit-out-of-range",
+     E, "intrange", {"lo": 0, "hi": 63, "good": 63},
+     "xdns labelLimit must be 0-63",
+     "xdns labelLimit 必须是 0-63"),
+    ("fm-xdns-domain", "types", "fm-xdns-types-invalid",
+     E, "dnstypes", {"good": [1, 5, 16, 28]},
+     "xdns types must be DNS record types 1/5/16/28",
+     "xdns types 只能是 DNS 记录类型 1/5/16/28"),
+    ("fm-xdns-domain", "edns0", "fm-xdns-edns0-out-of-range",
+     E, "edns0", {"good": 1232},
+     "xdns edns0 must be 0 or 512-4096",
+     "xdns edns0 必须是 0 或 512-4096"),
+    ("fm-xdns-domain", "alphabet", "fm-xdns-alphabet-invalid",
+     E, "xdnsalphabet",
+     {"good": "v9u8t0s1rqponmlkjihgfedcba765432"},
+     "xdns alphabet must be 32 distinct a-z0-9 characters",
+     "xdns alphabet 必须是 32 个不重复的 a-z0-9 字符"),
+    ("fm-xdns-resolver", "addrs", "fm-xdns-addrs-invalid",
+     E, "strlist", {"good": ["udp://8.8.8.8:53"]},
+     "xdns resolver addrs must be a string list",
+     "xdns resolver addrs 必须是字符串列表"),
+    ("fm-xdns-resolver", "worker", "fm-xdns-worker-invalid",
+     E, "posint", {"good": 32},
+     "xdns resolver worker must be > 0",
+     "xdns resolver worker 必须大于 0"),
+    ("fm-xdns-resolver", "tlsConfig", "fm-xdns-tls-config-type",
+     E, "dict", {"good": {"serverName": "dns.google"}},
+     "xdns resolver tlsConfig must be an object",
+     "xdns resolver tlsConfig 必须是对象"),
+    ("fm-xdns-resolver", "quicConfig", "fm-xdns-quic-config-type",
+     E, "dict", {"good": {}},
+     "xdns resolver quicConfig must be an object",
+     "xdns resolver quicConfig 必须是对象"),
+    ("fm-xicmp", "dgram", "fm-xicmp-dgram-type",
+     E, "bool", {"good": False},
+     "xicmp dgram must be true or false",
+     "xicmp dgram 必须是 true 或 false"),
+    ("fm-xicmp", "ips", "fm-xicmp-ips-invalid",
+     E, "iplistnocidr", {"good": ["203.0.113.10"]},
+     "xicmp ips must be plain IPs (CIDR is not supported)",
+     "xicmp ips 必须是纯 IP（不支持 CIDR）"),
+    ("fm-realm", "url", "fm-realm-url-invalid",
+     E, "realmurl",
+     {"good": "realm://public@example.com/your-realm-name"},
+     "realm url must look like realm://token@host/id",
+     "realm url 必须像 realm://token@host/id"),
+    ("fm-realm", "stunServers", "fm-realm-stun-servers-invalid",
+     E, "hostportlist", {"good": ["stun.example.com:3478"]},
+     "realm stunServers must be host:port entries",
+     "realm stunServers 必须是 host:port 列表"),
+    ("fm-realm", "tlsConfig", "fm-realm-tls-config-type",
+     E, "dict", {"good": {}},
+     "realm tlsConfig must be an object",
+     "realm tlsConfig 必须是对象"),
+    ("fm-realm", "ipMode", "fm-realm-ip-mode-type",
+     E, "stropt", {"good": "dual"},
+     "realm ipMode must be a string",
+     "realm ipMode 必须是字符串"),
+    ("fm-realm", "portMapping", "fm-realm-port-mapping-type",
+     E, "dict", {"good": {"enabled": False}},
+     "realm portMapping must be an object",
+     "realm portMapping 必须是对象"),
+    ("fm-realm-port-mapping", "enabled",
+     "fm-realm-port-mapping-enabled-type",
+     E, "bool", {"good": False},
+     "realm portMapping.enabled must be true or false",
+     "realm portMapping.enabled 必须是 true 或 false"),
+    ("fm-realm-port-mapping", "timeout",
+     "fm-realm-port-mapping-timeout-invalid",
+     E, "nonnegint", {"good": 10},
+     "realm portMapping.timeout must be >= 0 seconds",
+     "realm portMapping.timeout 必须是 >= 0 的秒数"),
+    ("fm-realm-port-mapping", "lifetime",
+     "fm-realm-port-mapping-lifetime-invalid",
+     E, "nonnegint", {"good": 600},
+     "realm portMapping.lifetime must be >= 0 seconds",
+     "realm portMapping.lifetime 必须是 >= 0 的秒数"),
+    ("fm-udphop", "mode", "fm-udphop-mode-unknown",
+     E, "udphopmode", {"good": "intervallocal,intervalremote"},
+     "udphop mode is not intervallocal/intervalremote/perconnremote",
+     "udphop mode 不是 intervallocal/intervalremote/perconnremote"),
+    ("fm-udphop", "interval", "fm-udphop-interval-invalid",
+     E, "int32range", {"good": "5-10"},
+     "udphop interval must be a range in seconds like 5-10",
+     "udphop interval 必须是 5-10 这样的秒数范围"),
+    ("fm-udphop", "remoteIPs", "fm-udphop-remote-ips-invalid",
+     E, "iplistallowempty", {"good": ["203.0.113.0/24"]},
+     "udphop remoteIPs list is invalid",
+     "udphop remoteIPs 列表写错了"),
+    ("fm-udphop", "remotePorts", "fm-udphop-remote-ports-invalid",
+     E, "portspecopt", {"good": "20000-50000,443"},
+     "udphop remotePorts is not a port range",
+     "udphop remotePorts 不是端口范围"),
 ]
 
 # --------------------------------------------------------------------------- #
@@ -2280,6 +2609,87 @@ CROSS_CATALOG += [
      "这个 finalmask 类型不在文档列出的该方向类型里；Xray 可能拒绝它，或它属于更新版本。",
      "对照 FinalMask 文档检查拼写（tcp：header-custom/proxy-protocol/fragment/sudoku/filter；udp：header-custom/mkcp-legacy/noise/salamander/sudoku/xdns/xicmp/realm/udphop/filter）。",
      '"finalmask": { "udp": [{ "type": "salamander", "settings": { "password": "..." } }] }'),
+    # FinalMask settings cross checks (official FinalMask page,
+    # checked 2026-12-15).
+    ("finalmask-filter-not-last", W, "FinalMask filter is not outermost",
+     "finalmask filter 不在最外层",
+     "The docs say to place filter at the outermost layer (last item) unless there is a specific reason; earlier placement filters after inner camouflage has already processed the traffic.",
+     "Move the filter mask to the end of the tcp/udp array.",
+     "文档说除非有特殊原因，filter 应放在最外层（数组最后一项）；放前面会在内层伪装处理之后才过滤。",
+     "把 filter 掩码移到 tcp/udp 数组的最后。",
+     '"tcp": [{ "type": "fragment", "settings": {} }, { "type": "filter", "settings": {} }]'),
+    ("finalmask-filter-on-outbound", W,
+     "FinalMask filter on an outbound has no effect",
+     "出站上的 finalmask filter 不起作用",
+     "filter only filters inbound traffic by source IP; on an outbound it silently does nothing, so the allow/block list is not enforced anywhere.",
+     "Move the filter mask to the inbound, or remove it here.",
+     "filter 只按源 IP 过滤入站流量；放在出站上静默无效，允许/阻止列表哪里都不会生效。",
+     "把 filter 掩码移到入站，或在这里删掉。",
+     '"inbounds": [{ "streamSettings": { "finalmask": { "tcp": [{ "type": "filter", "settings": {} }] } } }]'),
+    ("finalmask-fragment-last-length-zero", W,
+     "fragment lengths end with 0 (infinite idling)",
+     "fragment lengths 以 0 结尾（会无限等待）",
+     "Only entries before the last may be 0; a final 0 length makes fragmentation wait forever instead of sending the rest of the packet.",
+     "End lengths with a positive range, e.g. \"10-20\".",
+     "只有最后一项之前的条目可以是 0；最后一项是 0 会让分片无限等待，包的剩余部分发不出去。",
+     "lengths 以正数范围结尾，比如 \"10-20\"。", 
+     '"lengths": ["3-5", "10-20"]'),
+    ("finalmask-fragment-delay-zero-tlshello", I,
+     "fragment delay 0 may coalesce the ClientHello",
+     "fragment delay 为 0 可能把 ClientHello 合并发送",
+     "With packets tlshello and delay 0, the fragmented ClientHello is sent in a single TCP packet (unless it exceeds MSS/MTU), which can defeat SNI-splitting middlebox evasion.",
+     "Use a small positive delay range, e.g. \"10-20\", if the split must reach the wire.",
+     "packets 为 tlshello 且 delay 为 0 时，分片后的 ClientHello 会装进同一个 TCP 包发送（除非超过 MSS/MTU），可能让拆 SNI 的规避失效。",
+     "如果分片必须真正上线路，用小的正数 delay 范围，比如 \"10-20\"。",
+     '"delays": ["10-20"]'),
+    ("finalmask-rand-packet-conflict", W,
+     "FinalMask rand and packet both set (they conflict)",
+     "finalmask rand 和 packet 同时设置（互相冲突）",
+     "rand (random bytes) and packet (fixed data) conflict in header-custom/noise items; one of them will be rejected or ignored, so the wire shape is not what the config says.",
+     "Keep only rand or only packet in each item.",
+     "header-custom/noise 条目里 rand（随机字节）和 packet（固定数据）互相冲突，其中一个会被拒绝或忽略，实际形态和配置写的对不上。",
+     "每个条目只保留 rand 或只保留 packet。",
+     '{ "rand": 8, "randRange": "0-255" }'),
+    ("finalmask-sudoku-padding-order", W,
+     "sudoku paddingMin is greater than paddingMax",
+     "sudoku paddingMin 大于 paddingMax",
+     "paddingMin above paddingMax is an empty range; padding generation will fail or behave unexpectedly.",
+     "Set paddingMin <= paddingMax (both sides must match).",
+     "paddingMin 比 paddingMax 大是空范围，填充生成会失败或行为异常。",
+     "让 paddingMin <= paddingMax（两边必须一致）。",
+     '"paddingMin": 0, "paddingMax": 100'),
+    ("finalmask-xdns-non-mkcp", W,
+     "xdns mask without mKCP transport",
+     "xdns 掩码没配 mKCP 传输",
+     "xdns only works with mKCP (QUIC cannot be used over it); on another transport the mask cannot carry the traffic.",
+     "Use network kcp with the xdns mask, or remove the mask.",
+     "xdns 只能配 mKCP（QUIC 不能走它）；配其他传输这个掩码带不了流量。",
+     "xdns 掩码配 network kcp，或删掉这个掩码。",
+     '"network": "kcp"'),
+    ("finalmask-xdns-https-no-tlsconfig", W,
+     "xdns https resolver without tlsConfig",
+     "xdns https 解析器没有 tlsConfig",
+     "tlsConfig is required for https:// (DoH) resolvers in xdns; without it the resolver entry is incomplete.",
+     "Add tlsConfig with serverName for the https resolver.",
+     "xdns 里 https://（DoH）解析器必须配 tlsConfig，没有它这一条解析器不完整。",
+     "给 https 解析器加上带 serverName 的 tlsConfig。",
+     '"tlsConfig": { "serverName": "dns.google" }'),
+    ("finalmask-noise-exp-invalid", W,
+     "noise exp packet expression looks malformed",
+     "noise exp packet 表达式看起来写错了",
+     "type exp packets are built from <b hex>, <r N>, <rc N>, <rd N>, <t>, <c> and <n> parts; an unrecognised or unbalanced <...> part will not build the packet you expect.",
+     "Rewrite packet using only the documented parts, e.g. \"<b 0d0a0d0a><t><r 24>\".",
+     "type exp 的 packet 由 <b hex>、<r N>、<rc N>、<rd N>、<t>、<c>、<n> 部件组成；不认识或没闭合的 <...> 部件拼不出你想要的包。",
+     "只用文档里的部件重写 packet，比如 \"<b 0d0a0d0a><t><r 24>\"。",
+     '{ "type": "exp", "packet": "<b 0d0a0d0a><t><r 24>" }'),
+    ("finalmask-mkcp-value-ignored", I,
+     "mkcp-legacy value has no effect for this header",
+     "mkcp-legacy value 对这个 header 不起作用",
+     "For dtls/srtp/utp/wechat/wireguard headers, value has no effect (it is only the password for an empty header, or the domain for dns).",
+     "Remove value, or switch header if you meant to use it.",
+     "header 为 dtls/srtp/utp/wechat/wireguard 时 value 不起作用（它只是空 header 时的密码，或 dns 时的域名）。",
+     "删掉 value，或改 header 如果你本来想用它。",
+     '{ "type": "mkcp-legacy", "settings": { "header": "dns", "value": "example.com" } }'),
 
 ]
 
@@ -2292,7 +2702,8 @@ _REQUIRED = {"vless-client-id-invalid", "vmess-client-id-invalid",
              "vless-user-id-invalid", "vmess-user-id-invalid",
              "trojan-client-password-weak", "ss-client-password-weak",
              "ss-server-password-weak", "trojan-server-password-weak",
-             "account-pass-weak"}
+             "account-pass-weak",
+             "fm-salamander-password-weak"}
 for _row in FIELD_SPECS:
     if _row[2] in _NONEMPTY:
         _row[5]["nonempty"] = True
@@ -2322,6 +2733,14 @@ BAD_VALUES: dict[str, Any] = {
     "httpsdat": "http://example.com/geoip.txt",
     "plainfile": "../geoip.dat", "version2": 1, "minint": 0,
     "nocolon": "a:b", "dict": "nope", "bandwidth": "fast",
+    "stropt": 123, "int32range": "abc", "int32rangelist": ["abc"],
+    "byterange": "0-999", "packetvalue": [256],
+    "fragmentpackets": "all", "proxyversion": 3,
+    "geckopacketsize": "512-4096", "dnstypes": [99],
+    "edns0": 100, "xdnsalphabet": "abc",
+    "hostportlist": ["no-port"], "realmurl": "https://example.com",
+    "udphopmode": "bogus", "iplistnocidr": ["10.0.0.0/8"],
+    "iplistallowempty": ["not-an-ip"], "portspecopt": "70000",
 }
 
 _PLACEHOLDERS = {"password", "123456", "12345678", "changeme",
@@ -2361,6 +2780,20 @@ def _valid_key32(v: Any) -> bool:
         return len(base64.urlsafe_b64decode(padded)) == 32
     except Exception:
         return False
+
+
+def _parse_int32_range(v: Any) -> tuple[int, int] | None:
+    """Xray Int32Range: an int, "n", or "lo-hi" (lo <= hi, >= 0)."""
+    if _is_int(v):
+        return (v, v) if v >= 0 else None
+    if not isinstance(v, str):
+        return None
+    m = re.fullmatch(r"(\d+)(?:-(\d+))?", v.strip())
+    if not m:
+        return None
+    lo = int(m.group(1))
+    hi = int(m.group(2)) if m.group(2) else lo
+    return (lo, hi) if lo <= hi else None
 
 
 def _valid(kind: str, v: Any, p: dict) -> bool:
@@ -2524,6 +2957,65 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         return isinstance(v, str) and bool(re.fullmatch(
             r"\d+(\.\d+)?\s*(bps|kbps|mbps|gbps|B/s|KB/s|MB/s|GB/s)?",
             v.strip(), re.IGNORECASE))
+    if kind == "stropt":
+        return isinstance(v, str)
+    if kind in ("int32range", "byterange", "geckopacketsize"):
+        if kind == "geckopacketsize" and v == "":
+            return True
+        parsed = _parse_int32_range(v)
+        if parsed is None:
+            return False
+        lo, hi = parsed
+        if kind == "byterange":
+            return hi <= 255
+        if kind == "geckopacketsize":
+            return hi >= 1 and hi <= 2048
+        return True
+    if kind == "int32rangelist":
+        return isinstance(v, list) and all(
+            _parse_int32_range(x) is not None for x in v)
+    if kind == "packetvalue":
+        if isinstance(v, str):
+            return True
+        return isinstance(v, list) and all(
+            _is_int(x) and 0 <= x <= 255 for x in v)
+    if kind == "fragmentpackets":
+        if v == "tlshello":
+            return True
+        parsed = _parse_int32_range(v)
+        return parsed is not None and parsed[0] >= 1
+    if kind == "proxyversion":
+        return _is_int(v) and v in (1, 2)
+    if kind == "dnstypes":
+        return isinstance(v, list) and all(
+            _is_int(x) and x in (1, 5, 16, 28) for x in v)
+    if kind == "edns0":
+        return _is_int(v) and (v == 0 or 512 <= v <= 4096)
+    if kind == "xdnsalphabet":
+        return isinstance(v, str) and len(v) == 32 and \
+            len(set(v.lower())) == 32 and \
+            all(c in "abcdefghijklmnopqrstuvwxyz0123456789"
+                for c in v.lower())
+    if kind == "hostportlist":
+        return isinstance(v, list) and all(
+            _valid("hostport", x, {}) for x in v)
+    if kind == "realmurl":
+        return isinstance(v, str) and bool(re.fullmatch(
+            r"realm(\+http)?://[^\s/@]+@[^\s/]+/\S+", v))
+    if kind == "udphopmode":
+        if not isinstance(v, str) or not v.strip():
+            return False
+        parts = [part.strip() for part in v.split(",")]
+        return all(part in ("intervallocal", "intervalremote",
+                            "perconnremote") for part in parts)
+    if kind == "iplistnocidr":
+        return isinstance(v, list) and all(
+            _valid("ip", x, {}) for x in v)
+    if kind == "iplistallowempty":
+        return isinstance(v, list) and all(
+            x == "" or _valid("iplist", [x], {}) for x in v)
+    if kind == "portspecopt":
+        return v == "" or _valid_portspec(v)
     if kind == "reserved":
         return isinstance(v, list) and len(v) == 3 and all(
             _is_int(x) and 0 <= x <= 255 for x in v)
@@ -2676,6 +3168,11 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                                        f"{base}.streamSettings"
                                        f".finalmask.{direction}[{j}]",
                                        meta)
+                                yield from _finalmask_contexts(
+                                    item, direction,
+                                    f"{base}.streamSettings"
+                                    f".finalmask.{direction}[{j}]",
+                                    meta)
                         qp = obj.get("quicParams")
                         if isinstance(qp, dict):
                             yield ("quicParams", qp,
@@ -2702,6 +3199,47 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                             yield ("tls-cert", cert,
                                    f"{base}.streamSettings.tlsSettings"
                                    f".certificates[{j}]", meta)
+
+
+def _finalmask_contexts(item: dict, direction: str, path: str, meta):
+    """Yield the per-mask settings context + nested item contexts."""
+    settings = item.get("settings")
+    if not isinstance(settings, dict):
+        return
+    ctx = _FINALMASK_SETTINGS_CTX.get(
+        (direction, _scalar_str(item.get("type"))))
+    if ctx is None:
+        return
+    spath = f"{path}.settings"
+    yield ctx, settings, spath, meta
+    if ctx == "fm-tcp-header-custom":
+        for key in ("clients", "servers", "errors"):
+            groups = settings.get(key)
+            if isinstance(groups, list):
+                for gi, group in enumerate(groups):
+                    for ii, entry in enumerate(_dicts(group)):
+                        yield ("fm-tcp-header-item", entry,
+                               f"{spath}.{key}[{gi}][{ii}]", meta)
+    elif ctx == "fm-udp-header-custom":
+        for key in ("client", "server"):
+            for ii, entry in enumerate(_dicts(settings.get(key))):
+                yield ("fm-udp-header-item", entry,
+                       f"{spath}.{key}[{ii}]", meta)
+    elif ctx == "fm-noise":
+        for ii, entry in enumerate(_dicts(settings.get("noise"))):
+            yield ("fm-noise-item", entry, f"{spath}.noise[{ii}]", meta)
+    elif ctx == "fm-xdns":
+        for ii, entry in enumerate(_dicts(settings.get("domains"))):
+            yield ("fm-xdns-domain", entry,
+                   f"{spath}.domains[{ii}]", meta)
+        for ii, entry in enumerate(_dicts(settings.get("resolvers"))):
+            yield ("fm-xdns-resolver", entry,
+                   f"{spath}.resolvers[{ii}]", meta)
+    elif ctx == "fm-realm":
+        mapping = settings.get("portMapping")
+        if isinstance(mapping, dict):
+            yield ("fm-realm-port-mapping", mapping,
+                   f"{spath}.portMapping", meta)
 
 
 def _settings_children(side, proto, settings, base, meta):
@@ -2858,6 +3396,38 @@ CONTEXT_TEMPLATES.update({
     "reality-limit": {"outbounds": [{"protocol": "vless",
         "streamSettings": {"realitySettings": {
             "limitFallbackUpload": _M}}}]},
+})
+
+def _fm_template(direction, mtype, settings):
+    return {"outbounds": [{"protocol": "vless", "streamSettings": {
+        "finalmask": {direction: [
+            {"type": mtype, "settings": settings}]}}}]}
+
+
+CONTEXT_TEMPLATES.update({
+    "fm-tcp-header-custom": _fm_template("tcp", "header-custom", _M),
+    "fm-tcp-header-item": _fm_template(
+        "tcp", "header-custom", {"clients": [[_M]]}),
+    "fm-proxy-protocol": _fm_template("tcp", "proxy-protocol", _M),
+    "fm-fragment": _fm_template("tcp", "fragment", _M),
+    "fm-sudoku": _fm_template("tcp", "sudoku", _M),
+    "fm-filter": _fm_template("tcp", "filter", _M),
+    "fm-udp-header-custom": _fm_template("udp", "header-custom", _M),
+    "fm-udp-header-item": _fm_template(
+        "udp", "header-custom", {"client": [_M]}),
+    "fm-mkcp-legacy": _fm_template("udp", "mkcp-legacy", _M),
+    "fm-noise": _fm_template("udp", "noise", _M),
+    "fm-noise-item": _fm_template("udp", "noise", {"noise": [_M]}),
+    "fm-salamander": _fm_template("udp", "salamander", _M),
+    "fm-xdns": _fm_template("udp", "xdns", _M),
+    "fm-xdns-domain": _fm_template("udp", "xdns", {"domains": [_M]}),
+    "fm-xdns-resolver": _fm_template(
+        "udp", "xdns", {"resolvers": [_M]}),
+    "fm-xicmp": _fm_template("udp", "xicmp", _M),
+    "fm-realm": _fm_template("udp", "realm", _M),
+    "fm-realm-port-mapping": _fm_template(
+        "udp", "realm", {"portMapping": _M}),
+    "fm-udphop": _fm_template("udp", "udphop", _M),
 })
 
 
@@ -3666,7 +4236,13 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
             sink.cross("ws-no-path", spath)
     if network == "kcp":
         kcp = stream.get("kcpSettings")
-        if not (isinstance(kcp, dict) and kcp.get("seed")):
+        # header/seed were removed from kcpSettings; FinalMask UDP
+        # masks are the official replacement obfuscation.
+        fm = stream.get("finalmask")
+        has_udp_mask = isinstance(fm, dict) and bool(
+            _dicts(fm.get("udp")))
+        if not has_udp_mask and not (
+                isinstance(kcp, dict) and kcp.get("seed")):
             sink.cross("kcp-no-seed", spath)
     for block in ("tcpSettings", "rawSettings", "kcpSettings"):
         obj = stream.get(block)
@@ -3845,6 +4421,96 @@ def _cross_coverage(sink, cfg, inbounds, outbounds):
                                 "finalmask-mask-type-unknown",
                                 f"{base}.streamSettings.finalmask"
                                 f".{direction}[{j}].type", mtype)
+                        _cross_finalmask_item(
+                            sink, item, direction, j,
+                            len(_dicts(finalmask.get(direction))),
+                            side, network,
+                            f"{base}.streamSettings.finalmask"
+                            f".{direction}[{j}]")
+
+
+_EXP_PART = re.compile(
+    r"<(?:b\s+(?:0x)?[0-9a-fA-F]+|r[cd]?\s+\d+(?:-\d+)?|t|c|n)>")
+
+
+def _rand_set(value: Any) -> bool:
+    parsed = _parse_int32_range(value)
+    return parsed is not None and parsed[1] > 0
+
+
+def _cross_finalmask_item(sink, item, direction, index, total, side,
+                          network, path):
+    """Semantic FinalMask settings checks (official page 2026-12-15)."""
+    mtype = _scalar_str(item.get("type"))
+    settings = item.get("settings")
+    settings = settings if isinstance(settings, dict) else {}
+    if mtype == "filter":
+        if index != total - 1:
+            sink.cross("finalmask-filter-not-last", path)
+        if side == "outbounds":
+            sink.cross("finalmask-filter-on-outbound", path)
+    elif mtype == "fragment":
+        lengths = settings.get("lengths")
+        if isinstance(lengths, list) and lengths and \
+                _parse_int32_range(lengths[-1]) == (0, 0):
+            sink.cross("finalmask-fragment-last-length-zero",
+                       f"{path}.settings.lengths")
+        delays = settings.get("delays")
+        if settings.get("packets") == "tlshello" and \
+                isinstance(delays, list) and delays and all(
+                    _parse_int32_range(d) == (0, 0) for d in delays):
+            sink.cross("finalmask-fragment-delay-zero-tlshello",
+                       f"{path}.settings.delays")
+    elif mtype == "sudoku":
+        lo, hi = settings.get("paddingMin"), settings.get("paddingMax")
+        if _is_int(lo) and _is_int(hi) and lo > hi:
+            sink.cross("finalmask-sudoku-padding-order",
+                       f"{path}.settings")
+    elif mtype == "xdns":
+        if network != "kcp":
+            sink.cross("finalmask-xdns-non-mkcp", path,
+                       f"network={network}")
+        for resolver in _dicts(settings.get("resolvers")):
+            addrs = resolver.get("addrs")
+            if isinstance(addrs, list) and any(
+                    isinstance(a, str) and a.startswith("https://")
+                    for a in addrs) and \
+                    not isinstance(resolver.get("tlsConfig"), dict):
+                sink.cross("finalmask-xdns-https-no-tlsconfig",
+                           f"{path}.settings.resolvers")
+                break
+    elif mtype == "mkcp-legacy":
+        if _scalar_str(settings.get("header")) in (
+                "dtls", "srtp", "utp", "wechat", "wireguard") and \
+                _scalar_str(settings.get("value")):
+            sink.cross("finalmask-mkcp-value-ignored",
+                       f"{path}.settings.value")
+    # rand/packet conflict + noise exp shape, in packet item lists.
+    entries: list[tuple[dict, str]] = []
+    if mtype == "header-custom" and direction == "tcp":
+        for key in ("clients", "servers", "errors"):
+            groups = settings.get(key)
+            if isinstance(groups, list):
+                for group in groups:
+                    entries += [(e, f"{path}.settings.{key}")
+                                for e in _dicts(group)]
+    elif mtype == "header-custom":
+        for key in ("client", "server"):
+            entries += [(e, f"{path}.settings.{key}")
+                        for e in _dicts(settings.get(key))]
+    elif mtype == "noise":
+        entries += [(e, f"{path}.settings.noise")
+                    for e in _dicts(settings.get("noise"))]
+    for entry, epath in entries:
+        packet = entry.get("packet")
+        if _rand_set(entry.get("rand")) and packet not in (
+                None, "", []):
+            sink.cross("finalmask-rand-packet-conflict", epath)
+        if mtype == "noise" and entry.get("type") == "exp" and \
+                isinstance(packet, str):
+            rest = _EXP_PART.sub("", packet)
+            if "<" in rest or ">" in rest:
+                sink.cross("finalmask-noise-exp-invalid", epath)
 
 
 def audit_xray_extra(cfg: dict, inbounds: list,

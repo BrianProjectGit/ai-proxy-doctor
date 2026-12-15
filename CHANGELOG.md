@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-15
+
+### Added: Xray FinalMask per-mask settings internals
+
+- Every documented FinalMask mask now has its `settings` modelled
+  (official FinalMask page checked 2026-12-15): TCP
+  header-custom (2-D clients/servers/errors), proxy-protocol
+  version, fragment (packets/lengths/delays/maxSplit), sudoku,
+  filter; UDP header-custom, mkcp-legacy, noise (incl. `exp`
+  packet expressions), salamander/gecko packetSize (upper bound
+  2048), xdns (domains/resolvers/extraPoll, alphabet, edns0,
+  record types), xicmp, realm (+portMapping), udphop, filter.
+  65 field-shape checks + 19 unknown-field contexts + 10 semantic
+  cross checks (filter outermost/inbound-only, fragment last
+  length 0, delay-0 tlshello coalescing, rand/packet conflict,
+  sudoku padding order, xdns mKCP-only and https-resolver
+  tlsConfig, noise exp shape, mkcp-legacy ignored value).
+  Registry 3,051 -> 3,145 (Xray 563 -> 657). Values the docs leave
+  open (sudoku ascii/customTable, realm ipMode) are type-checked
+  only, never enum-guessed; official empty-string/empty-list forms
+  stay clean (new sample `xray-finalmask.json`, 0 findings).
+- False positives fixed in the same area: mKCP `tti` error range
+  widened 10-100 -> 10-1000 (core accepts it; the official xdns
+  guide recommends TTI 200), and a FinalMask UDP mask now counts
+  as the mKCP obfuscation it replaces, so `xray/kcp-no-seed` and
+  `censor/xray-kcp-no-header-obfs` stay silent when one is present.
+
 ## [0.26.0] - 2026-12-15
 
 ### Fixed: same-class bugs from real-device lessons + Tier 1 deepening

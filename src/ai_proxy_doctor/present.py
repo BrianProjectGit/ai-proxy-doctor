@@ -5401,6 +5401,18 @@ SEVERITIES: dict[str, str] = {
     "xray/xhttp-uplink-placement-unknown": "warn",
 }
 
+# Severities for xray codes added after the generated block above
+# (same single-source catalogs as TITLES registration): field specs
+# and cross checks carry their severity; unknown-field is info.
+for _ctx, _field, _suffix, _sev, *_rest in _XRAY_SPECS:
+    SEVERITIES.setdefault(f"xray/{_suffix}", _sev.value)
+for _row in _XRAY_CROSS:
+    SEVERITIES.setdefault(f"xray/{_row[0]}", _row[1].value)
+for _ctx in _XRAY_ALLOWLISTS:
+    if _ctx != "top":
+        SEVERITIES.setdefault(f"xray/unknown-field-{_ctx}", "info")
+del _ctx, _field, _suffix, _sev, _rest, _row
+
 
 # Live-verification codes (audit 2026-12-15: 41 live/* codes were
 # outside the registry/catalog). Titles bilingual; severity matches

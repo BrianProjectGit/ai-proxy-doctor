@@ -1,6 +1,6 @@
 # Xray-core field inventory
 
-Built from the official Xray documentation (https://xtls.github.io/en/config/ and its per-module pages; verified 2026-12-14) plus the config shapes in XTLS/Xray-examples. Coverage pass 2026-12-14 additionally crawled https://xtls.github.io/llms-full.txt page by page (66 config pages) and added: `env` cross checks, `geodata` + asset contexts, hysteria/masque/tun inbound settings, hysteria/masque outbound settings, `hysteriaSettings` + masquerade, `masqueSettings`, `finalmask` + item + `quicParams` + `udpHop`, REALITY limit objects, and scattered fields (burst `httpMethod`, tunnel `allowedNetwork`/`portMap`, http/socks `users` alias, shadowsocks `level`/`email`, mKCP `cwndMultiplier`/`maxSendingWindow`, xhttp placement fields, sockopt toggles). Both config eras are inventoried as aliases (network/method, dest/target, publicKey/password, clients/users, dokodemo-door/tunnel, tcpSettings/rawSettings, loglevel/logLevel). See `docs/COVERAGE.md` for the coverage matrix and remaining gaps (finalmask per-mask settings internals, masque `warp` internals, xhttp `xmux`/`downloadSettings` internals, sockopt `happyEyeballs`/`customSockopt` internals, freedom fragment/noise/firewall internals).
+Built from the official Xray documentation (https://xtls.github.io/en/config/ and its per-module pages; verified 2026-12-14) plus the config shapes in XTLS/Xray-examples. Coverage pass 2026-12-14 additionally crawled https://xtls.github.io/llms-full.txt page by page (66 config pages) and added: `env` cross checks, `geodata` + asset contexts, hysteria/masque/tun inbound settings, hysteria/masque outbound settings, `hysteriaSettings` + masquerade, `masqueSettings`, `finalmask` + item + `quicParams` + `udpHop`, REALITY limit objects, and scattered fields (burst `httpMethod`, tunnel `allowedNetwork`/`portMap`, http/socks `users` alias, shadowsocks `level`/`email`, mKCP `cwndMultiplier`/`maxSendingWindow`, xhttp placement fields, sockopt toggles). Both config eras are inventoried as aliases (network/method, dest/target, publicKey/password, clients/users, dokodemo-door/tunnel, tcpSettings/rawSettings, loglevel/logLevel). See `docs/COVERAGE.md` for the coverage matrix and remaining gaps (masque `warp` internals, xhttp `xmux`/`downloadSettings` internals, sockopt `happyEyeballs`/`customSockopt` internals, freedom fragment/noise/firewall internals).
 
 ## Counts
 
@@ -359,6 +359,26 @@ Built from the official Xray documentation (https://xtls.github.io/en/config/ an
 ### finalmask-item (2)
 
 `settings`, `type`
+
+### finalmask per-mask settings (v0.27.0, official FinalMask page)
+
+Contexts keyed by (direction, mask type): `fm-tcp-header-custom`
+(clients/servers/errors, 2-D) + `fm-tcp-header-item`
+(delay/rand/randRange/type/packet), `fm-proxy-protocol` (version),
+`fm-fragment` (packets/lengths/delays/maxSplit), `fm-sudoku`
+(password/ascii/customTable/customTables/paddingMin/paddingMax),
+`fm-filter` (allowedSourceIPs/blockedSourceIPs),
+`fm-udp-header-custom` (client/server) + `fm-udp-header-item`
+(rand/randRange/type/packet), `fm-mkcp-legacy` (header/value),
+`fm-noise` (reset/noise) + `fm-noise-item`
+(rand/randRange/type/packet/delay), `fm-salamander`
+(password/packetSize), `fm-xdns` (domains/resolvers/extraPoll) +
+`fm-xdns-domain` (names/lenLimit/labelLimit/types/edns0/alphabet)
++ `fm-xdns-resolver` (addrs/worker/tlsConfig/quicConfig),
+`fm-xicmp` (dgram/ips), `fm-realm`
+(url/stunServers/tlsConfig/ipMode/portMapping) +
+`fm-realm-port-mapping` (enabled/timeout/lifetime), `fm-udphop`
+(mode/interval/remoteIPs/remotePorts).
 
 ### quicParams (14)
 
