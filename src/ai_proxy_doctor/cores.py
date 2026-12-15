@@ -477,7 +477,13 @@ def _scalar(token: str, _depth: int = 0, _resolve_alias=None,
             c in cleaned for c in ".eE"):
         value = float(cleaned)
         if value in (float("inf"), float("-inf")):
-            raise ValueError("YAML float overflow")
+            # Overflow: a hex token like a REALITY short-id
+            # (12345678e9012345) resembles scientific notation.
+            # Go yaml.v3 decoding into a string field (mihomo
+            # short-id) keeps the original text, so return the
+            # token as a string instead of crashing the audit;
+            # type checks flag it where a number is required.
+            return token
         return value
     return token
 
@@ -1805,7 +1811,12 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
     """
     from .schema_fields import MIHOMO_KNOWN_KEYS, MIHOMO_SCHEMA_FIELDS
 
-    skip = {"headers", "hosts", "ws-headers", "payload"}
+    # Free-form maps: child keys are user data, not config keys --
+    # nameserver-policy keys are domain/geosite/rule-set selectors,
+    # sniff keys are protocol names (HTTP/QUIC/TLS).
+    skip = {"headers", "hosts", "ws-headers", "payload",
+            "nameserver-policy", "proxy-server-nameserver-policy",
+            "sniff"}
 
     def type_ok(types, value):
         if value is None or _is_anchor_ref(value):
@@ -2483,7 +2494,15 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                 _add(sink, "mihomo/proxy-reality-public-key-malformed",
                      f"{path}.reality-opts.public-key", f"{label}.")
             short_id = reality.get("short-id")
-            if isinstance(short_id, (str, int)) and str(short_id) != "":
+            if isinstance(short_id, float):
+                # Unquoted hex like 12e34 parsed as a number; the
+                # original short-id text is lost. Quote it.
+                _add(sink, "mihomo/proxy-reality-short-id-malformed",
+                     f"{path}.reality-opts.short-id",
+                     f"{label} short-id parsed as a number; "
+                     f"quote it in YAML.")
+            elif isinstance(short_id, (str, int)) \
+                    and str(short_id) != "":
                 sid = str(short_id)
                 if len(sid) > 16 or len(sid) % 2 \
                         or not re.fullmatch(r"[0-9A-Fa-f]+", sid):

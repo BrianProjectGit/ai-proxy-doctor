@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.2] - 2026-12-15
+
+### Fixed: mihomo real-config bugs (YAML overflow crash, false positives)
+
+- YAML parser crashed with "float overflow" on an unquoted REALITY
+  short-id whose hex text resembles scientific notation
+  (e.g. `12345678e9012345`). Overflow float tokens now parse as
+  strings, matching Go yaml.v3 decoding into a string field
+  (mihomo `short-id`); type checks still flag them where a number
+  is required. A short-id that parsed as a (non-overflow) number
+  now warns `mihomo/proxy-reality-short-id-malformed` advising to
+  quote it, since the original hex text is lost.
+- `mihomo/unknown-nested-key` false positives: child keys of the
+  free-form maps `dns.nameserver-policy`,
+  `dns.proxy-server-nameserver-policy` (domain/geosite/rule-set
+  selectors) and `sniffer.sniff` (protocol names HTTP/QUIC/TLS)
+  are user data, not config keys, and are no longer flagged.
+  Bogus nested keys elsewhere are still reported.
+
 ## [0.25.1] - 2026-12-15
 
 ### Fixed: rule-set http_client false positive (real-device)

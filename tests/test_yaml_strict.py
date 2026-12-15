@@ -55,5 +55,54 @@ class YamlStrictTest(unittest.TestCase):
         self.assertIn("duplicate JSON key", error)
 
 
+class MihomoRealConfigRegressionTest(unittest.TestCase):
+    """Bugs found auditing a real mihomo.yaml (synthetic values)."""
+
+    def test_overflow_hex_short_id_parses_as_string(self):
+        # Unquoted hex resembling scientific notation must not
+        # crash the parser; Go yaml.v3 into a string field keeps
+        # the original text.
+        cfg = parse_yaml_subset(
+            "proxies:\n  - name: t\n    reality-opts:\n"
+            "      short-id: 12345678e9012345\n")
+        self.assertEqual(
+            cfg["proxies"][0]["reality-opts"]["short-id"],
+            "12345678e9012345")
+
+    def test_overflow_float_token_is_string_not_crash(self):
+        self.assertEqual(parse_yaml_subset("a: 1e999\n"), {"a": "1e999"})
+        self.assertEqual(parse_yaml_subset("a: -1e999\n"),
+                         {"a": "-1e999"})
+
+    def test_numeric_short_id_warns_quote_it(self):
+        findings = audit_mihomo({"proxies": [{
+            "name": "t", "type": "vless", "server": "example.com",
+            "port": 443, "tls": True,
+            "reality-opts": {"public-key": "A" * 43,
+                             "short-id": 1.2e35}}]})
+        self.assertIn("mihomo/proxy-reality-short-id-malformed",
+                      [f.code for f in findings])
+
+    def test_nameserver_policy_and_sniff_keys_not_unknown(self):
+        findings = audit_mihomo({
+            "dns": {"enable": True,
+                    "nameserver-policy": {
+                        "geosite:cn": ["223.5.5.5"],
+                        "connectivity-check": ["223.5.5.5"],
+                        "private": ["223.5.5.5"]}},
+            "sniffer": {"enable": True, "sniff": {
+                "HTTP": {"ports": [80]},
+                "QUIC": {"ports": [443]},
+                "TLS": {"ports": [443]}}}})
+        self.assertNotIn("mihomo/unknown-nested-key",
+                         [f.code for f in findings])
+
+    def test_bogus_nested_key_still_flagged(self):
+        findings = audit_mihomo(
+            {"dns": {"enable": True, "bogus-nested": 1}})
+        self.assertIn("mihomo/unknown-nested-key",
+                      [f.code for f in findings])
+
+
 if __name__ == "__main__":
     unittest.main()
