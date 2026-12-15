@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.3] - 2026-12-15
+
+### Changed: live disclosure wording
+
+- Disclosure header no longer says "what will leave this machine"
+  (read as bulk exfiltration). It now states only the few listed
+  probes are sent, each naming its destination, and explicitly
+  lists what does NOT leave: config, UUIDs, passwords, keys,
+  browsing history, files; no third-party leak-test site.
+
 ## [0.25.2] - 2026-12-15
 
 ### Fixed: mihomo real-config bugs (YAML overflow crash, false positives)

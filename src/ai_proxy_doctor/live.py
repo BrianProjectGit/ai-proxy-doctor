@@ -1053,16 +1053,21 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
     lines: list[str] = []
     lines.append(_t(
         lang,
-        "LIVE checks are opt-in network probes. Before anything runs, "
-        "here is exactly what will leave this machine:",
-        "实时检查是需主动开启的网络探测。运行前先说明：以下内容将离开这台机器："))
+        "LIVE checks send only the few probes listed below -- "
+        "nothing else. Each one names its destination, so you can "
+        "judge every item before confirming:",
+        "实时检查只发送下面列出的这几项探测，不发送其他任何东西。"
+        "每一项都写明目的地，确认前你可以逐项判断："))
     lines.append(_t(
         lang,
-        "No config contents, UUIDs, passwords or keys are sent by "
-        "ai-proxy-doctor in any probe, and no credentials are used "
-        "(local proxy inbounds requiring auth are skipped).",
-        "ai-proxy-doctor 的任何探测都不会发送配置内容、UUID、密码或密钥，"
-        "也不会使用任何凭据（需要认证的本地代理入站会被跳过）。"))
+        "What does NOT leave this machine: your config contents, "
+        "UUIDs, passwords, keys, browsing history or files. No "
+        "credentials are used (local proxy inbounds requiring auth "
+        "are skipped), and no third-party leak-test site is "
+        "contacted.",
+        "不会离开这台机器的：你的配置内容、UUID、密码、密钥、"
+        "浏览历史和文件。不会使用任何凭据（需要认证的本地代理"
+        "入站会被跳过），也不会联系任何第三方泄漏测试网站。"))
     if "binary" not in o.skip:
         spec = _BINARY_SPECS.get(plan.core, ([], None))
         if plan.config_path is None:
@@ -2644,8 +2649,8 @@ def build_live_parser() -> argparse.ArgumentParser:
             "tests DNS via your own authoritative domain "
             "(--dns-test-domain) or a limited DoH-vs-system "
             "comparison, and spot-checks FakeIP answers from the "
-            "local DNS inbound. Exactly what will leave the machine "
-            "is printed first; --yes skips the confirmation prompt "
+            "local DNS inbound. The few probes that will be sent, "
+            "and what will not leave the machine, are printed first; --yes skips the confirmation prompt "
             "(agent mode). The static audit stays the default and "
             "never touches the network."))
     parser.add_argument("config", help="path to a proxy config, or - "

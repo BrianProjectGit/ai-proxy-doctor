@@ -213,7 +213,7 @@ class DisclosureTest(unittest.TestCase):
         self.assertIn("node.example.com:443", text)
         self.assertIn("www.example.com", text)          # SNI
         self.assertIn("system-resolver lookup", text)
-        self.assertIn("No config contents, UUIDs, passwords", text)
+        self.assertIn("What does NOT leave this machine: your config contents, UUIDs, passwords", text)
         self.assertIn("Egress IP: not requested", text)
         self.assertNotIn("api.ipify.org?format=json direct", text)
         self.assertIn("limited", text)                  # DNS limited mode
@@ -646,7 +646,7 @@ class ConsentAndCliTest(unittest.TestCase):
             [str(self.cfg), "--lang", "en", "--egress"],
             input_fn=lambda prompt: "n", isatty=lambda: True)
         self.assertEqual(code, 2)
-        self.assertIn("what will leave this machine", out)
+        self.assertIn("only the few probes listed below", out)
         self.assertEqual(fake.calls, [])
 
     def test_accept_prompt_runs(self):
@@ -666,7 +666,7 @@ class ConsentAndCliTest(unittest.TestCase):
         self.assertFalse(payload["ok"])
         self.assertIn("consent-required", payload["error"])
         self.assertTrue(payload["disclosure"])
-        self.assertIn("what will leave", err)   # disclosure on stderr
+        self.assertIn("only the few probes", err)   # disclosure on stderr
         self.assertEqual(fake.calls, [])
 
     def test_yes_agent_json_stdout_parseable(self):
@@ -678,7 +678,7 @@ class ConsentAndCliTest(unittest.TestCase):
         self.assertEqual(set(payload["summary"]["checks"]),
                          {"binary", "node", "egress", "dns", "fakeip"})
         self.assertIn("disclosure", payload)
-        self.assertIn("what will leave", err)
+        self.assertIn("only the few probes", err)
 
     def test_zh_text_output(self):
         code, out, err, fake = self.run_live_main(
