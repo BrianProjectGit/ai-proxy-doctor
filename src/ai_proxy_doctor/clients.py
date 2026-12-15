@@ -804,9 +804,21 @@ _reg2("openclash", "OpenClash (OpenWrt)", ("router",), ("mihomo",),
              "只接管 v4 却开 IPv6，局域网 v6 泄漏。", "leaks"),
       ), "https://github.com/vernesong/OpenClash", "0.48.002",
       "https://github.com/vernesong/OpenClash/releases")
+# Tier2 verified_up_to pass 2026-12-15 (official release records
+# fetched live that day): PassWall 26.12.13-1 and PassWall2
+# 26.12.1-1 (Openwrt-Passwall GitHub releases; PassWall2 release
+# body names the version, PassWall's newest release badge does),
+# Nikki v1.27.0 (nikkinikki-org releases, Full Changelog
+# v1.26.2...v1.27.0; README still lists Profile Mixin and
+# Redirect/TPROXY/TUN), Throne 1.4.6 (throneproj releases/latest;
+# notes confirm rule-based routing profiles and unsigned macOS
+# build). Shadowrocket (Tier1) stays empty: App Store 2.2.93
+# fetched live 2026-12-15 still does not name the recorded
+# config-mode / IPv6 toggles and no official manual exists.
 _reg2("passwall", "PassWall (OpenWrt)", ("router",),
       ("xray", "sing-box"), _ROUTER_CAPTURE,
-      "https://github.com/Openwrt-Passwall/openwrt-passwall", "",
+      "https://github.com/Openwrt-Passwall/openwrt-passwall",
+      "26.12.13-1",
       "https://github.com/Openwrt-Passwall/openwrt-passwall/releases")
 _reg2("passwall2", "PassWall2 (OpenWrt)", ("router",),
       ("xray", "sing-box"),
@@ -816,7 +828,8 @@ _reg2("passwall2", "PassWall2 (OpenWrt)", ("router",),
              "ON for LAN capture", "要接管局域网就开",
              "Off = only explicit SOCKS/HTTP clients proxied.",
              "关 = 只有显式 SOCKS/HTTP 客户端走代理。", "leaks"),
-      ), "https://github.com/Openwrt-Passwall/openwrt-passwall2", "",
+      ), "https://github.com/Openwrt-Passwall/openwrt-passwall2",
+      "26.12.1-1",
       "https://github.com/Openwrt-Passwall/openwrt-passwall2/releases")
 _reg2("ssr-plus", "SSR-Plus (OpenWrt)", ("router",),
       ("xray", "mihomo", "shadowsocks"),
@@ -848,7 +861,7 @@ _reg2("nikki", "Nikki (OpenWrt)", ("router",), ("mihomo",),
              "按所选模式装好",
              "Missing module = capture failure.",
              "缺模块 = 接管失败。", "breaks", "community"),
-      ), "https://github.com/nikkinikki-org/OpenWrt-nikki", "",
+      ), "https://github.com/nikkinikki-org/OpenWrt-nikki", "1.27.0",
       "https://github.com/nikkinikki-org/OpenWrt-nikki/releases")
 _reg2("daed", "daed (dae dashboard)", ("linux",), ("xray",),
       (
@@ -994,7 +1007,7 @@ _reg2("throne", "Throne", ("windows", "linux", "macos"),
              "只从官方仓库/Homebrew cask 下",
              "Quarantine removal + privileged core: source trust is total.",
              "去隔离+特权核心：来源信任是全部。", "exposes", "community"),
-      ), "https://github.com/throneproj/Throne", "",
+      ), "https://github.com/throneproj/Throne", "1.4.6",
       "https://github.com/throneproj/Throne/releases")
 
 
@@ -1328,6 +1341,8 @@ RELEASE_FEEDS = {
     "husi": "https://github.com/xchacha20-poly1305/husi/releases",
     "openclash": "https://github.com/vernesong/OpenClash/releases",
     "nikki": "https://github.com/nikkinikki-org/OpenWrt-nikki/releases",
+    "passwall": "https://github.com/Openwrt-Passwall/openwrt-passwall/releases",
+    "passwall2": "https://github.com/Openwrt-Passwall/openwrt-passwall2/releases",
 }
 
 

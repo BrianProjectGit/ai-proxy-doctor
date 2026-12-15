@@ -188,8 +188,18 @@ locale/资源文件；闭源查官方手册/App Store 文案）：
 
 ## 证据诚实说明（2026-12-15 审计）
 
-42 个客户端中 30 个填了 `verified_up_to`（Tier1 核实前 22 个）；
-其余 12 个没有可核实的官方版本证据，`client/kb-stale` 对它们
+### Tier2 剩余客户端核实（2026-12-15 第三轮）
+
+| 客户端 | verified_up_to | 核实方式 |
+|---|---|---|
+| Throne | 1.4.6 | 官方 releases/latest（2026-12-15 实时抓取）；release notes 确认 rule-based routing profiles 与 macOS 未签名构建 |
+| PassWall | 26.12.13-1 | Openwrt-Passwall 官方 GitHub releases 最新条目（2026-12-15 实时抓取，release badge 载明版本） |
+| PassWall2 | 26.12.1-1 | 同上，release 正文载明 Passwall2 Version；官方 README 仍有 Enable transparent proxy |
+| Nikki | 1.27.0 | nikkinikki-org 官方 releases（Full Changelog v1.26.2...v1.27.0）；README 仍列 Profile Mixin 与 Redirect/TPROXY/TUN |
+| Shadowrocket（Tier1 复核） | （留空） | App Store 2.2.93（2026-12-15 实时抓取）仍不提记录的配置模式/IPv6 开关名，无官方手册，填了就是猜 |
+
+42 个客户端中 34 个填了 `verified_up_to`（Tier1 核实前 22 个）；
+其余 8 个没有可核实的官方版本证据，`client/kb-stale` 对它们
 不会触发——这表示“未知”，不表示“最新”。99 个组合是官方
 文档/社区来源的整理，未在真机逐一验证。补齐 `verified_up_to`
 只能用官方发布记录逐个核实，不猜测填写。

@@ -1,0 +1,235 @@
+{
+  "dns": {
+    "final": "dns-remote",
+    "reverse_mapping": true,
+    "rules": [
+      {
+        "action": "reject",
+        "query_type": [
+          "HTTPS",
+          "SVCB"
+        ]
+      },
+      {
+        "domain_suffix": [
+          ".lan"
+        ],
+        "server": "dns-hosts"
+      },
+      {
+        "mode": "and",
+        "rules": [
+          {
+            "domain_suffix": [
+              ".cn"
+            ]
+          },
+          {
+            "query_type": [
+              "A",
+              "AAAA"
+            ]
+          }
+        ],
+        "server": "dns-local",
+        "type": "logical"
+      },
+      {
+        "query_type": [
+          "A",
+          "AAAA"
+        ],
+        "rewrite_ttl": 1,
+        "server": "dns-fakeip"
+      }
+    ],
+    "servers": [
+      {
+        "detour": "proxy",
+        "server": "1.1.1.1",
+        "tag": "dns-remote",
+        "type": "https"
+      },
+      {
+        "detour": "direct",
+        "server": "223.5.5.5",
+        "tag": "dns-local",
+        "type": "https"
+      },
+      {
+        "predefined": {
+          "localhost": [
+            "127.0.0.1",
+            "::1"
+          ],
+          "nas.lan": [
+            "192.168.1.10",
+            "fd00::10"
+          ],
+          "router.lan": [
+            "192.168.1.1"
+          ]
+        },
+        "tag": "dns-hosts",
+        "type": "hosts"
+      },
+      {
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "2001:2::/48",
+        "tag": "dns-fakeip",
+        "type": "fakeip"
+      }
+    ]
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "store_fakeip": true
+    },
+    "clash_api": {
+      "default_mode": "rule",
+      "external_controller": "127.0.0.1:9090",
+      "secret": "replace-with-a-long-random-secret"
+    }
+  },
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 2080,
+      "tag": "mixed-in",
+      "type": "mixed"
+    }
+  ],
+  "log": {
+    "level": "info"
+  },
+  "outbounds": [
+    {
+      "default": "auto",
+      "outbounds": [
+        "streaming",
+        "auto",
+        "direct"
+      ],
+      "tag": "proxy",
+      "type": "selector"
+    },
+    {
+      "default": "vmess-ws",
+      "outbounds": [
+        "vmess-ws",
+        "trojan-node",
+        "direct"
+      ],
+      "tag": "streaming",
+      "type": "selector"
+    },
+    {
+      "interval": "3m",
+      "outbounds": [
+        "vmess-ws",
+        "trojan-node"
+      ],
+      "tag": "auto",
+      "tolerance": 50,
+      "type": "urltest",
+      "url": "https://www.gstatic.com/generate_204"
+    },
+    {
+      "alter_id": 0,
+      "security": "auto",
+      "server": "vmess.example.com",
+      "server_port": 443,
+      "tag": "vmess-ws",
+      "tls": {
+        "enabled": true,
+        "server_name": "vmess.example.com"
+      },
+      "transport": {
+        "headers": {
+          "Host": "vmess.example.com",
+          "User-Agent": "sing-box-sample/1.0",
+          "X-Sample-Profile": "logical-selector"
+        },
+        "path": "/ws-path",
+        "type": "ws"
+      },
+      "type": "vmess",
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811"
+    },
+    {
+      "password": "replace-with-a-long-random-password",
+      "server": "trojan.example.com",
+      "server_port": 443,
+      "tag": "trojan-node",
+      "tls": {
+        "enabled": true,
+        "server_name": "trojan.example.com"
+      },
+      "type": "trojan"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-local",
+    "final": "proxy",
+    "rules": [
+      {
+        "action": "sniff",
+        "sniffer": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "timeout": "300ms"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct"
+      },
+      {
+        "mode": "or",
+        "outbound": "streaming",
+        "rules": [
+          {
+            "domain_suffix": [
+              "video.example.com"
+            ]
+          },
+          {
+            "domain_keyword": [
+              "streaming"
+            ]
+          }
+        ],
+        "type": "logical"
+      },
+      {
+        "mode": "and",
+        "outbound": "direct",
+        "rules": [
+          {
+            "domain_suffix": [
+              ".cn"
+            ]
+          },
+          {
+            "network": [
+              "tcp",
+              "udp"
+            ]
+          }
+        ],
+        "type": "logical"
+      }
+    ]
+  }
+}

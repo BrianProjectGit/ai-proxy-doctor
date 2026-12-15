@@ -162,7 +162,7 @@ EXAMPLES: dict[str, str] = {
     "route/final-undefined": '"route": { "final": "proxy" }  // a tag from "outbounds"',
     "route/no-final": '"route": { "final": "proxy" }',
     "route/outbound-undefined": '{ "domain_suffix": [".cn"], "outbound": "direct" }',
-    "route/rule-set-no-download-detour": '{\n  "type": "remote", "tag": "geoip-cn",\n  "url": "https://.../geoip-cn.srs",\n  "download_detour": "proxy"\n}',
+    "route/rule-set-no-download-detour": '{\n  "type": "remote", "tag": "geoip-cn",\n  "url": "https://.../geoip-cn.srs",\n  "http_client": "download"  // define under "http_clients"\n}',
     "route/invalid-cidr": '"ip_cidr": ["192.168.0.0/16"]  // network address + /prefix',
     "route/no-cn-direct": '{ "rule_set": ["geosite-cn", "geoip-cn"],\n  "outbound": "direct" }',
     "tags/duplicate": '// rename one of them, e.g.:\n"tag": "dns-remote-2"',

@@ -458,23 +458,34 @@ def _scalar(token: str, _depth: int = 0, _resolve_alias=None,
         return float("-inf")
     if low == ".nan":
         return float("nan")
+    # Underscores are digit separators only *between* digits, and
+    # digits are ASCII: "_100", "100_", "1__2", "+_1" and fullwidth
+    # or Arabic-Indic digits are plain strings to Go yaml.v3 (a
+    # node named "_100" must not become the integer 100).  Python's
+    # int()/float() accept all of those, so gate on the token shape
+    # first and only then strip separators.
     cleaned = token.replace("_", "")
+    _d = r"[0-9](?:_?[0-9])*"
     try:
-        if re.fullmatch(r"[-+]?0x[0-9a-fA-F]+", cleaned):
+        if re.fullmatch(r"[-+]?0x[0-9a-fA-F](?:_?[0-9a-fA-F])*",
+                        token):
             return int(cleaned, 16)
-        if re.fullmatch(r"[-+]?0b[01]+", cleaned):
+        if re.fullmatch(r"[-+]?0b[01](?:_?[01])*", token):
             return int(cleaned, 2)
-        if re.fullmatch(r"[-+]?0o[0-7]+", cleaned):
+        if re.fullmatch(r"[-+]?0o[0-7](?:_?[0-7])*", token):
             return int(cleaned, 8)
-        if re.fullmatch(r"[-+]?0[0-7]+", cleaned):
+        if re.fullmatch(r"[-+]?0[0-7](?:_?[0-7])*", token):
             return int(cleaned, 8)
-        return int(cleaned, 10)
+        if re.fullmatch(rf"[-+]?{_d}", token):
+            return int(cleaned, 10)
     except ValueError:
-        pass
+        # Absurdly long digit strings exceed Python's int limit;
+        # keep the token as text rather than crashing the audit.
+        return token
     if re.fullmatch(
-            r"[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)"
-            r"([eE][-+]?[0-9]+)?", cleaned) and any(
-            c in cleaned for c in ".eE"):
+            rf"[-+]?(\.{_d}|{_d}(?:\.(?:{_d})?)?)"
+            rf"([eE][-+]?{_d})?", token) and any(
+            c in token for c in ".eE"):
         value = float(cleaned)
         if value in (float("inf"), float("-inf")):
             # Overflow: a hex token like a REALITY short-id
@@ -1809,14 +1820,29 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
     these nested fields live -- and free-form maps are skipped.
     Unknown top-level keys remain INFO-only, never errors.
     """
+    from .mihomo_fields import SECTIONS
     from .schema_fields import MIHOMO_KNOWN_KEYS, MIHOMO_SCHEMA_FIELDS
+
+    # The schema snapshot behind MIHOMO_KNOWN_KEYS predates fields
+    # the project's own spec tables document (amnezia-wg-option
+    # jc/jmin/..., tun auto-redirect-*-mark, smart-group fields,
+    # listener *-config objects).  Union the spec field names and
+    # section path components in so documented fields are never
+    # reported as unknown nested keys.
+    known_keys = MIHOMO_KNOWN_KEYS | {spec.field for spec in SPECS}
+    for prefix, _en, _zh in SECTIONS.values():
+        known_keys |= {part for part in
+                       prefix.replace("[]", "").replace("*", "")
+                       .split(".") if part}
 
     # Free-form maps: child keys are user data, not config keys --
     # nameserver-policy keys are domain/geosite/rule-set selectors,
-    # sniff keys are protocol names (HTTP/QUIC/TLS).
+    # sniff keys are protocol names (HTTP/QUIC/TLS), and
+    # plugin-opts keys are specific to the chosen SS plugin
+    # (obfs-host, mux, ...).
     skip = {"headers", "hosts", "ws-headers", "payload",
             "nameserver-policy", "proxy-server-nameserver-policy",
-            "sniff"}
+            "sniff", "plugin-opts"}
 
     def type_ok(types, value):
         if value is None or _is_anchor_ref(value):
@@ -1849,7 +1875,7 @@ def _mihomo_schema_fields(sink: _Sink, ctx: _MihomoCtx) -> None:
                 if not isinstance(key, str):
                     continue
                 child = f"{path}.{key}" if path else key
-                if path and key not in MIHOMO_KNOWN_KEYS \
+                if path and key not in known_keys \
                         and not key.startswith("x-") and key != "<<" \
                         and unknown[0] < 20:
                     unknown[0] += 1
@@ -2224,10 +2250,15 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                              "mihomo/nameserver-policy-ruleset-undefined",
                              f"dns.{policy_key}",
                              f"rule-set:{ref.strip()} is not defined.")
+            # Token-boundary "cn": "geosite:cn" / "+.cn" are local,
+            # "cname.example.com" is not a China selector.
             local_key = isinstance(name, str) and (
-                "cn" in name.lower() or "private" in name.lower()
-                or name.endswith((".lan", ".local", ".arpa"))
-                or name in ("+.lan", "+.local", "+.arpa"))
+                re.search(r"(?<![a-z])cn(?![a-z])", name.lower())
+                or "private" in name.lower()
+                or name.lower().rstrip(".").endswith(
+                    (".lan", ".local", ".arpa", ".home", ".internal"))
+                or name.lower().rstrip(".") in (
+                    "lan", "local", "home", "internal"))
             for server in _dns_entries(value):
                 if not local_key:
                     _dns_plaintext(sink, server,

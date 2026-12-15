@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-15
+
+### Fixed: same-class bugs from real-device lessons + Tier 1 deepening
+
+- Advice no longer teaches deprecated fields: rule-set example uses
+  `http_client` (not `download_detour`); direct-IPv6 check reads
+  `domain_resolver.strategy` / `route.default_domain_resolver` and its
+  example uses the modern form (deprecated `domain_strategy` still read).
+- Unknown-key false positives removed on free-form maps: mihomo known
+  keys now union spec tables (amnezia-wg-option, smart groups, listener
+  configs, plugin-opts); sing-box ssm-api `servers` path map and
+  `dns01_challenge` provider keys exempt.
+- Prefix/suffix matching hardened: Apple-direct dot-boundary
+  (`notapple.com` no longer matches, trailing dot handled);
+  fake-ip-filter `.com` warns, `+.lan.` whitelisted; `*.*`/`+.*`
+  fake-ip-filter-all fires; CN rule-set token-boundary (`cname-rules`
+  no longer suppresses); private-host case/trailing-dot normalized.
+- YAML scalar typing gates on strict token shape: `_100`, `1__2`,
+  `0x_1f`, non-ASCII digits stay strings like Go yaml.v3.
+- sing-box `network: ["tcp","udp"]` list form is legal (was error).
+- verified_up_to filled from official releases: Throne 1.4.6,
+  PassWall 26.12.13-1, PassWall2 26.12.1-1, Nikki 1.27.0 (34/42);
+  Shadowrocket stays empty (no official manual, not guessed).
+- 4 new Tier 1 false-positive samples (http_client rule-sets, logical
+  rules/hosts, mihomo sniffer/policy maps, xray policy levels), all
+  0 errors / 0 warnings.
+
 ## [0.25.3] - 2026-12-15
 
 ### Changed: live disclosure wording

@@ -25,5 +25,10 @@ base64, not real keypairs). No third-party config was copied verbatim.
 | `xray-xdrive-client.json` | Xray client | Official transport docs shape: VLESS + XDRIVE + TLS + VLESS Encryption + mux (v26.11.9) |
 | `singbox-ikev2-masque-endpoints.json` | sing-box client | Official schema shape: IKEv2 client + MASQUE client endpoints (1.15 beta), DNS detour via endpoint |
 
+| `singbox-http-client-rulesets.json` | sing-box client | Official docs shape: `http_clients` (free-form headers map) + `route.default_http_client` + per-rule-set `http_client` override, selector/urltest policy groups, sniff action with sniffer list |
+| `singbox-logical-selector-hosts.json` | sing-box client | Official docs shape: logical and/or DNS+route rules, hosts `predefined` free-form map, nested selectors, ws transport headers map, listable `network: [tcp, udp]` |
+| `mihomo-sniffer-policy-maps.yaml` | mihomo client | Official wiki shape: sniffer sniff map (HTTP/TLS/QUIC ports), force/skip-domain, skip-src/dst-address, nameserver-policy / proxy-server-nameserver-policy / hosts free-form maps, select/url-test groups |
+| `xray-policy-levels-sniffing.json` | Xray client | Official docs shape: policy levels free-form numeric-key map + system stats, sniffing destOverride, DNS hosts map + expectedIPs, balancer selector |
+
 Field-by-field inventory and verification notes:
 `docs/field-inventory-others.md`.

@@ -177,7 +177,8 @@ _def("leak/singbox-direct-ipv6-preference", "info",
      "want native IPv6 direct.",
      "除非你故意要原生 IPv6 直连，否则直连出口优先 IPv4。",
      '{ "type": "direct", "tag": "direct",\n'
-     '  "domain_strategy": "prefer_ipv4" }')
+     '  "domain_resolver": { "server": "dns-local",\n'
+     '    "strategy": "prefer_ipv4" } }')
 _def("leak/singbox-dns-ipv6-strategy", "info",
      "DNS strategy prefers IPv6 answers",
      "DNS 策略优先 IPv6 答案",
@@ -1726,8 +1727,12 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
                 _s(r.get("outbound")) == "direct":
             out.append(("leak/singbox-process-direct",
                         f"route.rules[{i}]", ""))
-        suffixes = [str(s).lower() for s in _as_list(r.get("domain_suffix"))]
-        if any(s.endswith("apple.com") or s.endswith("icloud.com")
+        suffixes = [str(s).lower().rstrip(".")
+                    for s in _as_list(r.get("domain_suffix"))]
+        # Dot boundary required: "notapple.com" is not Apple, while
+        # "apple.com" / ".apple.com" / "push.apple.com" are.
+        if any(s in ("apple.com", "icloud.com")
+               or s.endswith((".apple.com", ".icloud.com"))
                for s in suffixes) and _s(r.get("outbound")) == "direct":
             out.append(("leak/singbox-apple-direct-tradeoff",
                         f"route.rules[{i}]", ""))
@@ -1907,9 +1912,19 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
         tls = _d(ob.get("tls"))
         transport = _d(ob.get("transport"))
         ttype = _s(transport.get("type"))
-        if typ == "direct" and _s(ob.get("domain_strategy")) in (
-                "prefer_ipv6", "ipv6_only"):
-            out.append(("leak/singbox-direct-ipv6-preference", path, ""))
+        if typ == "direct":
+            # domain_strategy is the deprecated spelling; the modern
+            # form is domain_resolver.strategy, falling back to
+            # route.default_domain_resolver.strategy.  Reading only
+            # the deprecated field missed every current config.
+            strategy = _s(ob.get("domain_strategy")) or _s(
+                _d(ob.get("domain_resolver")).get("strategy"))
+            if not strategy and not ob.get("domain_resolver"):
+                strategy = _s(_d(route.get(
+                    "default_domain_resolver")).get("strategy"))
+            if strategy in ("prefer_ipv6", "ipv6_only"):
+                out.append(("leak/singbox-direct-ipv6-preference",
+                            path, ""))
         if typ in ("vless", "vmess") and ob.get("server") and \
                 not tls.get("enabled"):
             out.append(("censor/plain-vless-vmess-no-tls", path, typ))
@@ -2092,11 +2107,14 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
         mode = _s(dns.get("fake-ip-filter-mode")) or "blacklist"
         if mode == "blacklist":
             for f in _as_list(dns.get("fake-ip-filter")):
-                fs = str(f).strip().lower()
-                bare = re.sub(r"^(\+\.|\*\.)", "", fs)
-                if re.fullmatch(r"(\+\.|\*\.)?[a-z]{2,}", fs) and \
-                        bare not in ("lan", "local", "home",
-                                     "internal", "arpa", "onion"):
+                fs = str(f).strip().lower().rstrip(".")
+                # "+.lan" / "*.lan" / ".lan" / "lan" / "+.lan." are
+                # the same whitelist entry; ".com" is as broad as
+                # "+.com".  Compare the bare label only.
+                m = re.fullmatch(r"(?:\+\.|\*\.|\.)?([a-z]{2,})", fs)
+                if m and m.group(1) not in (
+                        "lan", "local", "home",
+                        "internal", "arpa", "onion"):
                     out.append(("leak/mihomo-fake-ip-filter-broad",
                                 "dns.fake-ip-filter", str(f)))
                     break

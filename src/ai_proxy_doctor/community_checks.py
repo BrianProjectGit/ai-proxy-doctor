@@ -658,7 +658,8 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
     if fake_mode:
         mode = str(dns.get("fake-ip-filter-mode", "blacklist")).lower()
         entries = [str(e).strip() for e in _as_list(dns.get("fake-ip-filter"))]
-        if mode in ("blacklist", "") and "*" in entries:
+        if mode in ("blacklist", "") and any(
+                e in ("*", "*.*", "+.*") for e in entries):
             out.add("mihomo/fake-ip-filter-all-blacklist",
                     "dns.fake-ip-filter")
     if tun.get("enable") is True:

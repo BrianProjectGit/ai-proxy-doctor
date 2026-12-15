@@ -458,6 +458,9 @@ def _server_host(server: dict[str, Any]) -> str:
 
 
 def _is_private_host(host: str) -> bool:
+    # Hostnames are case-insensitive and may carry a trailing dot
+    # ("Router.LAN." is the same LAN host as "router.lan").
+    host = host.strip().lower().rstrip(".")
     if host in {"localhost", ""}:
         return True
     try:
@@ -465,6 +468,18 @@ def _is_private_host(host: str) -> bool:
     except ValueError:
         return host.endswith((".local", ".lan", ".home", ".internal"))
     return ip.is_private or ip.is_loopback or ip.is_link_local
+
+
+_CN_TOKEN_RE = re.compile(r"(?<![a-z])cn(?![a-z])")
+
+
+def _mentions_cn(ref: str) -> bool:
+    """True for geosite-cn / geoip:cn / cn-direct tags.
+
+    A bare substring test also matches "cname-rules", which is not
+    a China rule-set and must not suppress the no-cn-direct info.
+    """
+    return bool(_CN_TOKEN_RE.search(ref.lower()))
 
 
 def _check_dns_servers(
@@ -764,14 +779,16 @@ def _check_route(
                 "cn" in geosite
                 or "cn" in geoip
                 or ".cn" in suffixes
-                or any("cn" in ref for ref in refs)
+                or "cn" in suffixes
+                or any(_mentions_cn(ref) for ref in refs)
             ):
                 cn_direct = True
 
     mentions_cn = any(
         "cn" in {str(g).lower() for g in _as_list(r.get("geosite"))}
         or "cn" in {str(g).lower() for g in _as_list(r.get("geoip"))}
-        or any("cn" in str(ref).lower() for ref in _as_list(r.get("rule_set")))
+        or any(_mentions_cn(str(ref))
+               for ref in _as_list(r.get("rule_set")))
         for r in rules
     )
     if rules and mentions_cn and not cn_direct:
@@ -2262,13 +2279,14 @@ def _check_schema_fields(ctx, cfg):
 
     unknown = [0]
 
-    def visit(node, path):
+    def visit(node, path, free_form_keys=False):
         if isinstance(node, dict):
             for key, value in node.items():
                 if not isinstance(key, str):
                     continue
                 child = f"{path}.{key}" if path else key
-                if path and key not in SINGBOX_KNOWN_KEYS \
+                if path and not free_form_keys \
+                        and key not in SINGBOX_KNOWN_KEYS \
                         and unknown[0] < 20:
                     unknown[0] += 1
                     _deep_add(ctx, "config/unknown-nested-key", child,
@@ -2288,7 +2306,17 @@ def _check_schema_fields(ctx, cfg):
                                   value=value, type_=", ".join(enum),
                                   field=key)
                 if key not in _SCHEMA_SKIP_SUBTREE:
-                    visit(value, child)
+                    # Free-form child keys (user data, not field
+                    # names): ssm-api "servers" is a path -> inbound
+                    # map (dict form; dns/openvpn "servers" is a
+                    # list), and dns01_challenge keys are specific
+                    # to the chosen DNS provider.  Their values are
+                    # still type-checked below the map.
+                    child_free = isinstance(value, dict) and (
+                        key == "dns01_challenge"
+                        or (key == "servers" and path.startswith(
+                            "services")))
+                    visit(value, child, free_form_keys=child_free)
         elif isinstance(node, list):
             for i, item in enumerate(node):
                 visit(item, f"{path}[{i}]")
@@ -3370,10 +3398,13 @@ def _deep_dns_rule(ctx, rule, p, S, depth):
     if ipv is not None and ipv not in (4, 6):
         _deep_add(ctx, "dns/rule-ip-version-invalid", f"{p}.ip_version",
                   value=ipv)
-    network = rule.get("network")
-    if network and str(network).lower() not in ("tcp", "udp"):
-        _deep_add(ctx, "dns/rule-network-unknown", f"{p}.network",
-                  value=network)
+    # network is listable in sing-box (official route/DNS rule
+    # structure shows "network": ["tcp", ...]); a list of valid
+    # values is legal, only unknown entries error.
+    for entry in _as_list(rule.get("network")):
+        if str(entry).lower() not in ("tcp", "udp"):
+            _deep_add(ctx, "dns/rule-network-unknown", f"{p}.network",
+                      value=entry)
     for entry in _as_list(rule.get("inbound")):
         if str(entry) not in S["inbound_tags"]:
             _deep_add(ctx, "dns/rule-inbound-undefined", f"{p}.inbound",
@@ -3454,9 +3485,10 @@ def _deep_route_rule(ctx, rule, p, S, depth):
     if ipv is not None and ipv not in (4, 6):
         _deep_add(ctx, "route/rule-ip-version-invalid", f"{p}.ip_version",
                   value=ipv)
-    network = rule.get("network")
-    if network and str(network).lower() not in ("tcp", "udp", "icmp"):
-        _deep_add(ctx, "route/rule-network-unknown", f"{p}.network", value=network)
+    for entry in _as_list(rule.get("network")):
+        if str(entry).lower() not in ("tcp", "udp", "icmp"):
+            _deep_add(ctx, "route/rule-network-unknown",
+                      f"{p}.network", value=entry)
     for entry in _as_list(rule.get("protocol")):
         if str(entry).lower() not in _PROTOCOLS:
             _deep_add(ctx, "route/rule-protocol-unknown", f"{p}.protocol",

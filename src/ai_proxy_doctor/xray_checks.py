@@ -2987,7 +2987,7 @@ def _tags_of(nodes: list) -> list[str]:
 def _is_private_host(host: Any) -> bool:
     if not isinstance(host, str) or not host:
         return False
-    h = host.strip("[]").lower()
+    h = host.strip("[]").lower().rstrip(".")
     if h in ("localhost",) or h.endswith((".local", ".internal",
                                           ".lan", ".home")):
         return True
