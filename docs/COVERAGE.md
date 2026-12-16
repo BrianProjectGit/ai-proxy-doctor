@@ -290,8 +290,8 @@ schema_fields 注册表按名放行），不新增检查。
 
 | 缺口 | 原因 | 来源 |
 |---|---|---|
-| `tlsmirror-opts` 深层结构（约 15 字段） | 只加了 dict 级规格，未逐字段提取 | https://wiki.metacubex.one/en/config/proxies/tls/ |
-| AmneziaWG 子字段（`version` 之外） | 未提取 | https://wiki.metacubex.one/en/config/proxies/wg/ |
+| `tlsmirror-opts` 深层结构 | 已建模（v0.29.0，见下） | https://wiki.metacubex.one/en/config/proxies/tls/ |
+| AmneziaWG 子字段 | 已核实（v0.29.0，见下） | https://wiki.metacubex.one/en/config/proxies/wg/ |
 | 多数 listener 类型的完整字段（vmess/vless/trojan/anytls/mieru/shadowquic/tuic/ss/tun） | 部分未验证/不完整 | https://wiki.metacubex.one/en/config/inbound/ |
 | 顶层 `hosts`、`sub-rules`、`rule-anchor` 字段级规格 | 有跨字段检查，无字段规格段 | https://wiki.metacubex.one/en/config/rules/ |
 | provider content、group built-in 页字段 | 未逐字段提取 | https://wiki.metacubex.one/en/config/proxy-providers/ |
@@ -490,3 +490,21 @@ maxConcurrency/maxConnections 冲突、xmux 部分设置失去轮换
 剩余 Xray 缺口：masque warp 内部、sockopt
 happyEyeballs/customSockopt 内部、freedom
 fragment/noise/firewall 内部、xdriveSettings 内部。
+
+### 2026-12-16 mihomo tlsmirror-opts 内部建模 + AmneziaWG 核实（v0.29.0）
+
+官方 TLS 页核实后补齐 tlsmirror-opts：此前只有 dict 级规格。
+新增 9 个上下文（opts/defer/padding/enrolment/generator/step/
+step-wait/header/next-step）、37 条字段形状检查、6 条语义检查
+（仅 VMess、需 tls: true、primary-key 必填且为 32 字节 base64、
+explicit-nonce 密码套件为 uint16 编号、next-step goto-location
+下标越界、载体请求头 value/values 并设歧义）。AmneziaWG 按官方
+WireGuard 页核实：修正与文档矛盾的 schema 类型猜测（h1-h4 接受
+单值或 v2+ 范围字符串、v3 计时字段接受 int 或 string，官方示例
+不再触发类型检查）、解除 unverified 上限，新增版本门检查
+（j1/j2/j3/itime 在 v2+ 已移除、header-protection/rekey/padding
+需 v3，仅在 version 显式时判断）、jmin>jmax、header-protection-key
+32 字节 base64。注册表 3,197 -> 3,243（mihomo 1,368 -> 1,414）。
+样本 `mihomo-tlsmirror-amnezia.yaml` 零 tlsmirror/amnezia findings。
+剩余 mihomo 缺口：listener 完整字段、hosts/sub-rules/rule-anchor
+字段级规格、restls carrier script、zerotier orbit 子字段。

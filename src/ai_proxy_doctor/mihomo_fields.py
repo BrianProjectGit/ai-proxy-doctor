@@ -65,6 +65,15 @@ SECTIONS: dict[str, tuple[str, str, str]] = {
     "proxy-httpmask": ("proxies[].httpmask.", "Sudoku httpmask option", "Sudoku httpmask 选项"),
     "proxy-realm-opts": ("proxies[].realm-opts.", "Hysteria2 realm option", "Hysteria2 realm 选项"),
     "proxy-amnezia": ("proxies[].amnezia-wg-option.", "AmneziaWG option", "AmneziaWG 选项"),
+    "proxy-tlsmirror-opts": ("proxies[].tlsmirror-opts.", "tlsmirror option", "tlsmirror 选项"),
+    "proxy-tlsmirror-defer": ("proxies[].tlsmirror-opts.defer-instance-derived-write-time.", "tlsmirror write-delay option", "tlsmirror 写入延迟选项"),
+    "proxy-tlsmirror-padding": ("proxies[].tlsmirror-opts.transport-layer-padding.", "tlsmirror padding option", "tlsmirror 填充选项"),
+    "proxy-tlsmirror-enrolment": ("proxies[].tlsmirror-opts.connection-enrolment.", "tlsmirror enrolment option", "tlsmirror 连接登记选项"),
+    "proxy-tlsmirror-generator": ("proxies[].tlsmirror-opts.embedded-traffic-generator.", "tlsmirror traffic-generator option", "tlsmirror 流量生成选项"),
+    "proxy-tlsmirror-step": ("proxies[].tlsmirror-opts.embedded-traffic-generator.steps[].", "tlsmirror carrier step field", "tlsmirror 载体步骤字段"),
+    "proxy-tlsmirror-step-wait": ("proxies[].tlsmirror-opts.embedded-traffic-generator.steps[].wait-time.", "tlsmirror step wait-time option", "tlsmirror 步骤等待选项"),
+    "proxy-tlsmirror-header": ("proxies[].tlsmirror-opts.embedded-traffic-generator.steps[].headers[].", "tlsmirror carrier header field", "tlsmirror 载体请求头字段"),
+    "proxy-tlsmirror-next": ("proxies[].tlsmirror-opts.embedded-traffic-generator.steps[].next-step[].", "tlsmirror next-step field", "tlsmirror 下一步字段"),
     "provider-override": ("proxy-providers.*.override.", "provider override field", "节点订阅覆盖字段"),
     "tuic-server": ("tuic-server.", "TUIC server field", "TUIC 服务端字段"),
     "ss-config": ("ss-config.", "Shadowsocks inbound field", "Shadowsocks 入站字段"),
@@ -598,7 +607,7 @@ SPECS += [
     F("proxy", "shadow-tls-opts", "dict"),
     F("proxy", "restls-opts", "dict"),
     F("proxy", "jls-opts", "dict"),
-    F("proxy", "tlsmirror-opts", "dict", unverified=True),
+    F("proxy", "tlsmirror-opts", "dict"),
     F("proxy-ws-opts", "v2ray-http-upgrade", "bool"),
     F("proxy-ws-opts", "v2ray-http-upgrade-fast-open", "bool"),
     F("proxy-grpc-opts", "grpc-user-agent", "str"),
@@ -722,7 +731,7 @@ SPECS += [
     F("proxy-realm-opts", "proxy", "str"),
     # ---- wireguard documented additions -------------------------------- #
     F("proxy-wireguard", "ip-stack", "dict"),
-    F("proxy-amnezia", "version", "any", unverified=True),
+    F("proxy-amnezia", "version", "any"),
     # ---- masque ---------------------------------------------------------- #
     F("proxy-masque", "private-key", "str", required=True, required_severity="warn"),
     F("proxy-masque", "public-key", "str", required=True, required_severity="warn"),
@@ -1059,18 +1068,68 @@ SPECS += [
     F("listener", "ws-path", "str", unverified=True),
     F("listener", "xhttp-config", "dict", unverified=True),
 ]
-# AmneziaWG option fields (schema denominator; docs only had version).
+# AmneziaWG option fields. Field names/version gates verified against
+# the official WireGuard page 2026-12-16 (jc/jmin/jmax/s1/s2/h1-h4
+# v1.0+, s3/s4/i1-i5 v1.5+, j1-j3/itime v1.5-only, header-protection-
+# key/content-padding-addition/rekey-*/reject-after-time/keepalive-
+# timeout/max-handshake-attempts v3+, random-trailers/disable-cookies
+# v3.1+; only version 3 uses the v3 implementation). h1-h4 accept a
+# single int (v1.0/v1.5) or a range string (v2+), and the v3 timing
+# fields are ints in the docs but strings in the schema, so both are
+# "any" -- never flag a documented shape.
 for _f, _k in (("content-padding-addition", "str"), ("disable-cookies", "bool"),
-               ("h1", "str"), ("h2", "str"), ("h3", "str"), ("h4", "str"),
+               ("h1", "any"), ("h2", "any"), ("h3", "any"), ("h4", "any"),
                ("header-protection-key", "str"), ("i1", "str"), ("i2", "str"),
                ("i3", "str"), ("i4", "str"), ("i5", "str"),
                ("itime", "int"), ("j1", "str"), ("j2", "str"), ("j3", "str"),
                ("jc", "int"), ("jmax", "int"), ("jmin", "int"),
-               ("keepalive-timeout", "str"), ("max-handshake-attempts", "str"),
-               ("random-trailers", "bool"), ("reject-after-time", "str"),
-               ("rekey-after-time", "str"), ("rekey-timeout", "str"),
+               ("keepalive-timeout", "any"), ("max-handshake-attempts", "any"),
+               ("random-trailers", "bool"), ("reject-after-time", "any"),
+               ("rekey-after-time", "any"), ("rekey-timeout", "any"),
                ("s1", "int"), ("s2", "int"), ("s3", "int"), ("s4", "int")):
-    SPECS.append(F("proxy-amnezia", _f, _k, unverified=True))
+    SPECS.append(F("proxy-amnezia", _f, _k))
+
+# tlsmirror-opts internals, verified against the official TLS page
+# 2026-12-16: VMess-only, requires tls: true, primary-key is required
+# base64 of a 32-byte key; embedded-traffic-generator steps run in
+# order unless next-step (weight + goto-location index) redirects.
+SPECS += [
+    F("proxy-tlsmirror-opts", "primary-key", "str", required=True,
+      required_severity="warn"),
+    F("proxy-tlsmirror-opts", "explicit-nonce-ciphersuites", "list"),
+    F("proxy-tlsmirror-opts", "defer-instance-derived-write-time", "dict"),
+    F("proxy-tlsmirror-opts", "transport-layer-padding", "dict"),
+    F("proxy-tlsmirror-opts", "connection-enrolment", "dict"),
+    F("proxy-tlsmirror-opts", "sequence-watermarking-enabled", "bool"),
+    F("proxy-tlsmirror-opts", "embedded-traffic-generator", "dict"),
+    F("proxy-tlsmirror-defer", "base-nanoseconds", "int",
+      rng=(0, 86400000000000)),
+    F("proxy-tlsmirror-defer", "uniform-random-multiplier-nanoseconds",
+      "int", rng=(0, 86400000000000)),
+    F("proxy-tlsmirror-padding", "enabled", "bool"),
+    F("proxy-tlsmirror-enrolment", "primary-ingress-outbound", "str"),
+    F("proxy-tlsmirror-enrolment", "primary-egress-outbound", "str"),
+    F("proxy-tlsmirror-generator", "steps", "list"),
+    F("proxy-tlsmirror-step", "name", "str"),
+    F("proxy-tlsmirror-step", "host", "str"),
+    F("proxy-tlsmirror-step", "path", "str"),
+    F("proxy-tlsmirror-step", "method", "str"),
+    F("proxy-tlsmirror-step", "headers", "list"),
+    F("proxy-tlsmirror-step", "connection-ready", "bool"),
+    F("proxy-tlsmirror-step", "connection-recall-exit", "bool"),
+    F("proxy-tlsmirror-step", "h2-do-not-wait-for-download-finish", "bool"),
+    F("proxy-tlsmirror-step", "wait-time", "dict"),
+    F("proxy-tlsmirror-step", "next-step", "list"),
+    F("proxy-tlsmirror-step-wait", "base-nanoseconds", "int",
+      rng=(0, 86400000000000)),
+    F("proxy-tlsmirror-step-wait", "uniform-random-multiplier-nanoseconds",
+      "int", rng=(0, 86400000000000)),
+    F("proxy-tlsmirror-header", "name", "str"),
+    F("proxy-tlsmirror-header", "value", "str"),
+    F("proxy-tlsmirror-header", "values", "list_str"),
+    F("proxy-tlsmirror-next", "weight", "int", rng=(0, 1000000)),
+    F("proxy-tlsmirror-next", "goto-location", "int", rng=(0, 100000)),
+]
 
 # Explicit cross-field / semantic checks.
 # (code, severity, title_en, title_zh, problem_en, fix_en, problem_zh, fix_zh, example)
@@ -2322,6 +2381,113 @@ def _example_for(spec: Spec) -> str:
         "dict": f"{spec.field}: {{}}",
         "any": f"{spec.field}: value",
     }[spec.kind]
+
+
+EXPLICIT_CHECKS += [
+    ("mihomo/proxy-tlsmirror-non-vmess", "warn",
+     "tlsmirror is only supported on VMess nodes",
+     "tlsmirror 只支持 VMess 节点",
+     "{detail} The official docs say only VMess supports tlsmirror; "
+     "on other protocols tlsmirror-opts is ignored or rejected, so "
+     "the node runs without the camouflage you configured.",
+     "Move tlsmirror-opts to a VMess node, or remove it here.",
+     "{detail} 官方文档写明只有 VMess 支持 tlsmirror；用在其他协议上 "
+     "tlsmirror-opts 会被忽略或拒绝，节点等于没有你配置的伪装。",
+     "把 tlsmirror-opts 移到 VMess 节点，或者在这里删掉它。",
+     "type: vmess\ntls: true\ntlsmirror-opts:\n  primary-key: <base64 32-byte key>"),
+    ("mihomo/proxy-tlsmirror-without-tls", "warn",
+     "tlsmirror-opts set but tls is not enabled",
+     "设了 tlsmirror-opts 但没有开启 tls",
+     "{detail} tlsmirror only takes effect when tls: true; without "
+     "it the option does nothing and the carrier never starts.",
+     "Set tls: true on this node (and a plausible servername).",
+     "{detail} tlsmirror 只在 tls: true 时生效；没有开启时这个选项"
+     "不起作用，载体连接不会建立。",
+     "给这个节点设上 tls: true（并填一个合理的 servername）。",
+     "tls: true\nservername: example.com"),
+    ("mihomo/proxy-tlsmirror-primary-key-malformed", "warn",
+     "tlsmirror primary-key is not base64 of 32 bytes",
+     "tlsmirror primary-key 不是 32 字节的 base64",
+     "{detail} primary-key must be the base64 encoding of the "
+     "32-byte primary key shared with the server; anything else "
+     "cannot establish the tlsmirror session.",
+     "Paste the exact base64 primary key from the server config.",
+     "{detail} primary-key 必须是与服务端共享的 32 字节主密钥的 "
+     "base64 编码；其他写法无法建立 tlsmirror 会话。",
+     "把服务端配置里的 base64 主密钥原样粘贴过来。",
+     "tlsmirror-opts:\n  primary-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
+    ("mihomo/proxy-tlsmirror-ciphersuite-invalid", "warn",
+     "explicit-nonce-ciphersuites contains a non-ciphersuite value",
+     "explicit-nonce-ciphersuites 里有不是密码套件编号的值",
+     "{detail} Entries are TLS ciphersuite IDs (whole numbers "
+     "0-65535, e.g. 49195); a non-number or out-of-range entry is "
+     "not a ciphersuite the TLS 1.2 carrier can offer.",
+     "Use numeric ciphersuite IDs from the documented list.",
+     "{detail} 这里填的是 TLS 密码套件编号（0-65535 的整数，比如 "
+     "49195）；非数字或超范围的值不是 TLS 1.2 载体能提供的套件。",
+     "改用文档列表里的数字密码套件编号。",
+     "explicit-nonce-ciphersuites: [49195, 49196, 49200]"),
+    ("mihomo/proxy-tlsmirror-goto-out-of-range", "warn",
+     "tlsmirror next-step points past the last step",
+     "tlsmirror next-step 指向了不存在的步骤",
+     "{detail} goto-location is a zero-based index into the "
+     "embedded-traffic-generator steps list; pointing past the end "
+     "leaves the carrier script with nowhere to go.",
+     "Set goto-location to an existing step index (0-based).",
+     "{detail} goto-location 是 embedded-traffic-generator steps "
+     "列表的下标（从 0 开始）；指向列表之外会让载体脚本无处可去。",
+     "把 goto-location 改成已存在的步骤下标（从 0 开始）。",
+     "next-step:\n  - weight: 1\n    goto-location: 0"),
+    ("mihomo/proxy-tlsmirror-header-ambiguous", "info",
+     "tlsmirror header sets both value and values",
+     "tlsmirror 请求头同时设了 value 和 values",
+     "{detail} A carrier header uses value for a single value or "
+     "values for several; setting both is ambiguous and one of "
+     "them will win silently.",
+     "Keep only value (single) or values (multiple).",
+     "{detail} 载体请求头用 value 表示单个值、用 values 表示多个值；"
+     "两个都设会有歧义，其中一个会被静默覆盖。",
+     "只保留 value（单个）或 values（多个）。",
+     "headers:\n  - name: Accept\n    values: [text/html]"),
+    ("mihomo/proxy-amnezia-version-field-mismatch", "info",
+     "AmneziaWG field does not apply to the configured version",
+     "AmneziaWG 字段不适用于所配置的版本",
+     "{detail} Per the official docs, j1/j2/j3/itime were removed "
+     "in AmneziaWG v2+, and the header-protection / rekey / "
+     "padding fields need v3 (only version 3 uses the v3 "
+     "implementation). The field is ignored, so the obfuscation "
+     "you configured is not what runs.",
+     "Match the fields to the server's AmneziaWG version, or "
+     "remove the ones that do not apply.",
+     "{detail} 按官方文档，j1/j2/j3/itime 在 AmneziaWG v2+ 已移除，"
+     "header-protection / rekey / padding 等字段需要 v3（只有 "
+     "version 3 才用 v3 实现）。这个字段会被忽略，实际运行的混淆"
+     "和你配置的不一样。",
+     "让字段与服务端的 AmneziaWG 版本一致，或删掉不适用的字段。",
+     "amnezia-wg-option:\n  version: 2\n  jc: 5\n  jmin: 500\n  jmax: 501"),
+    ("mihomo/proxy-amnezia-jmin-jmax-inverted", "warn",
+     "AmneziaWG jmin is larger than jmax",
+     "AmneziaWG 的 jmin 比 jmax 还大",
+     "{detail} jmin/jmax bound the junk-packet size range; with "
+     "jmin above jmax the range is empty and the junk packets "
+     "cannot be generated as configured.",
+     "Swap them so jmin <= jmax (docs example: jmin 500, jmax 501).",
+     "{detail} jmin/jmax 是垃圾包大小的上下限；jmin 大于 jmax 时"
+     "范围为空，垃圾包无法按配置生成。",
+     "交换两者使 jmin <= jmax（文档示例：jmin 500、jmax 501）。",
+     "amnezia-wg-option:\n  jmin: 500\n  jmax: 501"),
+    ("mihomo/proxy-amnezia-header-protection-key-malformed", "warn",
+     "AmneziaWG header-protection-key is not base64 of 32 bytes",
+     "AmneziaWG header-protection-key 不是 32 字节的 base64",
+     "{detail} The documented form is the base64 encoding of a "
+     "32-byte key, shared with the server; anything else cannot "
+     "protect the handshake headers.",
+     "Paste the exact base64 key from the server config.",
+     "{detail} 文档写法是 32 字节密钥的 base64 编码，需与服务端"
+     "一致；其他写法无法保护握手包头。",
+     "把服务端配置里的 base64 密钥原样粘贴过来。",
+     "amnezia-wg-option:\n  version: 3\n  header-protection-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
+]
 
 
 def _build_registry() -> dict[str, dict]:

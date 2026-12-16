@@ -1,0 +1,81 @@
+# Official wiki shape (proxies/tls + proxies/wg, checked 2026-12-16):
+# VMess + tlsmirror-opts with embedded traffic generator, and a
+# WireGuard node with AmneziaWG v2 options. Dummy keys only.
+mixed-port: 7890
+mode: rule
+proxies:
+  - name: vmess-tlsmirror
+    type: vmess
+    server: example.com
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    alterId: 0
+    cipher: auto
+    tls: true
+    servername: example.com
+    alpn: [h2, http/1.1]
+    client-fingerprint: chrome
+    tlsmirror-opts:
+      primary-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      explicit-nonce-ciphersuites: [49195, 49196, 49200]
+      defer-instance-derived-write-time:
+        base-nanoseconds: 0
+        uniform-random-multiplier-nanoseconds: 0
+      transport-layer-padding:
+        enabled: false
+      connection-enrolment:
+        primary-egress-outbound: ""
+      sequence-watermarking-enabled: false
+      embedded-traffic-generator:
+        steps:
+          - name: example
+            host: example.com
+            path: /
+            method: GET
+            headers:
+              - name: User-Agent
+                value: mihomo
+              - name: Accept
+                values: [text/html, application/xhtml+xml]
+            connection-ready: true
+            connection-recall-exit: true
+            h2-do-not-wait-for-download-finish: false
+            wait-time:
+              base-nanoseconds: 1000000000
+              uniform-random-multiplier-nanoseconds: 0
+            next-step:
+              - weight: 1
+                goto-location: 0
+  - name: wg-amnezia
+    type: wireguard
+    server: 162.159.192.1
+    port: 2480
+    ip: 172.16.0.2
+    private-key: eCtXsJZ27+4PbhDkHnB923tkUn2Gj59wZw5wFA75MnU=
+    public-key: Cr8hWlKvtDt7nrvf+f0brNQQzabAqrjfBvas9pmowjo=
+    allowed-ips: ['0.0.0.0/0']
+    udp: true
+    amnezia-wg-option:
+      version: 2
+      jc: 5
+      jmin: 500
+      jmax: 501
+      s1: 30
+      s2: 40
+      s3: 50
+      s4: 8
+      h1: 123456
+      h2: 67543
+      h3: 123123
+      h4: 32345
+      i1: <b 0xf6ab3267fa><b 0xf6ab><t><r 10>
+      i2: <b 0xf6ab3267fa><r 100>
+      i3: ""
+      i4: ""
+      i5: ""
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [vmess-tlsmirror, wg-amnezia, DIRECT]
+rules:
+  - MATCH,PROXY

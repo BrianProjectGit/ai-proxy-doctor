@@ -2596,6 +2596,8 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
         if _kcp is not None:
             _run_specs(sink, "proxy-mkcp-opts", _kcp,
                        f"{path}.mekya-opts.kcp.")
+        _mihomo_tlsmirror(sink, proxy, ptype, path, label)
+        _mihomo_amnezia(sink, proxy, path, label)
         _mihomo_proxy_type_semantics(sink, proxy, ptype, path, label)
     # dialer-proxy cycles
     for start in dialer_edges:
@@ -2609,6 +2611,153 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                  "Chain: " + " -> ".join(seen_path + [start]) + ".")
             break
 
+
+
+def _b64_len(value) -> int | None:
+    """Decoded length of a base64 string, or None if not base64."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    import base64 as _b64
+    try:
+        return len(_b64.b64decode(value.strip(), validate=True))
+    except Exception:  # noqa: BLE001 - any decode failure means malformed
+        return None
+
+
+def _mihomo_tlsmirror(sink: _Sink, proxy: dict, ptype: str,
+                      path: str, label: str) -> None:
+    """tlsmirror-opts internals (official TLS page, checked 2026-12-16).
+
+    VMess-only and requires tls: true; primary-key is required base64
+    of 32 bytes; explicit-nonce-ciphersuites are uint16 TLS IDs;
+    embedded-traffic-generator steps redirect via next-step
+    goto-location indices into the steps list.
+    """
+    tm = _dict_or_none(proxy.get("tlsmirror-opts"))
+    if tm is None:
+        return
+    base = f"{path}.tlsmirror-opts"
+    _run_specs(sink, "proxy-tlsmirror-opts", tm, f"{base}.")
+    if ptype and ptype != "vmess":
+        _add(sink, "mihomo/proxy-tlsmirror-non-vmess", base,
+             f"{label} type is '{ptype}'.")
+    if proxy.get("tls") is not True:
+        _add(sink, "mihomo/proxy-tlsmirror-without-tls", base,
+             f"{label}.")
+    key = tm.get("primary-key")
+    if isinstance(key, str) and key and _b64_len(key) != 32:
+        _add(sink, "mihomo/proxy-tlsmirror-primary-key-malformed",
+             f"{base}.primary-key", f"{label}.")
+    suites = tm.get("explicit-nonce-ciphersuites")
+    if isinstance(suites, list):
+        for i, entry in enumerate(suites):
+            if isinstance(entry, bool) or not isinstance(entry, int) \
+                    or not 0 <= entry <= 65535:
+                _add(sink, "mihomo/proxy-tlsmirror-ciphersuite-invalid",
+                     f"{base}.explicit-nonce-ciphersuites[{i}]",
+                     f"{label} entry {entry!r}.")
+                break
+    for _key, _sec in (
+            ("defer-instance-derived-write-time", "proxy-tlsmirror-defer"),
+            ("transport-layer-padding", "proxy-tlsmirror-padding"),
+            ("connection-enrolment", "proxy-tlsmirror-enrolment"),
+            ("embedded-traffic-generator", "proxy-tlsmirror-generator")):
+        _obj = _dict_or_none(tm.get(_key))
+        if _obj is not None:
+            _run_specs(sink, _sec, _obj, f"{base}.{_key}.")
+    gen = _dict_or_none(tm.get("embedded-traffic-generator")) or {}
+    steps = gen.get("steps")
+    if not isinstance(steps, list):
+        return
+    for i, step in enumerate(steps):
+        step = _dict_or_none(step)
+        if step is None:
+            continue
+        sp = f"{base}.embedded-traffic-generator.steps[{i}]"
+        _run_specs(sink, "proxy-tlsmirror-step", step, f"{sp}.")
+        wait = _dict_or_none(step.get("wait-time"))
+        if wait is not None:
+            _run_specs(sink, "proxy-tlsmirror-step-wait", wait,
+                       f"{sp}.wait-time.")
+        headers = step.get("headers")
+        if isinstance(headers, list):
+            for j, header in enumerate(headers):
+                header = _dict_or_none(header)
+                if header is None:
+                    continue
+                hp = f"{sp}.headers[{j}]"
+                _run_specs(sink, "proxy-tlsmirror-header", header,
+                           f"{hp}.")
+                if header.get("value") is not None \
+                        and header.get("values") is not None:
+                    _add(sink, "mihomo/proxy-tlsmirror-header-ambiguous",
+                         hp, f"{label} header "
+                         f"'{header.get('name', '')}'.")
+        nxt = step.get("next-step")
+        if isinstance(nxt, list):
+            for j, entry in enumerate(nxt):
+                entry = _dict_or_none(entry)
+                if entry is None:
+                    continue
+                np_ = f"{sp}.next-step[{j}]"
+                _run_specs(sink, "proxy-tlsmirror-next", entry,
+                           f"{np_}.")
+                goto = entry.get("goto-location")
+                if isinstance(goto, int) \
+                        and not isinstance(goto, bool) \
+                        and goto >= len(steps):
+                    _add(sink,
+                         "mihomo/proxy-tlsmirror-goto-out-of-range",
+                         f"{np_}.goto-location",
+                         f"{label} goto-location {goto} with "
+                         f"{len(steps)} step(s).")
+
+
+def _mihomo_amnezia(sink: _Sink, proxy: dict, path: str,
+                    label: str) -> None:
+    """AmneziaWG version gates (official WireGuard page, 2026-12-16).
+
+    Only an explicitly configured version is judged: j1/j2/j3/itime
+    were removed in v2+; header-protection-key, content-padding-
+    addition, rekey-*, reject-after-time, keepalive-timeout and
+    max-handshake-attempts need v3; random-trailers/disable-cookies
+    need v3.1 (flagged only below v3, since 3 vs 3.1 is not
+    distinguishable from the integer version field).
+    """
+    awg = _dict_or_none(proxy.get("amnezia-wg-option"))
+    if awg is None:
+        return
+    base = f"{path}.amnezia-wg-option"
+    jmin, jmax = awg.get("jmin"), awg.get("jmax")
+    if isinstance(jmin, int) and isinstance(jmax, int) \
+            and not isinstance(jmin, bool) \
+            and not isinstance(jmax, bool) and jmin > jmax:
+        _add(sink, "mihomo/proxy-amnezia-jmin-jmax-inverted", base,
+             f"{label} jmin {jmin} > jmax {jmax}.")
+    hpk = awg.get("header-protection-key")
+    if isinstance(hpk, str) and hpk.strip() and _b64_len(hpk) != 32:
+        _add(sink,
+             "mihomo/proxy-amnezia-header-protection-key-malformed",
+             f"{base}.header-protection-key", f"{label}.")
+    version = awg.get("version")
+    if isinstance(version, bool) or not isinstance(version, (int, float)):
+        return
+    removed_v2 = ("j1", "j2", "j3", "itime")
+    needs_v3 = ("header-protection-key", "content-padding-addition",
+                "rekey-after-time", "rekey-timeout",
+                "reject-after-time", "keepalive-timeout",
+                "max-handshake-attempts", "random-trailers",
+                "disable-cookies")
+    for field in removed_v2:
+        if version >= 2 and awg.get(field) not in (None, ""):
+            _add(sink, "mihomo/proxy-amnezia-version-field-mismatch",
+                 f"{base}.{field}",
+                 f"{label} {field} with version {version:g}.")
+    for field in needs_v3:
+        if version < 3 and awg.get(field) not in (None, ""):
+            _add(sink, "mihomo/proxy-amnezia-version-field-mismatch",
+                 f"{base}.{field}",
+                 f"{label} {field} with version {version:g}.")
 
 def _mihomo_proxy_type_semantics(sink: _Sink, proxy: dict, ptype: str,
                                  path: str, label: str) -> None:

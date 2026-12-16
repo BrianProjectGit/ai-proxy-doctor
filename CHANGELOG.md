@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-16
+
+### Added: mihomo tlsmirror-opts internals + AmneziaWG version gates
+
+- `tlsmirror-opts` was dict-level only; now modelled against the
+  official TLS page (checked 2026-12-16): 9 new contexts
+  (opts/defer/padding/enrolment/generator/step/step-wait/header/
+  next-step), 37 field-shape checks, and 6 semantic checks —
+  tlsmirror is VMess-only, requires `tls: true`, `primary-key` is
+  required base64 of exactly 32 bytes, explicit-nonce ciphersuites
+  are uint16 TLS IDs, `next-step` goto-location must index an
+  existing step, and a carrier header setting both `value` and
+  `values` is ambiguous. Registry 3,197 -> 3,243 (mihomo
+  1,368 -> 1,414). New sample `mihomo-tlsmirror-amnezia.yaml`,
+  0 tlsmirror/amnezia findings.
+- AmneziaWG fields verified against the official WireGuard page:
+  the schema-derived type guesses that contradicted the docs are
+  fixed (`h1`-`h4` accept a single int or a v2+ range string; the
+  v3 timing fields accept int or string — the official example no
+  longer trips type checks), the unverified cap is lifted, and 3
+  semantic checks are added: version-gate mismatches (j1/j2/j3/
+  itime removed in v2+; header-protection/rekey/padding fields
+  need v3 — judged only when `version` is explicit), `jmin > jmax`
+  inverted range, and `header-protection-key` not base64 of
+  32 bytes.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added: Xray XHTTP extra/xmux/downloadSettings internals

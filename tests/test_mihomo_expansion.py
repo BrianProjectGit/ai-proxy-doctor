@@ -701,6 +701,61 @@ EXPLICIT_CASES = {
           **{"private-key": "k", "public-key": "k"})]),
     "mihomo/proxy-zerotier-network-invalid": cfg(proxies=[
         {"name": "zt", "type": "zerotier", "network": "not-hex"}]),
+    # tlsmirror-opts + AmneziaWG (v0.29.0)
+    "mihomo/proxy-tlsmirror-non-vmess": cfg(proxies=[
+        P(ptype="vless", uuid=UUID, tls=True,
+          **{"tlsmirror-opts": {
+              "primary-key":
+              "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}})]),
+    "mihomo/proxy-tlsmirror-without-tls": cfg(proxies=[
+        P(ptype="vmess", uuid=UUID, cipher="auto",
+          **{"tlsmirror-opts": {
+              "primary-key":
+              "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}})]),
+    "mihomo/proxy-tlsmirror-primary-key-malformed": cfg(proxies=[
+        P(ptype="vmess", uuid=UUID, cipher="auto", tls=True,
+          **{"tlsmirror-opts": {"primary-key": "aGVsbG8="}})]),
+    "mihomo/proxy-tlsmirror-ciphersuite-invalid": cfg(proxies=[
+        P(ptype="vmess", uuid=UUID, cipher="auto", tls=True,
+          **{"tlsmirror-opts": {
+              "primary-key":
+              "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+              "explicit-nonce-ciphersuites": [70000]}})]),
+    "mihomo/proxy-tlsmirror-goto-out-of-range": cfg(proxies=[
+        P(ptype="vmess", uuid=UUID, cipher="auto", tls=True,
+          **{"tlsmirror-opts": {
+              "primary-key":
+              "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+              "embedded-traffic-generator": {"steps": [{
+                  "host": "example.com",
+                  "next-step": [{"weight": 1,
+                                 "goto-location": 3}]}]}}})]),
+    "mihomo/proxy-tlsmirror-header-ambiguous": cfg(proxies=[
+        P(ptype="vmess", uuid=UUID, cipher="auto", tls=True,
+          **{"tlsmirror-opts": {
+              "primary-key":
+              "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+              "embedded-traffic-generator": {"steps": [{
+                  "host": "example.com",
+                  "headers": [{"name": "Accept", "value": "a",
+                               "values": ["b"]}]}]}}})]),
+    "mihomo/proxy-amnezia-version-field-mismatch": cfg(proxies=[
+        P(ptype="wireguard", ip="10.0.0.2",
+          **{"private-key": "eCtXsJZ27+4PbhDkHnB923tkUn2Gj59wZw5wFA75MnU=",
+             "public-key": "Cr8hWlKvtDt7nrvf+f0brNQQzabAqrjfBvas9pmowjo=",
+             "amnezia-wg-option": {"version": 2, "j1": "<c>"}})]),
+    "mihomo/proxy-amnezia-jmin-jmax-inverted": cfg(proxies=[
+        P(ptype="wireguard", ip="10.0.0.2",
+          **{"private-key": "eCtXsJZ27+4PbhDkHnB923tkUn2Gj59wZw5wFA75MnU=",
+             "public-key": "Cr8hWlKvtDt7nrvf+f0brNQQzabAqrjfBvas9pmowjo=",
+             "amnezia-wg-option": {"jmin": 600, "jmax": 500}})]),
+    "mihomo/proxy-amnezia-header-protection-key-malformed": cfg(proxies=[
+        P(ptype="wireguard", ip="10.0.0.2",
+          **{"private-key": "eCtXsJZ27+4PbhDkHnB923tkUn2Gj59wZw5wFA75MnU=",
+             "public-key": "Cr8hWlKvtDt7nrvf+f0brNQQzabAqrjfBvas9pmowjo=",
+             "amnezia-wg-option": {"version": 3,
+                                   "header-protection-key":
+                                   "aGVsbG8="}})]),
 }
 
 

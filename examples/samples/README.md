@@ -28,6 +28,7 @@ base64, not real keypairs). No third-party config was copied verbatim.
 | `singbox-http-client-rulesets.json` | sing-box client | Official docs shape: `http_clients` (free-form headers map) + `route.default_http_client` + per-rule-set `http_client` override, selector/urltest policy groups, sniff action with sniffer list |
 | `singbox-logical-selector-hosts.json` | sing-box client | Official docs shape: logical and/or DNS+route rules, hosts `predefined` free-form map, nested selectors, ws transport headers map, listable `network: [tcp, udp]` |
 | `mihomo-sniffer-policy-maps.yaml` | mihomo client | Official wiki shape: sniffer sniff map (HTTP/TLS/QUIC ports), force/skip-domain, skip-src/dst-address, nameserver-policy / proxy-server-nameserver-policy / hosts free-form maps, select/url-test groups |
+| `mihomo-tlsmirror-amnezia.yaml` | mihomo client | Official wiki shape: VMess + tlsmirror-opts embedded traffic generator, WireGuard + AmneziaWG v2 options |
 | `xray-policy-levels-sniffing.json` | Xray client | Official docs shape: policy levels free-form numeric-key map + system stats, sniffing destOverride, DNS hosts map + expectedIPs, balancer selector |
 
 Field-by-field inventory and verification notes:
