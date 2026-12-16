@@ -337,7 +337,7 @@ schema_fields 注册表按名放行），不新增检查。
 | 缺口 | 原因 | 来源 |
 |---|---|---|
 | masque `warp` 对象内部 | 只做 dict 类型检查 | https://xtls.github.io/llms-full.txt |
-| xhttp `xmux`/`downloadSettings` 内部 | 已清单字段名，内部未建模 | https://xtls.github.io/llms-full.txt |
+| xhttp `xmux`/`downloadSettings` 内部 | 已建模（v0.28.0，见下） | https://xtls.github.io/en/config/transports/xhttp.html |
 | sockopt `happyEyeballs`/`customSockopt` 内部 | 同上 | https://xtls.github.io/llms-full.txt |
 | freedom `fragment`/`noise`/`firewall[]` 内部 | 同上 | https://xtls.github.io/llms-full.txt |
 | `xdriveSettings` 内部 | 仅识别字段名 | https://xtls.github.io/llms-full.txt |
@@ -473,3 +473,20 @@ mihomo v1.19.35（2026-12-12）、Hysteria2 app/v2.14.0
   注册表本轮 +21（mihomo +16、Xray +3、Hysteria2 +1、
   client +1），实测总数 3,048（README 原标题 3,022 已落后于
   实测 3,027，本轮一并修正）。
+
+### 2026-12-16 XHTTP extra/xmux/downloadSettings 内部建模（v0.28.0）
+
+官方 XHTTP 页核实后补齐：现行形态 host/path/mode 在顶层、其余
+全部在 `extra` 内，此前 extra 本身是未知字段、内部零检查。
+新增 3 个上下文（xhttp-extra/xhttp-xmux/xhttp-download）、44 条
+字段形状检查、3 条未知字段 INFO、6 条语义跨字段检查（xmux
+maxConcurrency/maxConnections 冲突、xmux 部分设置失去轮换
+默认值、extra 遮蔽平铺字段、download path 不一致、download
+缺 network、client-only 选项写在入站）。平铺旧形态仍接受并
+遍历。注册表 3,145 -> 3,197（Xray 657 -> 709）。删除旧
+`xhttp-download-settings-mismatch`：它假设 downloadSettings
+内嵌 streamSettings，与官方形态不符，且上下行入口不同是官方
+明确允许的。样本 `xray-xhttp-extra.json` 零 findings。
+剩余 Xray 缺口：masque warp 内部、sockopt
+happyEyeballs/customSockopt 内部、freedom
+fragment/noise/firewall 内部、xdriveSettings 内部。

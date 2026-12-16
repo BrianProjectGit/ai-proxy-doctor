@@ -108,9 +108,13 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
                      "initial_windows_size", "authority", "user_agent"),
     "httpupgradeSettings": ("acceptProxyProtocol", "path", "host",
                             "headers"),
-    "xhttpSettings": ("host", "path", "mode", "headers",
+    "xhttpSettings": ("host", "path", "mode", "extra", "headers",
                       "scMaxEachPostBytes", "scMaxConcurrentPosts",
                       "scMinPostsIntervalMs", "scStreamUpServerSecs",
+                      "scMaxBufferedPosts", "xPaddingBytes",
+                      "xPaddingObfsMode", "xPaddingKey", "xPaddingHeader",
+                      "xPaddingPlacement", "xPaddingMethod",
+                      "uplinkHTTPMethod", "serverMaxHeaderBytes",
                       "xmux", "downloadSettings", "noGRPCHeader",
                       "noSSEHeader", "keepAlivePeriod", "sessionPlacement",
                       "sessionKey", "seqPlacement", "seqKey",
@@ -1195,6 +1199,29 @@ _FINALMASK_SETTINGS_CTX = {
     ("udp", "udphop"): "fm-udphop",
     ("udp", "filter"): "fm-filter",
 }
+# XHTTP extra/xmux/downloadSettings internals (official XHTTP page,
+# xtls.github.io/en/config/transports/xhttp.html, checked 2026-12-16).
+# Current form: host/path/mode stay top-level, everything else lives
+# in "extra"; the flat legacy form is still accepted by the core.
+_XHTTP_EXTRA_FIELDS = {
+    "headers", "xPaddingBytes", "xPaddingObfsMode", "xPaddingKey",
+    "xPaddingHeader", "xPaddingPlacement", "xPaddingMethod",
+    "uplinkHTTPMethod", "sessionPlacement", "sessionKey",
+    "seqPlacement", "seqKey", "uplinkDataPlacement", "uplinkDataKey",
+    "uplinkChunkSize", "serverMaxHeaderBytes", "noGRPCHeader",
+    "noSSEHeader", "scMaxEachPostBytes", "scMaxConcurrentPosts",
+    "scMinPostsIntervalMs", "scMaxBufferedPosts",
+    "scStreamUpServerSecs", "xmux", "downloadSettings",
+    "keepAlivePeriod"}
+ALLOWLISTS.update({
+    "xhttp-extra": set(_XHTTP_EXTRA_FIELDS),
+    "xhttp-xmux": {"maxConcurrency", "maxConnections",
+                   "cMaxReuseTimes", "hMaxRequestTimes",
+                   "hMaxReusableSecs", "hKeepAlivePeriod"},
+    "xhttp-download": {"address", "port", "network", "method",
+                       "security", "tlsSettings", "realitySettings",
+                       "xhttpSettings", "sockopt", "finalmask"},
+})
 for _ctx, _extra in (
         ("burst-ping", {"httpMethod"}),
         ("in-tunnel", {"allowedNetwork", "portMap"}),
@@ -1859,6 +1886,203 @@ FIELD_SPECS += [
 #  zh_problem, zh_fix, example)
 # --------------------------------------------------------------------------- #
 
+
+# XHTTP extra/xmux/downloadSettings field specs (official XHTTP page,
+# checked 2026-12-16). Range fields accept int or "lo-hi" string;
+# hKeepAlivePeriod is the only xmux field without ranges and may be
+# negative (disables keepalive), so it is only type-checked via a
+# dedicated kind below.
+FIELD_SPECS += [
+    ("xhttpSettings", "extra", "xhttp-extra-type", E, "dict",
+     {"good": {"xPaddingBytes": "100-1000"}},
+     "xhttpSettings extra must be an object",
+     "xhttpSettings extra 必须是对象"),
+    ("xhttpSettings", "xmux", "xhttp-xmux-type", E, "dict",
+     {"good": {"maxConcurrency": "16-32"}},
+     "xhttpSettings xmux must be an object",
+     "xhttpSettings xmux 必须是对象"),
+    ("xhttpSettings", "downloadSettings", "xhttp-download-type",
+     E, "dict", {"good": {"network": "xhttp", "security": "tls"}},
+     "xhttpSettings downloadSettings must be an object",
+     "xhttpSettings downloadSettings 必须是对象"),
+    ("xhttp-extra", "headers", "xhttp-extra-headers-invalid", E,
+     "strmap", {"good": {"X-Test": "1"}},
+     "xhttp extra headers must be a string map",
+     "xhttp extra headers 必须是字符串映射"),
+    ("xhttp-extra", "xPaddingBytes", "xhttp-x-padding-bytes-invalid",
+     E, "range_or_num", {"good": "100-1000"},
+     "xPaddingBytes must be a number or range",
+     "xPaddingBytes 必须是数字或范围"),
+    ("xhttp-extra", "xPaddingObfsMode", "xhttp-x-padding-obfs-type",
+     E, "bool", {"good": True},
+     "xPaddingObfsMode must be true or false",
+     "xPaddingObfsMode 必须是 true 或 false"),
+    ("xhttp-extra", "xPaddingKey", "xhttp-x-padding-key-type",
+     E, "str", {"good": "_dc"},
+     "xPaddingKey must be a string", "xPaddingKey 必须是字符串"),
+    ("xhttp-extra", "xPaddingHeader", "xhttp-x-padding-header-type",
+     E, "str", {"good": "Referer"},
+     "xPaddingHeader must be a string",
+     "xPaddingHeader 必须是字符串"),
+    ("xhttp-extra", "xPaddingPlacement",
+     "xhttp-x-padding-placement-unknown", E, "enum",
+     _en(("queryInHeader", "query", "header", "cookie"),
+         "queryInHeader"),
+     "xPaddingPlacement is not queryInHeader/query/header/cookie",
+     "xPaddingPlacement 不是 queryInHeader/query/header/cookie"),
+    ("xhttp-extra", "xPaddingMethod", "xhttp-x-padding-method-unknown",
+     E, "enum", _en(("repeat-x", "tokenish"), "repeat-x"),
+     "xPaddingMethod is not repeat-x/tokenish",
+     "xPaddingMethod 不是 repeat-x/tokenish"),
+    ("xhttp-extra", "uplinkHTTPMethod", "xhttp-uplink-method-type",
+     E, "str", {"good": "POST"},
+     "uplinkHTTPMethod must be a string",
+     "uplinkHTTPMethod 必须是字符串"),
+    ("xhttp-extra", "sessionPlacement",
+     "xhttp-extra-session-placement-unknown", E, "enum",
+     _en(("path", "query", "header", "cookie"), "path"),
+     "sessionPlacement is not path/query/header/cookie",
+     "sessionPlacement 不是 path/query/header/cookie"),
+    ("xhttp-extra", "sessionKey", "xhttp-session-key-type",
+     E, "stropt", {"good": "x_session"},
+     "sessionKey must be a string", "sessionKey 必须是字符串"),
+    ("xhttp-extra", "seqPlacement",
+     "xhttp-extra-seq-placement-unknown", E, "enum",
+     _en(("path", "query", "header", "cookie"), "path"),
+     "seqPlacement is not path/query/header/cookie",
+     "seqPlacement 不是 path/query/header/cookie"),
+    ("xhttp-extra", "seqKey", "xhttp-seq-key-type",
+     E, "stropt", {"good": "x_seq"},
+     "seqKey must be a string", "seqKey 必须是字符串"),
+    ("xhttp-extra", "uplinkDataPlacement",
+     "xhttp-extra-uplink-placement-unknown", E, "enum",
+     _en(("auto", "body", "header", "cookie"), "auto"),
+     "uplinkDataPlacement is not auto/body/header/cookie",
+     "uplinkDataPlacement 不是 auto/body/header/cookie"),
+    ("xhttp-extra", "uplinkDataKey", "xhttp-uplink-data-key-type",
+     E, "str", {"good": "X-Data"},
+     "uplinkDataKey must be a string",
+     "uplinkDataKey 必须是字符串"),
+    ("xhttp-extra", "uplinkChunkSize",
+     "xhttp-extra-uplink-chunk-invalid", E, "range_or_num",
+     {"good": "3000-4000"},
+     "uplinkChunkSize must be a number or range",
+     "uplinkChunkSize 必须是数字或范围"),
+    ("xhttp-extra", "serverMaxHeaderBytes",
+     "xhttp-server-max-header-invalid", E, "nonnegint",
+     {"good": 0},
+     "serverMaxHeaderBytes must be >= 0 (negative is invalid)",
+     "serverMaxHeaderBytes 不能是负数"),
+    ("xhttp-extra", "noGRPCHeader", "xhttp-extra-no-grpc-type",
+     E, "bool", {"good": False},
+     "noGRPCHeader must be true or false",
+     "noGRPCHeader 必须是 true 或 false"),
+    ("xhttp-extra", "noSSEHeader", "xhttp-extra-no-sse-type",
+     E, "bool", {"good": False},
+     "noSSEHeader must be true or false",
+     "noSSEHeader 必须是 true 或 false"),
+    ("xhttp-extra", "scMaxEachPostBytes",
+     "xhttp-extra-sc-max-each-invalid", E, "range_or_num",
+     {"good": 1000000},
+     "scMaxEachPostBytes must be a number or range",
+     "scMaxEachPostBytes 必须是数字或范围"),
+    ("xhttp-extra", "scMaxConcurrentPosts",
+     "xhttp-extra-sc-max-concurrent-invalid", E, "range_or_num",
+     {"good": "100"},
+     "scMaxConcurrentPosts must be a number or range",
+     "scMaxConcurrentPosts 必须是数字或范围"),
+    ("xhttp-extra", "scMinPostsIntervalMs",
+     "xhttp-extra-sc-min-interval-invalid", E, "range_or_num",
+     {"good": 30},
+     "scMinPostsIntervalMs must be a number or range",
+     "scMinPostsIntervalMs 必须是数字或范围"),
+    ("xhttp-extra", "scMaxBufferedPosts",
+     "xhttp-extra-sc-max-buffered-invalid", E, "nonnegint",
+     {"good": 30},
+     "scMaxBufferedPosts must be >= 0",
+     "scMaxBufferedPosts 不能是负数"),
+    ("xhttp-extra", "scStreamUpServerSecs",
+     "xhttp-extra-sc-stream-up-secs-invalid", E, "range_or_num",
+     {"good": "20-80"},
+     "scStreamUpServerSecs must be a number or range",
+     "scStreamUpServerSecs 必须是数字或范围"),
+    ("xhttp-extra", "xmux", "xhttp-extra-xmux-type", E, "dict",
+     {"good": {"maxConcurrency": "16-32"}},
+     "xhttp extra xmux must be an object",
+     "xhttp extra xmux 必须是对象"),
+    ("xhttp-extra", "downloadSettings", "xhttp-extra-download-type",
+     E, "dict", {"good": {"network": "xhttp", "security": "tls"}},
+     "xhttp extra downloadSettings must be an object",
+     "xhttp extra downloadSettings 必须是对象"),
+    ("xhttp-xmux", "maxConcurrency", "xhttp-xmux-max-concurrency-invalid",
+     E, "range_or_num", {"good": "16-32"},
+     "xmux maxConcurrency must be a number or range",
+     "xmux maxConcurrency 必须是数字或范围"),
+    ("xhttp-xmux", "maxConnections", "xhttp-xmux-max-connections-invalid",
+     E, "range_or_num", {"good": 0},
+     "xmux maxConnections must be a number or range",
+     "xmux maxConnections 必须是数字或范围"),
+    ("xhttp-xmux", "cMaxReuseTimes", "xhttp-xmux-c-max-reuse-invalid",
+     E, "range_or_num", {"good": 0},
+     "xmux cMaxReuseTimes must be a number or range",
+     "xmux cMaxReuseTimes 必须是数字或范围"),
+    ("xhttp-xmux", "hMaxRequestTimes",
+     "xhttp-xmux-h-max-request-invalid", E, "range_or_num",
+     {"good": "600-900"},
+     "xmux hMaxRequestTimes must be a number or range",
+     "xmux hMaxRequestTimes 必须是数字或范围"),
+    ("xhttp-xmux", "hMaxReusableSecs",
+     "xhttp-xmux-h-max-reusable-invalid", E, "range_or_num",
+     {"good": "1800-3000"},
+     "xmux hMaxReusableSecs must be a number or range",
+     "xmux hMaxReusableSecs 必须是数字或范围"),
+    ("xhttp-xmux", "hKeepAlivePeriod",
+     "xhttp-xmux-h-keep-alive-invalid", E, "inttype",
+     {"good": 0},
+     "xmux hKeepAlivePeriod must be an integer (no range; negative disables)",
+     "xmux hKeepAlivePeriod 必须是整数（不支持范围，负数表示关闭）"),
+    ("xhttp-download", "address", "xhttp-download-address-type",
+     E, "stropt", {"good": "example.com"},
+     "downloadSettings address must be a string",
+     "downloadSettings address 必须是字符串"),
+    ("xhttp-download", "port", "xhttp-download-port-invalid",
+     E, "port", {"good": 443},
+     "downloadSettings port is invalid",
+     "downloadSettings port 写错了"),
+    ("xhttp-download", "network", "xhttp-download-network-invalid",
+     E, "enum", _en(("xhttp",), "xhttp"),
+     "downloadSettings network must be xhttp (and not omitted)",
+     "downloadSettings network 必须是 xhttp（且不能省略）"),
+    ("xhttp-download", "method", "xhttp-download-method-invalid",
+     E, "enum", _en(("xhttp",), "xhttp"),
+     "downloadSettings method must be xhttp",
+     "downloadSettings method 必须是 xhttp"),
+    ("xhttp-download", "security", "xhttp-download-security-unknown",
+     E, "enum", _en(("tls", "reality"), "tls"),
+     "downloadSettings security is not tls/reality",
+     "downloadSettings security 不是 tls/reality"),
+    ("xhttp-download", "tlsSettings", "xhttp-download-tls-type",
+     E, "dict", {"good": {}},
+     "downloadSettings tlsSettings must be an object",
+     "downloadSettings tlsSettings 必须是对象"),
+    ("xhttp-download", "realitySettings",
+     "xhttp-download-reality-type", E, "dict", {"good": {}},
+     "downloadSettings realitySettings must be an object",
+     "downloadSettings realitySettings 必须是对象"),
+    ("xhttp-download", "xhttpSettings", "xhttp-download-xhttp-type",
+     E, "dict", {"good": {"path": "/yourpath"}},
+     "downloadSettings xhttpSettings must be an object",
+     "downloadSettings xhttpSettings 必须是对象"),
+    ("xhttp-download", "sockopt", "xhttp-download-sockopt-type",
+     E, "dict", {"good": {}},
+     "downloadSettings sockopt must be an object",
+     "downloadSettings sockopt 必须是对象"),
+    ("xhttp-download", "finalmask", "xhttp-download-finalmask-type",
+     E, "dict", {"good": {}},
+     "downloadSettings finalmask must be an object",
+     "downloadSettings finalmask 必须是对象"),
+]
+
 CROSS_CATALOG: list[tuple] = [
     ("no-inbounds", I, "No inbounds defined", "没有定义入站",
      "The config has no inbounds, so nothing can connect into Xray. That is only useful for API-only or outbound-only setups.",
@@ -2485,14 +2709,6 @@ CROSS_CATALOG += [
      "PROXY protocol 让对端能声称任意源 IP；从不可信对端接受它，会伪造日志和路由里的客户端地址。",
      "只从你自己的反向代理接受 PROXY protocol（listen 绑本机/私有地址）。",
      '"listen": "127.0.0.1"'),
-    ("xhttp-download-settings-mismatch", I,
-     "XHTTP downloadSettings may not match",
-     "XHTTP downloadSettings 可能对不上",
-     "downloadSettings is a full second outbound config for the downlink; if its transport/security differ from the uplink, stream-up mode usually breaks. (Unverified semantics: info only.)",
-     "Mirror the uplink streamSettings in downloadSettings unless you know why they differ.",
-     "downloadSettings 是下行的一整份出站配置；它的传输/安全和上行不一致时 stream-up 模式通常会坏。（语义未完全核实，仅提示。）",
-     "除非你清楚原因，让 downloadSettings 和上行 streamSettings 保持一致。",
-     '"mode": "stream-up"'),
     ("grpc-no-service-name", I, "gRPC transport has no serviceName",
      "gRPC 传输没有 serviceName",
      "An empty serviceName uses the default path; both sides must agree, and a distinctive serviceName is part of the camouflage.",
@@ -2693,6 +2909,58 @@ CROSS_CATALOG += [
 
 ]
 
+
+CROSS_CATALOG += [
+    ("xhttp-xmux-conflict", E,
+     "xmux maxConcurrency and maxConnections conflict",
+     "xmux maxConcurrency 与 maxConnections 冲突",
+     "Official XHTTP docs: maxConcurrency and maxConnections conflict; only one may be non-zero. Setting both makes the core reject or ignore one of them.",
+     "Keep only one: maxConcurrency to cap requests per connection, or maxConnections to cap underlying connections.",
+     "官方 XHTTP 文档：maxConcurrency 与 maxConnections 冲突，只能有一个非零。两个都设核心会拒绝或忽略其中一个。",
+     "只留一个：用 maxConcurrency 限制每连接请求数，或用 maxConnections 限制底层连接数。",
+     '"xmux": { "maxConcurrency": "16-32", "hMaxRequestTimes": "600-900", "hMaxReusableSecs": "1800-3000" }'),
+    ("xhttp-xmux-partial-defaults", I,
+     "Partial xmux loses automatic rotation defaults",
+     "xmux 只设一部分会失去自动轮换默认值",
+     "Once any xmux field is set explicitly, hMaxRequestTimes/hMaxReusableSecs no longer default to 600-900 / 1800-3000; left at 0 the connection is reused without rotation limits, which CDNs/middleboxes may kill.",
+     "Set hMaxRequestTimes and hMaxReusableSecs explicitly alongside the other xmux fields.",
+     "xmux 只要显式设置任一字段，hMaxRequestTimes/hMaxReusableSecs 就不再默认 600-900 / 1800-3000；留 0 就是无轮换上限地复用连接，CDN/中间盒可能直接掐断。",
+     "把 hMaxRequestTimes 和 hMaxReusableSecs 跟其他 xmux 字段一起显式设置。",
+     '"xmux": { "maxConcurrency": "16-32", "hMaxRequestTimes": "600-900", "hMaxReusableSecs": "1800-3000" }'),
+    ("xhttp-extra-shadows-flat", W,
+     "xhttpSettings extra shadows flat fields",
+     "xhttpSettings extra 会遮蔽平铺字段",
+     "When extra is present, only host/path/mode/extra take effect (official XHTTP docs); flat fields next to extra are silently ignored.",
+     "Move the flat fields into extra, or remove extra and keep the flat form.",
+     "有 extra 时只有 host/path/mode/extra 生效（官方 XHTTP 文档）；extra 旁边的平铺字段会被静默忽略。",
+     "把平铺字段移进 extra，或删掉 extra 保留平铺写法。",
+     '"xhttpSettings": { "path": "/yourpath", "extra": { "xPaddingBytes": "100-1000" } }'),
+    ("xhttp-download-path-mismatch", W,
+     "downloadSettings path differs from upload path",
+     "downloadSettings path 与上行 path 不一致",
+     "Official XHTTP docs: the downstream xhttpSettings.path must match the upload path; both directions must reach the same XHTTP inbound.",
+     "Set downloadSettings.xhttpSettings.path to the same value as the upload path.",
+     "官方 XHTTP 文档：下行 xhttpSettings.path 必须与上行 path 一致，两个方向要到达同一个 XHTTP 入站。",
+     "把 downloadSettings.xhttpSettings.path 改成与上行 path 相同。",
+     '"downloadSettings": { "network": "xhttp", "security": "tls", "xhttpSettings": { "path": "/yourpath" } }'),
+    ("xhttp-download-network-missing", E,
+     "downloadSettings network is missing",
+     "downloadSettings 缺 network",
+     "Official XHTTP docs: downloadSettings.network must be \"xhttp\" and cannot be omitted; it inherits nothing from the upload side.",
+     "Add \"network\": \"xhttp\" to downloadSettings.",
+     "官方 XHTTP 文档：downloadSettings.network 必须是 \"xhttp\" 且不能省略，它不继承上行任何设置。",
+     "给 downloadSettings 加上 \"network\": \"xhttp\"。",
+     '"downloadSettings": { "network": "xhttp", "security": "tls" }'),
+    ("xhttp-client-only-on-inbound", W,
+     "Client-only XHTTP option on an inbound",
+     "客户端专属 XHTTP 选项写在入站上",
+     "xmux and downloadSettings are client-only (official XHTTP docs); on a server inbound they have no effect and usually mean the config was copied from a client.",
+     "Remove xmux/downloadSettings from the inbound, or move them to the client outbound.",
+     "xmux 和 downloadSettings 是客户端专属（官方 XHTTP 文档）；写在服务器入站上不起作用，通常是把客户端配置抄过来了。",
+     "从入站删掉 xmux/downloadSettings，或移到客户端出站。",
+     '"xhttpSettings": { "path": "/yourpath", "mode": "auto" }'),
+]
+
 ALLOWLISTS["stats"] = ()
 # Specs whose list must additionally be non-empty, and specs that are
 # required when the parent object exists.
@@ -2740,7 +3008,7 @@ BAD_VALUES: dict[str, Any] = {
     "edns0": 100, "xdnsalphabet": "abc",
     "hostportlist": ["no-port"], "realmurl": "https://example.com",
     "udphopmode": "bogus", "iplistnocidr": ["10.0.0.0/8"],
-    "iplistallowempty": ["not-an-ip"], "portspecopt": "70000",
+    "iplistallowempty": ["not-an-ip"], "portspecopt": "70000", "inttype": "45",
 }
 
 _PLACEHOLDERS = {"password", "123456", "12345678", "changeme",
@@ -2816,6 +3084,8 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         return _is_int(v) and v > 0
     if kind == "nonnegint":
         return _is_int(v) and v >= 0
+    if kind == "inttype":
+        return _is_int(v)
     if kind == "intrange":
         return _is_int(v) and p["lo"] <= v <= p["hi"]
     if kind == "port":
@@ -3153,6 +3423,10 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                         continue
                     ctx = "tcpSettings" if sub == "rawSettings" else sub
                     yield ctx, obj, f"{base}.streamSettings.{sub}", meta
+                    if sub == "xhttpSettings":
+                        yield from _xhttp_contexts(
+                            obj, f"{base}.streamSettings.xhttpSettings",
+                            meta)
                     if sub == "hysteriaSettings":
                         masq = obj.get("masquerade")
                         if isinstance(masq, dict):
@@ -3199,6 +3473,42 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                             yield ("tls-cert", cert,
                                    f"{base}.streamSettings.tlsSettings"
                                    f".certificates[{j}]", meta)
+
+
+
+def _xhttp_contexts(xhttp: dict, path: str, meta):
+    """Yield extra/xmux/downloadSettings contexts under xhttpSettings.
+
+    Both shapes are walked: current (extra.xmux/downloadSettings) and
+    flat legacy (xmux/downloadSettings beside host/path/mode).
+    downloadSettings is a downstream streamSettings plus
+    address/port; its nested xhttpSettings/tlsSettings/
+    realitySettings/sockopt are yielded under their own contexts.
+    """
+    extra = xhttp.get("extra")
+    containers = [(xhttp, path)]
+    if isinstance(extra, dict):
+        yield "xhttp-extra", extra, f"{path}.extra", meta
+        containers.append((extra, f"{path}.extra"))
+    for obj, opath in containers:
+        xmux = obj.get("xmux")
+        if isinstance(xmux, dict):
+            yield "xhttp-xmux", xmux, f"{opath}.xmux", meta
+        download = obj.get("downloadSettings")
+        if not isinstance(download, dict):
+            continue
+        dpath = f"{opath}.downloadSettings"
+        yield "xhttp-download", download, dpath, meta
+        for sub in ("tlsSettings", "realitySettings", "sockopt",
+                    "finalmask"):
+            sobj = download.get(sub)
+            if isinstance(sobj, dict):
+                yield sub, sobj, f"{dpath}.{sub}", meta
+        dx = download.get("xhttpSettings")
+        if isinstance(dx, dict):
+            yield "xhttpSettings", dx, f"{dpath}.xhttpSettings", meta
+            yield from _xhttp_contexts(dx, f"{dpath}.xhttpSettings",
+                                       meta)
 
 
 def _finalmask_contexts(item: dict, direction: str, path: str, meta):
@@ -3396,6 +3706,18 @@ CONTEXT_TEMPLATES.update({
     "reality-limit": {"outbounds": [{"protocol": "vless",
         "streamSettings": {"realitySettings": {
             "limitFallbackUpload": _M}}}]},
+    "xhttp-extra": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"network": "xhttp", "security": "tls",
+                           "xhttpSettings": {"path": "/x",
+                                             "extra": _M}}}]},
+    "xhttp-xmux": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"network": "xhttp", "security": "tls",
+                           "xhttpSettings": {"path": "/x", "extra": {
+                               "xmux": _M}}}}]},
+    "xhttp-download": {"outbounds": [{"protocol": "vless",
+        "streamSettings": {"network": "xhttp", "security": "tls",
+                           "xhttpSettings": {"path": "/x", "extra": {
+                               "downloadSettings": _M}}}}]},
 })
 
 def _fm_template(direction, mtype, settings):
@@ -4195,6 +4517,65 @@ _TRANSPORT_BLOCKS = {"tcp": ("tcpSettings", "rawSettings"),
                      "xhttp": ("xhttpSettings",)}
 
 
+
+def _range_nonzero(v) -> bool:
+    """True when an xmux range/number value is set and not all zero."""
+    parsed = _parse_int32_range(v)
+    return parsed is not None and parsed[1] > 0
+
+
+def _cross_xhttp(sink, xhttp: dict, xpath: str, side: str):
+    """XHTTP extra/xmux/downloadSettings semantics (official XHTTP
+    page, checked 2026-12-16)."""
+    extra = xhttp.get("extra") if isinstance(
+        xhttp.get("extra"), dict) else None
+    if extra is not None:
+        flat = [k for k in xhttp
+                if k not in ("host", "path", "mode", "extra")]
+        if flat:
+            sink.cross("xhttp-extra-shadows-flat", xpath,
+                       ", ".join(sorted(flat)))
+    containers = [(xhttp, xpath)]
+    if extra is not None:
+        containers.append((extra, f"{xpath}.extra"))
+    for obj, opath in containers:
+        xmux = obj.get("xmux")
+        if isinstance(xmux, dict):
+            if side == "in":
+                sink.cross("xhttp-client-only-on-inbound",
+                           f"{opath}.xmux", "xmux")
+            if (_range_nonzero(xmux.get("maxConcurrency"))
+                    and _range_nonzero(xmux.get("maxConnections"))):
+                sink.cross("xhttp-xmux-conflict", f"{opath}.xmux")
+            set_fields = [k for k, v in xmux.items()
+                          if _range_nonzero(v)
+                          or (k == "hKeepAlivePeriod"
+                              and _is_int(v) and v != 0)]
+            if set_fields and not (
+                    _range_nonzero(xmux.get("hMaxRequestTimes"))
+                    and _range_nonzero(xmux.get("hMaxReusableSecs"))):
+                sink.cross("xhttp-xmux-partial-defaults",
+                           f"{opath}.xmux")
+        download = obj.get("downloadSettings")
+        if not isinstance(download, dict):
+            continue
+        dpath = f"{opath}.downloadSettings"
+        if side == "in":
+            sink.cross("xhttp-client-only-on-inbound", dpath,
+                       "downloadSettings")
+        if not (download.get("network") or download.get("method")):
+            sink.cross("xhttp-download-network-missing", dpath)
+        dx = download.get("xhttpSettings")
+        if isinstance(dx, dict):
+            up_path = xhttp.get("path") or "/"
+            down_path = dx.get("path") or "/"
+            if isinstance(up_path, str) and isinstance(
+                    down_path, str) and up_path != down_path:
+                sink.cross("xhttp-download-path-mismatch", dpath,
+                           f"{down_path} != {up_path}")
+            _cross_xhttp(sink, dx, f"{dpath}.xhttpSettings", side)
+
+
 def _cross_stream(sink, node, base, proto, stream, network, security,
                   vision, side):
     if not stream:
@@ -4254,14 +4635,7 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
                            f"{spath}.{block}.header")
     xhttp = stream.get("xhttpSettings")
     if isinstance(xhttp, dict):
-        download = xhttp.get("downloadSettings")
-        if isinstance(download, dict):
-            dstream = download.get("streamSettings")
-            if isinstance(dstream, dict) and (
-                    _network(dstream) != network
-                    or _security(dstream) != security):
-                sink.cross("xhttp-download-settings-mismatch",
-                           f"{spath}.xhttpSettings.downloadSettings")
+        _cross_xhttp(sink, xhttp, f"{spath}.xhttpSettings", side)
     # acceptProxyProtocol from untrusted peers
     if side == "in" and _public_listen(node) is True:
         accept = False

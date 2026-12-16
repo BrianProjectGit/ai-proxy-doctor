@@ -371,13 +371,49 @@ CROSS_CASES = {
         dict(SOCKS, listen="0.0.0.0",
              streamSettings={"sockopt": {
                  "acceptProxyProtocol": True}})]},
-    "xhttp-download-settings-mismatch": {"outbounds": [vless_out(
+    "xhttp-xmux-conflict": {"outbounds": [vless_out(
         stream={"network": "xhttp", "security": "tls",
-                "xhttpSettings": {
-                    "path": "/xhttp", "mode": "stream-up",
-                    "downloadSettings": {"streamSettings": {
-                        "network": "tcp", "security": "none"}}},
+                "xhttpSettings": {"path": "/xhttp", "extra": {
+                    "xmux": {"maxConcurrency": "16-32",
+                             "maxConnections": 4,
+                             "hMaxRequestTimes": "600-900",
+                             "hMaxReusableSecs": "1800-3000"}}},
                 "tlsSettings": {"serverName": "example.com"}})]},
+    "xhttp-xmux-partial-defaults": {"outbounds": [vless_out(
+        stream={"network": "xhttp", "security": "tls",
+                "xhttpSettings": {"path": "/xhttp", "extra": {
+                    "xmux": {"maxConcurrency": 1}}},
+                "tlsSettings": {"serverName": "example.com"}})]},
+    "xhttp-extra-shadows-flat": {"outbounds": [vless_out(
+        stream={"network": "xhttp", "security": "tls",
+                "xhttpSettings": {"path": "/xhttp",
+                                  "xPaddingBytes": "100-1000",
+                                  "extra": {"noGRPCHeader": True}},
+                "tlsSettings": {"serverName": "example.com"}})]},
+    "xhttp-download-path-mismatch": {"outbounds": [vless_out(
+        stream={"network": "xhttp", "security": "tls",
+                "xhttpSettings": {"path": "/up", "extra": {
+                    "downloadSettings": {
+                        "network": "xhttp", "security": "tls",
+                        "xhttpSettings": {"path": "/down"}}}},
+                "tlsSettings": {"serverName": "example.com"}})]},
+    "xhttp-download-network-missing": {"outbounds": [vless_out(
+        stream={"network": "xhttp", "security": "tls",
+                "xhttpSettings": {"path": "/xhttp", "extra": {
+                    "downloadSettings": {"security": "tls"}}},
+                "tlsSettings": {"serverName": "example.com"}})]},
+    "xhttp-client-only-on-inbound": {
+        "inbounds": [dict(
+            vless_in(),
+            streamSettings={
+                "network": "xhttp", "security": "tls",
+                "xhttpSettings": {
+                    "path": "/xhttp",
+                    "extra": {"xmux": {"maxConcurrency": 1}}},
+                "tlsSettings": {"certificates": [{
+                    "certificateFile": "/tmp/cert.pem",
+                    "keyFile": "/tmp/key.pem"}]}})],
+        "outbounds": [FREEDOM]},
     "grpc-no-service-name": {"outbounds": [vless_out(stream={
         "network": "grpc", "security": "tls",
         "tlsSettings": {"serverName": "example.com",

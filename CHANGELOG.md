@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-16
+
+### Added: Xray XHTTP extra/xmux/downloadSettings internals
+
+- The current XHTTP form (`host`/`path`/`mode` top-level, everything
+  else under `extra`) was previously unmodelled: `extra` itself was
+  an unknown field and nothing inside it was checked. Now modelled
+  against the official XHTTP page (checked 2026-12-16): 3 new
+  contexts (`xhttp-extra`, `xhttp-xmux`, `xhttp-download`),
+  44 field-shape checks (padding appearance fields, sc* limits,
+  all six xmux fields, downloadSettings address/port/network/
+  security + nested settings objects), 3 unknown-field contexts,
+  and 6 semantic cross checks (xmux maxConcurrency/maxConnections
+  conflict, partial xmux losing rotation defaults, extra shadowing
+  flat fields, downloadSettings path mismatch, missing download
+  network, client-only xmux/downloadSettings on an inbound).
+  Flat legacy form still accepted and walked. Registry
+  3,145 -> 3,197 (Xray 657 -> 709). New sample
+  `xray-xhttp-extra.json`, 0 findings.
+- Removed `xray/xhttp-download-settings-mismatch`: it assumed
+  downloadSettings wraps a nested `streamSettings`, but per the
+  official docs downloadSettings *is* the downstream
+  streamSettings plus address/port, and differing entry points
+  (address/SNI/security) are explicitly legitimate. The path and
+  network checks above replace it with verified semantics.
+
 ## [0.27.0] - 2026-12-15
 
 ### Added: Xray FinalMask per-mask settings internals
