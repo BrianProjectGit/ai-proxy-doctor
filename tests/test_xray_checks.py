@@ -14,6 +14,14 @@ ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / "examples" / "samples"
 UUID = "11111111-2222-3333-4444-555555555555"
 ZERO_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+# Throwaway P-256 pair for MASQUE/WARP cases (not a real device).
+P256_PRIV = ("MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgqQ8P"
+             "9KvNeM5RySdMyaq/74Z8AVUOYbvlp2o2q6EaIXqhRANCAARUwabl8"
+             "ptjRwNB7SYrZZlDfRNnjaUxyxtRY64a8Qv3kuvGU7qFTy7SH3ioX"
+             "Ow22iTt5uPGaZ8fU4jTy1zuPdAg")
+P256_PUB = ("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVMGm5fKbY0cDQe0mK"
+            "2WZQ30TZ42lMcsbUWOuGvEL95LrxlO6hU8u0h94qFzsNtok7ebjxmm"
+            "fH1OI08tc7j3QIA==")
 
 
 def codes(cfg):
@@ -451,6 +459,22 @@ CROSS_CASES = {
          "mux": {"enabled": True},
          "streamSettings": {"network": "masque",
                             "security": "tls"}}]},
+    "masque-transport-mismatch": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "tcp", "security": "tls", "tlsSettings": {"serverName": "example.com"}}}]},
+    "masque-path-template-invalid": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"path": "/masque/{host}/", "user": "u", "pass": "fake-pass-123456"}}}]},
+    "masque-headers-forbidden": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"user": "u", "pass": "fake-pass-123456", "headers": {"Host": "example.com"}}}}]},
+    "masque-host-not-authority": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"host": "https://example.com/x", "user": "u", "pass": "fake-pass-123456"}}}]},
+    "masque-warp-with-user-pass": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"user": "u", "pass": "fake-pass-123456", "warp": {"privateKey": P256_PRIV, "publicKey": P256_PUB, "address": ["172.16.0.2/32"]}}}}]},
+    "masque-warp-private-key-invalid": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": "not-a-key", "address": ["172.16.0.2/32"]}}}}]},
+    "masque-warp-wireguard-key": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": ZERO_KEY, "address": ["172.16.0.2/32"]}}}}]},
+    "masque-warp-public-key-invalid": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "publicKey": "not-a-key", "address": ["172.16.0.2/32"]}}}}]},
+    "masque-warp-public-key-ignored": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "www.cloudflare.com", "alpn": ["h2"], "pinnedPeerCertSha256": "abab"}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "publicKey": P256_PUB, "address": ["172.16.0.2/32"]}}}}]},
+    "masque-warp-address-shape": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "address": ["172.16.0.0/24"]}}}}]},
+    "masque-warp-ech-rejected": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "consumer-masque.cloudflareclient.com", "alpn": ["h2"], "echConfigList": "fake"}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "publicKey": P256_PUB, "address": ["172.16.0.2/32"]}}}}]},
+    "masque-h2-quic-params-ignored": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"user": "u", "pass": "fake-pass-123456"}, "finalmask": {"quicParams": {"congestion": "bbr"}}}}]},
+    "masque-inbound-client-fields-ignored": {"inbounds": [{"protocol": "masque", "listen": "0.0.0.0", "port": 443, "tag": "masque-in", "settings": {"users": [{"email": "u@example.com", "pass": "fake-pass-123456"}], "address": ["10.0.0.1/24"]}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"certificates": [{"certificateFile": "c.pem", "keyFile": "k.pem"}]}, "masqueSettings": {"path": "/x", "user": "u"}}}], "outbounds": [FREEDOM]},
+    "masque-inbound-no-users": {"inbounds": [{"protocol": "masque", "listen": "0.0.0.0", "port": 443, "tag": "masque-in", "settings": {"users": [], "address": ["10.0.0.1/24"]}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"certificates": [{"certificateFile": "c.pem", "keyFile": "k.pem"}]}, "masqueSettings": {"path": "/x"}}}], "outbounds": [FREEDOM]},
+    "masque-inbound-duplicate-user": {"inbounds": [{"protocol": "masque", "listen": "0.0.0.0", "port": 443, "tag": "masque-in", "settings": {"users": [{"email": "u@example.com", "pass": "fake-pass-123456"}, {"email": "U@example.com", "pass": "fake-pass-654321"}], "address": ["10.0.0.1/24"]}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"certificates": [{"certificateFile": "c.pem", "keyFile": "k.pem"}]}, "masqueSettings": {"path": "/x"}}}], "outbounds": [FREEDOM]},
+    "masque-inbound-address-shape": {"inbounds": [{"protocol": "masque", "listen": "0.0.0.0", "port": 443, "tag": "masque-in", "settings": {"users": [{"email": "u@example.com", "pass": "fake-pass-123456"}], "address": ["10.0.0.1/32"]}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"certificates": [{"certificateFile": "c.pem", "keyFile": "k.pem"}]}, "masqueSettings": {"path": "/x"}}}], "outbounds": [FREEDOM]},
     "xdrive-non-vless": {"inbounds": [SOCKS], "outbounds": [
         {"protocol": "trojan", "tag": "proxy",
          "settings": {"servers": [{"address": "example.com",

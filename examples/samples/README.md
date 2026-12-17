@@ -33,3 +33,4 @@ base64, not real keypairs). No third-party config was copied verbatim.
 
 Field-by-field inventory and verification notes:
 `docs/field-inventory-others.md`.
+| `xray-masque-warp.json` | Xray client+server | Official MASQUE/WARP docs shape: WARP outbound (throwaway P-256 pair, not a registered device) + MASQUE inbound users/address/mtu |

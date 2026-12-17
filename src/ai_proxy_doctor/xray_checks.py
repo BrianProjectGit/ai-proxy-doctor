@@ -1140,6 +1140,10 @@ ALLOWLISTS.update({
                             "statusCode"},
     "masqueSettings": {"host", "path", "user", "pass", "headers",
                        "warp"},
+    # WarpObject internals (official MASQUE transport + WARP pages,
+    # xtls.github.io/en/config/transports/masque.html and
+    # en/document/level-2/warp.html, checked 2026-12-17).
+    "masque-warp": {"privateKey", "publicKey", "address"},
     "finalmask": {"tcp", "udp", "quicParams"},
     "finalmask-item": {"type", "settings"},
     "quicParams": {"congestion", "bbrProfile", "debug", "brutalUp",
@@ -1422,8 +1426,31 @@ FIELD_SPECS += [
      "masqueSettings headers must be a string map",
      "masqueSettings headers 必须是字符串映射"),
     ("masqueSettings", "warp", "masque-warp-type", E, "dict",
-     {"good": {}}, "masqueSettings warp must be an object",
+     {"good": {"privateKey": "MHcCAQEE...",
+               "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...",
+               "address": ["172.16.0.2/32"]}},
+     "masqueSettings warp must be an object",
      "masqueSettings warp 必须是对象"),
+    # WarpObject fields (official WARP page, checked 2026-12-17).
+    # Key *shape* is judged by cross checks (a WireGuard-shaped key
+    # gets its own code; publicKey is ignored when the certificate
+    # is pinned another way), so these rows are type/presence only.
+    ("masque-warp", "privateKey", "masque-warp-private-key-type", E,
+     "stropt",
+     {"good": "MHcCAQEE...", "required": True},
+     "warp privateKey is missing or not a string",
+     "warp privateKey 缺失或不是字符串"),
+    ("masque-warp", "publicKey", "masque-warp-public-key-type", E,
+     "stropt",
+     {"good": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE..."},
+     "warp publicKey must be a string",
+     "warp publicKey 必须是字符串"),
+    ("masque-warp", "address", "masque-warp-address-invalid", E,
+     "cidrlist",
+     {"good": ["172.16.0.2/32", "2606:4700:110:8a36::2/128"],
+      "required": True},
+     "warp address list is missing or invalid",
+     "warp address 列表缺失或写错了"),
     # finalmask / quicParams
     ("finalmask", "tcp", "finalmask-tcp-type", E, "listtype",
      {"good": [{"type": "fragment", "settings": {}}]},
@@ -2961,6 +2988,140 @@ CROSS_CATALOG += [
      '"xhttpSettings": { "path": "/yourpath", "mode": "auto" }'),
 ]
 
+
+CROSS_CATALOG += [
+    # MASQUE / WARP semantics (official MASQUE transport, inbound,
+    # outbound and WARP pages, checked 2026-12-17).
+    ("masque-transport-mismatch", W,
+     "MASQUE protocol and transport do not match",
+     "MASQUE 协议和传输不匹配",
+     "The MASQUE inbound/outbound can only be used with the masque transport, and the masque transport only carries the MASQUE protocol (official compatibility table); any other pairing cannot connect.",
+     "Pair protocol masque with streamSettings method/network masque, or change both to another protocol/transport.",
+     "MASQUE 入站/出站只能配 masque 传输，masque 传输也只能承载 MASQUE 协议（官方兼容表）；其他搭配连不上。",
+     "让 protocol masque 配 streamSettings 的 method/network masque，或两边一起换成别的协议/传输。",
+     '"protocol": "masque", "streamSettings": { "method": "masque", "security": "tls" }'),
+    ("masque-path-template-invalid", E,
+     "masqueSettings path template is invalid",
+     "masqueSettings path 模板写错了",
+     "Only the {target} and {ipproto} template variables are supported (including query forms like {?target,ipproto}); other variables or unbalanced braces make the CONNECT-IP path unusable, and the inbound answers 404 for any path that differs.",
+     "Use the default path or a plain path with only {target}/{ipproto}, identical on both sides.",
+     "只支持 {target} 和 {ipproto} 两个模板变量（包括 {?target,ipproto} 这种查询形式）；其他变量或没闭合的大括号会让 CONNECT-IP 路径不可用，入站对不一致的 path 一律回 404。",
+     "用默认 path，或只含 {target}/{ipproto} 的普通 path，两边保持一致。",
+     '"masqueSettings": { "path": "/.well-known/masque/ip/{target}/{ipproto}/" }'),
+    ("masque-headers-forbidden", E,
+     "masqueSettings headers contain a forbidden header",
+     "masqueSettings headers 里有禁用请求头",
+     "headers cannot contain Host or Capsule-Protocol, and cannot contain Authorization when user/pass is set (official MASQUE page); the core rejects or overrides them, so the authentication you configured is not what is sent.",
+     "Remove Host/Capsule-Protocol (use host for the authority), and use either user/pass or an Authorization header, not both.",
+     "headers 不能包含 Host 或 Capsule-Protocol；设置了 user/pass 时也不能包含 Authorization（官方 MASQUE 页）。核心会拒绝或覆盖它们，实际发出的鉴权和配置写的不一致。",
+     "删掉 Host/Capsule-Protocol（authority 用 host 字段）；user/pass 和 Authorization 请求头二选一。",
+     '"masqueSettings": { "host": "example.com", "user": "user", "pass": "..." }'),
+    ("masque-host-not-authority", W,
+     "masqueSettings host is not an authority",
+     "masqueSettings host 不是 authority 形式",
+     "host is the :authority of the CONNECT-IP request (a host name, optionally with port), not a URL; a scheme or path in it produces an authority the server will not match.",
+     "Write only the host name (and port if needed), e.g. example.com or example.com:8443.",
+     "host 是 CONNECT-IP 请求的 :authority（主机名，可带端口），不是 URL；里面带 scheme 或路径，拼出的 authority 服务器匹配不上。",
+     "只写主机名（需要时带端口），比如 example.com 或 example.com:8443。",
+     '"masqueSettings": { "host": "example.com" }'),
+    ("masque-warp-with-user-pass", E,
+     "warp is set together with user/pass",
+     "warp 和 user/pass 同时设置了",
+     "When warp is set, user/pass can no longer be set (official MASQUE page): WARP authenticates with the device key (mTLS), no password is transmitted.",
+     "Remove user/pass and keep only the warp object.",
+     "设置了 warp 就不能再设置 user/pass（官方 MASQUE 页）：WARP 用设备密钥做 mTLS 鉴权，不传任何密码。",
+     "删掉 user/pass，只保留 warp 对象。",
+     '"masqueSettings": { "warp": { "privateKey": "...", "publicKey": "...", "address": ["172.16.0.2/32"] } }'),
+    ("masque-warp-private-key-invalid", E,
+     "warp privateKey is not a P-256 key",
+     "warp privateKey 不是 P-256 密钥",
+     "warp privateKey must be the device P-256 (secp256r1) private key in PEM or base64 (PKCS#8 or SEC 1); this value does not decode to one, so the mTLS client certificate cannot be generated.",
+     "Paste the P-256 private key from a MASQUE-capable WARP registration, whole and unmodified.",
+     "warp privateKey 必须是设备 P-256（secp256r1）私钥，PEM 或 base64 形式（PKCS#8 或 SEC 1）；这个值解不出这样的密钥，mTLS 客户端证书生成不了。",
+     "把支持 MASQUE 的 WARP 注册得到的 P-256 私钥完整原样粘贴过来。",
+     '"warp": { "privateKey": "MHcCAQEE...", "address": ["172.16.0.2/32"] }'),
+    ("masque-warp-wireguard-key", E,
+     "warp privateKey looks like a WireGuard key",
+     "warp privateKey 看起来是 WireGuard 密钥",
+     "This is a 32-byte base64 key, the WireGuard/Curve25519 shape. MASQUE WARP needs a P-256 (secp256r1) device key; wgcf/warp-reg WireGuard keys cannot be used here (official WARP page).",
+     "Register the device with a MASQUE-capable method and use its P-256 privateKey instead.",
+     "这是 32 字节 base64 密钥，是 WireGuard/Curve25519 的形态。MASQUE WARP 需要 P-256（secp256r1）设备密钥；wgcf/warp-reg 生成的 WireGuard 密钥在这里用不了（官方 WARP 页）。",
+     "用支持 MASQUE 的方式注册设备，改用它的 P-256 privateKey。",
+     '"warp": { "privateKey": "MHcCAQEE...", "address": ["172.16.0.2/32"] }'),
+    ("masque-warp-public-key-invalid", E,
+     "warp publicKey is not a P-256 public key",
+     "warp publicKey 不是 P-256 公钥",
+     "warp publicKey must be the P-256 SubjectPublicKeyInfo of the MASQUE endpoint certificate, in PEM or base64; the server certificate is pinned to it, and this value does not decode to one.",
+     "Read the endpoint certificate public key (openssl s_client ... | openssl x509 -pubkey) and paste it whole.",
+     "warp publicKey 必须是 MASQUE 端点证书的 P-256 SubjectPublicKeyInfo，PEM 或 base64 形式；服务器证书靠它固定，这个值解不出这样的公钥。",
+     "读出端点证书公钥（openssl s_client ... | openssl x509 -pubkey）完整粘贴过来。",
+     '"warp": { "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...", "address": ["172.16.0.2/32"] }'),
+    ("masque-warp-public-key-ignored", I,
+     "warp publicKey is ignored (certificate pinned another way)",
+     "warp publicKey 被忽略（证书已用别的方式固定）",
+     "When pinnedPeerCertSha256 or verifyPeerCertByName is set in tlsSettings, warp publicKey is ignored and the certificate is verified by those instead (official MASQUE page). Keeping a stale publicKey here misleads the next reader.",
+     "Remove publicKey, or remove the tlsSettings pin if you meant the publicKey pin to apply.",
+     "tlsSettings 里设置了 pinnedPeerCertSha256 或 verifyPeerCertByName 时，warp publicKey 会被忽略，证书改用那两个字段验证（官方 MASQUE 页）。留着过期的 publicKey 会误导后面看配置的人。",
+     "删掉 publicKey；或如果你本意是靠 publicKey 固定证书，就删掉 tlsSettings 里的固定字段。",
+     '"tlsSettings": { "serverName": "www.cloudflare.com", "pinnedPeerCertSha256": "..." }'),
+    ("masque-warp-address-shape", W,
+     "warp address is not a host address (/32 or /128)",
+     "warp address 不是主机地址（/32 或 /128）",
+     "warp address holds the addresses assigned to this device at registration (IPv4 /32, IPv6 /128); WARP does not assign addresses inside the tunnel, so a wider prefix is not the registered device address.",
+     "Use the exact registered addresses, e.g. 172.16.0.2/32 and the assigned /128.",
+     "warp address 是注册时分配给这台设备的地址（IPv4 /32、IPv6 /128）；WARP 不会在隧道内分配地址，更宽的前缀不是注册的设备地址。",
+     "用注册得到的确切地址，比如 172.16.0.2/32 和分配的 /128。",
+     '"warp": { "address": ["172.16.0.2/32", "2606:4700:110:8a36::2/128"] }'),
+    ("masque-warp-ech-rejected", W,
+     "ECH is set on a WARP MASQUE outbound (edge rejects ECH)",
+     "WARP MASQUE 出站开了 ECH（边缘节点拒绝 ECH）",
+     "The WARP masque edge does not support ECH and rejects it outright (official WARP page, tested: H2 reports ECH_REJECTED, H3 closes with ech_required), so this outbound will not connect.",
+     "Remove echConfigList from tlsSettings; to hide the name, change serverName instead.",
+     "WARP masque 边缘节点不支持 ECH，会直接拒绝（官方 WARP 页实测：H2 报 ECH_REJECTED，H3 以 ech_required 关闭），这个出站连不上。",
+     "删掉 tlsSettings 里的 echConfigList；想隐藏名字就改 serverName。",
+     '"tlsSettings": { "serverName": "consumer-masque.cloudflareclient.com", "alpn": ["h2"] }'),
+    ("masque-inbound-client-fields-ignored", W,
+     "Client-only masqueSettings fields on an inbound",
+     "客户端专属 masqueSettings 字段写在入站上",
+     "The inbound only uses path; host/user/pass/headers/warp are outbound-only (official MASQUE page) and are silently ignored here, which usually means a client config was copied to the server.",
+     "Keep only path in the inbound masqueSettings, and put the rest on the client outbound.",
+     "入站只用 path；host/user/pass/headers/warp 是出站专属（官方 MASQUE 页），写在这里会被静默忽略，通常是把客户端配置抄到了服务器。",
+     "入站 masqueSettings 只保留 path，其余放到客户端出站。",
+     '"masqueSettings": { "path": "/.well-known/masque/ip/{target}/{ipproto}/" }'),
+    ("masque-inbound-no-users", E,
+     "MASQUE inbound has no users (all connections rejected)",
+     "MASQUE 入站没有 users（所有连接都会被拒绝）",
+     "Every MASQUE tunnel must pass HTTP Basic authentication, and with no users all connections are rejected with 401 (official MASQUE inbound page).",
+     "Add at least one user with email and a strong pass, matching the client user/pass.",
+     "每个 MASQUE 隧道都必须通过 HTTP Basic 鉴权；没有 users 时所有连接都会被 401 拒绝（官方 MASQUE 入站页）。",
+     "至少加一个 user，email 和强 pass 与客户端 user/pass 一致。",
+     '"settings": { "users": [{ "email": "user@example.com", "pass": "..." }], "address": ["10.0.0.1/24"] }'),
+    ("masque-inbound-duplicate-user", E,
+     "MASQUE inbound user email is duplicated",
+     "MASQUE 入站 user email 重复",
+     "MASQUE user email (the Basic-auth username) must be unique case-insensitively (official MASQUE inbound page); duplicates make authentication and per-user statistics ambiguous.",
+     "Give each user a distinct email.",
+     "MASQUE user email（Basic 鉴权用户名）必须不分大小写唯一（官方 MASQUE 入站页）；重复会让鉴权和按用户统计分不清。",
+     "每个 user 用不同的 email。",
+     '"users": [{ "email": "alice@example.com", "pass": "..." }, { "email": "bob@example.com", "pass": "..." }]'),
+    ("masque-inbound-address-shape", E,
+     "MASQUE inbound address prefixes are invalid",
+     "MASQUE 入站 address 前缀不合法",
+     "address holds at most one IPv4 prefix and one IPv6 prefix, with prefix length at most 30 (IPv4) and 126 (IPv6) (official MASQUE inbound page); the remaining addresses are assigned to tunnels, so a /32 or /128 leaves nothing to assign.",
+     "Use one prefix per family, e.g. 10.0.0.1/24 and fd00::1/64.",
+     "address 最多一个 IPv4 前缀加一个 IPv6 前缀，前缀长度 IPv4 至多 30、IPv6 至多 126（官方 MASQUE 入站页）；剩余地址分配给隧道，/32 或 /128 没有地址可分。",
+     "每个地址族一个前缀，比如 10.0.0.1/24 和 fd00::1/64。",
+     '"settings": { "address": ["10.0.0.1/24", "fd00::1/64"], "mtu": 1280 }'),
+    ("masque-h2-quic-params-ignored", I,
+     "quicParams has no effect on MASQUE over HTTP/2",
+     "quicParams 对 HTTP/2 的 MASQUE 不起作用",
+     "With alpn containing h2 but not h3, the MASQUE outbound runs over HTTP/2/TCP and quicParams has no effect (official MASQUE page); the congestion tuning written here does nothing.",
+     "Remove quicParams, or add h3 to alpn if you meant HTTP/3/QUIC.",
+     "alpn 含 h2 不含 h3 时，MASQUE 出站走 HTTP/2/TCP，quicParams 不起作用（官方 MASQUE 页）；这里写的拥塞调优没有任何效果。",
+     "删掉 quicParams；或如果你本意是 HTTP/3/QUIC，就给 alpn 加上 h3。",
+     '"tlsSettings": { "alpn": ["h3"] }'),
+]
+
 ALLOWLISTS["stats"] = ()
 # Specs whose list must additionally be non-empty, and specs that are
 # required when the parent object exists.
@@ -2971,7 +3132,9 @@ _REQUIRED = {"vless-client-id-invalid", "vmess-client-id-invalid",
              "trojan-client-password-weak", "ss-client-password-weak",
              "ss-server-password-weak", "trojan-server-password-weak",
              "account-pass-weak",
-             "fm-salamander-password-weak"}
+             "fm-salamander-password-weak",
+             "masque-inbound-address-invalid",
+             "masque-outbound-port-invalid"}
 for _row in FIELD_SPECS:
     if _row[2] in _NONEMPTY:
         _row[5]["nonempty"] = True
@@ -3434,6 +3597,13 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                                    f"{base}.streamSettings"
                                    ".hysteriaSettings.masquerade",
                                    meta)
+                    if sub == "masqueSettings":
+                        warp = obj.get("warp")
+                        if isinstance(warp, dict):
+                            yield ("masque-warp", warp,
+                                   f"{base}.streamSettings"
+                                   ".masqueSettings.warp",
+                                   meta)
                     if sub == "finalmask":
                         for direction in ("tcp", "udp"):
                             for j, item in enumerate(
@@ -3696,6 +3866,10 @@ CONTEXT_TEMPLATES.update({
                                   "settings": _M}]},
     "hysteria-masquerade": {"outbounds": [{"protocol": "hysteria",
         "streamSettings": {"hysteriaSettings": {"masquerade": _M}}}]},
+    "masque-warp": {"outbounds": [{"protocol": "masque",
+        "settings": {"address": "162.159.198.2", "port": 443},
+        "streamSettings": {"method": "masque", "security": "tls",
+                           "masqueSettings": {"warp": _M}}}]},
     "finalmask-item": {"outbounds": [{"protocol": "vless",
         "streamSettings": {"finalmask": {"udp": [_M]}}}]},
     "quicParams": {"outbounds": [{"protocol": "vless",
@@ -4514,7 +4688,9 @@ _TRANSPORT_BLOCKS = {"tcp": ("tcpSettings", "rawSettings"),
                      "kcp": ("kcpSettings",),
                      "grpc": ("grpcSettings",),
                      "httpupgrade": ("httpupgradeSettings",),
-                     "xhttp": ("xhttpSettings",)}
+                     "xhttp": ("xhttpSettings",),
+                     "hysteria": ("hysteriaSettings",),
+                     "masque": ("masqueSettings",)}
 
 
 
@@ -4586,7 +4762,8 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
     expected = _TRANSPORT_BLOCKS.get(network, ())
     for block in ("tcpSettings", "rawSettings", "kcpSettings",
                   "wsSettings", "httpSettings", "grpcSettings",
-                  "httpupgradeSettings", "xhttpSettings"):
+                  "httpupgradeSettings", "xhttpSettings",
+                  "hysteriaSettings", "masqueSettings"):
         if isinstance(stream.get(block), dict) and \
                 expected and block not in expected:
             sink.cross("stream-settings-mismatch", f"{spath}.{block}",
@@ -4724,6 +4901,199 @@ _FINALMASK_TYPES = {
 }
 
 
+_EC_OID = bytes.fromhex("06072a8648ce3d0201")      # id-ecPublicKey
+_P256_OID = bytes.fromhex("06082a8648ce3d030107")  # prime256v1
+
+
+def _decode_key_material(value: Any) -> bytes | None:
+    """PEM or base64 (std/urlsafe, whitespace-tolerant) -> DER."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if "-----BEGIN" in text:
+        body = text.split("-----BEGIN", 1)[1]
+        body = body.split("-----", 1)[-1] if "-----" in body else ""
+        body = body.split("-----END", 1)[0]
+        # Drop PEM header lines (e.g. Proc-Type:) if present.
+        lines = [ln for ln in body.splitlines()
+                 if ":" not in ln]
+        text = "".join(lines)
+    compact = re.sub(r"\s+", "", text)
+    try:
+        return base64.b64decode(
+            compact.translate(str.maketrans("-_", "+/"))
+            + "=" * (-len(compact) % 4), validate=True)
+    except Exception:
+        return None
+
+
+def _is_p256_private(value: Any) -> bool:
+    der = _decode_key_material(value)
+    return bool(der) and der[:1] == b"\x30" and _P256_OID in der \
+        and len(der) >= 60
+
+
+def _is_p256_public(value: Any) -> bool:
+    der = _decode_key_material(value)
+    return bool(der) and der[:1] == b"\x30" and _EC_OID in der \
+        and _P256_OID in der and len(der) >= 59
+
+
+def _masque_path_template_ok(path: str) -> bool:
+    """Only {target}/{ipproto} variables (query forms allowed)."""
+    rest = path
+    while "{" in rest or "}" in rest:
+        start = rest.find("{")
+        end = rest.find("}")
+        if start < 0 or end < start:
+            return False
+        expr = rest[start + 1:end]
+        if "{" in expr or not expr.strip():
+            return False
+        expr = expr.lstrip("+/#;.?&=,!@|")
+        for name in expr.split(","):
+            base = name.strip().rstrip("*").split(":")[0]
+            if base not in ("target", "ipproto"):
+                return False
+        rest = rest[end + 1:]
+    return True
+
+
+def _cross_masque(sink, node, base, proto, stream, network, side):
+    """MASQUE/WARP semantics (official pages, checked 2026-12-17)."""
+    spath = f"{base}.streamSettings"
+    if stream and (proto == "masque") != (network == "masque"):
+        sink.cross("masque-transport-mismatch",
+                   f"{spath}.network", f"protocol={proto} "
+                   f"network={network}")
+    settings = node.get("settings")
+    settings = settings if isinstance(settings, dict) else None
+    if side == "inbounds" and proto == "masque" \
+            and settings is not None:
+        users = _clients(settings)
+        if not users:
+            sink.cross("masque-inbound-no-users",
+                       f"{base}.settings.users")
+        seen: set[str] = set()
+        for user in users:
+            email = (_scalar_str(user.get("email")) or "") \
+                .strip().lower()
+            if email and email in seen:
+                sink.cross("masque-inbound-duplicate-user",
+                           f"{base}.settings.users", email)
+                break
+            seen.add(email)
+        address = settings.get("address")
+        if isinstance(address, list):
+            families: dict[int, int] = {}
+            shape_bad = False
+            for entry in address:
+                if not isinstance(entry, str) or "/" not in entry:
+                    if isinstance(entry, str) and \
+                            _valid("ip", entry, {}):
+                        shape_bad = True
+                    continue
+                try:
+                    net = ipaddress.ip_network(entry, strict=False)
+                except ValueError:
+                    continue  # field-spec check reports it
+                families[net.version] = \
+                    families.get(net.version, 0) + 1
+                if net.prefixlen > (30 if net.version == 4 else 126):
+                    shape_bad = True
+            if shape_bad or any(n > 1 for n in families.values()):
+                sink.cross("masque-inbound-address-shape",
+                           f"{base}.settings.address")
+    masque = stream.get("masqueSettings")
+    if not isinstance(masque, dict):
+        return
+    mpath = f"{spath}.masqueSettings"
+    path = masque.get("path")
+    if isinstance(path, str) and path.startswith("/") and \
+            not _masque_path_template_ok(path):
+        sink.cross("masque-path-template-invalid", f"{mpath}.path")
+    host = masque.get("host")
+    if isinstance(host, str) and host and (
+            "://" in host or "/" in host
+            or any(c.isspace() for c in host)):
+        sink.cross("masque-host-not-authority", f"{mpath}.host")
+    headers = masque.get("headers")
+    if isinstance(headers, dict):
+        names = {str(k).lower() for k in headers}
+        forbidden = names & {"host", "capsule-protocol"}
+        if "authorization" in names and (
+                masque.get("user") or masque.get("pass")):
+            forbidden.add("authorization")
+        if forbidden:
+            sink.cross("masque-headers-forbidden",
+                       f"{mpath}.headers",
+                       ", ".join(sorted(forbidden)))
+    if side == "inbounds":
+        ignored = [k for k in ("host", "user", "pass", "headers",
+                               "warp")
+                   if masque.get(k) not in (None, "", {}, [])]
+        if ignored:
+            sink.cross("masque-inbound-client-fields-ignored",
+                       mpath, ", ".join(sorted(ignored)))
+        return
+    tls = stream.get("tlsSettings")
+    tls = tls if isinstance(tls, dict) else {}
+    alpn = [str(a) for a in tls.get("alpn") or []] \
+        if isinstance(tls.get("alpn"), list) else []
+    if "h2" in alpn and "h3" not in alpn:
+        finalmask = stream.get("finalmask")
+        if isinstance(finalmask, dict) and isinstance(
+                finalmask.get("quicParams"), dict) and \
+                finalmask["quicParams"]:
+            sink.cross("masque-h2-quic-params-ignored",
+                       f"{spath}.finalmask.quicParams")
+    warp = masque.get("warp")
+    if not isinstance(warp, dict):
+        return
+    wpath = f"{mpath}.warp"
+    if masque.get("user") or masque.get("pass"):
+        sink.cross("masque-warp-with-user-pass", mpath)
+    private_key = warp.get("privateKey")
+    if isinstance(private_key, str) and private_key.strip():
+        if _valid_key32(private_key):
+            sink.cross("masque-warp-wireguard-key",
+                       f"{wpath}.privateKey")
+        elif not _is_p256_private(private_key):
+            sink.cross("masque-warp-private-key-invalid",
+                       f"{wpath}.privateKey")
+    public_key = warp.get("publicKey")
+    if isinstance(public_key, str) and public_key.strip():
+        if tls.get("pinnedPeerCertSha256") or \
+                tls.get("verifyPeerCertByName"):
+            sink.cross("masque-warp-public-key-ignored",
+                       f"{wpath}.publicKey")
+        elif not _is_p256_public(public_key):
+            sink.cross("masque-warp-public-key-invalid",
+                       f"{wpath}.publicKey")
+    address = warp.get("address")
+    if isinstance(address, list):
+        shape_bad = False
+        for entry in address:
+            if not isinstance(entry, str):
+                continue
+            if "/" not in entry:
+                shape_bad = shape_bad or _valid("ip", entry, {})
+                continue
+            try:
+                net = ipaddress.ip_network(entry, strict=False)
+            except ValueError:
+                continue  # field-spec check reports it
+            if net.prefixlen != (32 if net.version == 4 else 128):
+                shape_bad = True
+        if shape_bad:
+            sink.cross("masque-warp-address-shape",
+                       f"{wpath}.address")
+    ech = tls.get("echConfigList")
+    if ech not in (None, "", []):
+        sink.cross("masque-warp-ech-rejected",
+                   f"{spath}.tlsSettings.echConfigList")
+
+
 def _cross_coverage(sink, cfg, inbounds, outbounds):
     """Coverage pass 2026-12-14 cross checks (env/geodata/masque/
     hysteria/finalmask)."""
@@ -4759,6 +5129,10 @@ def _cross_coverage(sink, cfg, inbounds, outbounds):
                 mux = node.get("mux")
                 if isinstance(mux, dict) and mux.get("enabled"):
                     sink.cross("masque-with-mux", f"{base}.mux")
+            if proto == "masque" or network == "masque" or \
+                    isinstance(stream.get("masqueSettings"), dict):
+                _cross_masque(sink, node, base, proto, stream,
+                              network, side)
             if network == "xdrive":
                 if proto != "vless":
                     sink.cross("xdrive-non-vless",

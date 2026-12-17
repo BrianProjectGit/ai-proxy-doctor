@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-17
+
+### Added: Xray MASQUE/WARP internals
+
+- `masqueSettings.warp` was dict-level only; now modelled against
+  the official MASQUE transport/inbound/outbound and WARP pages
+  (checked 2026-12-17): new `masque-warp` context (3 field-shape
+  checks + unknown-field INFO) and 16 semantic checks — protocol/
+  transport pairing, path template variables (only
+  `{target}`/`{ipproto}`), forbidden headers (Host/Capsule-Protocol,
+  Authorization with user/pass), host-as-URL, warp+user/pass
+  conflict, P-256 privateKey shape (PEM/base64 PKCS#8/SEC 1) with a
+  dedicated code for the common WireGuard-key mistake, SPKI
+  publicKey shape and its ignored-when-pinned case, warp address
+  /32+/128 shape, ECH rejected by the WARP edge, inbound
+  client-only fields ignored, inbound no-users (all 401),
+  duplicate user email (case-insensitive), inbound address prefix
+  shape (one per family, <=/30 and <=/126), and quicParams having
+  no effect over HTTP/2. Inbound `address` and outbound `port` are
+  now required when their settings object is present (officially
+  required). `hysteriaSettings`/`masqueSettings` blocks on the
+  wrong transport now also fire `stream-settings-mismatch`.
+  Registry 3,243 -> 3,263 (Xray 709 -> 729). New sample
+  `xray-masque-warp.json` (official-shape WARP outbound + MASQUE
+  inbound, throwaway P-256 pair), 0 findings.
+
 ## [0.29.0] - 2026-12-16
 
 ### Added: mihomo tlsmirror-opts internals + AmneziaWG version gates

@@ -1,0 +1,112 @@
+{
+    "inbounds": [
+        {
+            "listen": "127.0.0.1",
+            "port": 1080,
+            "protocol": "socks",
+            "tag": "socks-in"
+        },
+        {
+            "listen": "0.0.0.0",
+            "port": 8443,
+            "protocol": "masque",
+            "settings": {
+                "address": [
+                    "10.0.0.1/24",
+                    "fd00::1/64"
+                ],
+                "mtu": 1280,
+                "users": [
+                    {
+                        "email": "user@example.com",
+                        "level": 0,
+                        "pass": "fake-pass-123456"
+                    }
+                ]
+            },
+            "streamSettings": {
+                "masqueSettings": {
+                    "path": "/.well-known/masque/ip/{target}/{ipproto}/"
+                },
+                "method": "masque",
+                "security": "tls",
+                "tlsSettings": {
+                    "certificates": [
+                        {
+                            "certificateFile": "/etc/xray/cert.pem",
+                            "keyFile": "/etc/xray/key.pem"
+                        }
+                    ]
+                }
+            },
+            "tag": "masque-in"
+        }
+    ],
+    "log": {
+        "loglevel": "warning"
+    },
+    "outbounds": [
+        {
+            "protocol": "masque",
+            "settings": {
+                "address": "162.159.198.2",
+                "port": 443,
+                "remoteDNS": [
+                    "1.1.1.1",
+                    "2606:4700:4700::1111"
+                ]
+            },
+            "streamSettings": {
+                "finalmask": {
+                    "tcp": [
+                        {
+                            "settings": {
+                                "delays": [
+                                    "10-20"
+                                ],
+                                "lengths": [
+                                    "10-20"
+                                ],
+                                "packets": "tlshello"
+                            },
+                            "type": "fragment"
+                        }
+                    ]
+                },
+                "masqueSettings": {
+                    "warp": {
+                        "address": [
+                            "172.16.0.2/32",
+                            "2606:4700:110:8a36::2/128"
+                        ],
+                        "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgqQ8P9KvNeM5RySdMyaq/74Z8AVUOYbvlp2o2q6EaIXqhRANCAARUwabl8ptjRwNB7SYrZZlDfRNnjaUxyxtRY64a8Qv3kuvGU7qFTy7SH3ioXOw22iTt5uPGaZ8fU4jTy1zuPdAg",
+                        "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVMGm5fKbY0cDQe0mK2WZQ30TZ42lMcsbUWOuGvEL95LrxlO6hU8u0h94qFzsNtok7ebjxmmfH1OI08tc7j3QIA=="
+                    }
+                },
+                "method": "masque",
+                "security": "tls",
+                "tlsSettings": {
+                    "alpn": [
+                        "h2"
+                    ],
+                    "serverName": "consumer-masque.cloudflareclient.com"
+                }
+            },
+            "tag": "warp"
+        },
+        {
+            "protocol": "freedom",
+            "tag": "direct"
+        }
+    ],
+    "routing": {
+        "rules": [
+            {
+                "inboundTag": [
+                    "socks-in"
+                ],
+                "outboundTag": "warp"
+            }
+        ]
+    }
+}

@@ -508,3 +508,20 @@ WireGuard 页核实：修正与文档矛盾的 schema 类型猜测（h1-h4 接�
 样本 `mihomo-tlsmirror-amnezia.yaml` 零 tlsmirror/amnezia findings。
 剩余 mihomo 缺口：listener 完整字段、hosts/sub-rules/rule-anchor
 字段级规格、restls carrier script、zerotier orbit 子字段。
+
+### 2026-12-17 Xray MASQUE/WARP 内部建模（v0.30.0）
+
+官方 MASQUE 传输/入站/出站页与 WARP 页核实后补齐
+`masqueSettings.warp` 内部：此前只有 dict 级规格。新增
+`masque-warp` 上下文（3 条字段形状 + 未知字段 INFO）与 16 条
+语义检查（协议/传输配对、path 模板变量仅 {target}/{ipproto}、
+禁用请求头、host 写成 URL、warp 与 user/pass 冲突、P-256
+privateKey 形状含 WireGuard 密钥误用专码、SPKI publicKey
+形状及被 pin 覆盖时忽略、warp address /32+/128、WARP 边缘
+拒绝 ECH、入站客户端专属字段被忽略、入站无 users 全 401、
+user email 不分大小写重复、入站 address 前缀形状、HTTP/2 下
+quicParams 无效）。入站 address 与出站 port 在 settings 存在
+时改为必填（官方必填）。注册表 3,243 -> 3,263（Xray
+709 -> 729）。样本 `xray-masque-warp.json` 零 findings。
+剩余 Xray 缺口：sockopt happyEyeballs/customSockopt 内部、
+freedom fragment/noise/firewall 内部、xdriveSettings 内部。
