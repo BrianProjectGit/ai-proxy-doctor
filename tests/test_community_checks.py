@@ -182,6 +182,14 @@ TRIGGERS = {
                 "nameserver": ["https://1.1.1.1/dns-query"]},
         "tun": {"enable": True},
         "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/ipv6-disabled-tun": ({
+        "mixed-port": 7890, "ipv6": False,
+        "tun": {"enable": True},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/geox-url-github-direct": ({
+        "mixed-port": 7890,
+        "geox-url": {"geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat"},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
     "mihomo/log-level-hides-startup": ({
         "mixed-port": 7890, "log-level": "warning",
         "tun": {"enable": True},

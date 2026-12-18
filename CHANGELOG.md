@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.2] - 2026-12-18
+
+### Added: two checks from a normal-prompt config audit
+
+- Auditing a Gemini-generated mihomo Windows config (normal-user
+  prompt, no professional spec) exposed two doctor gaps, now info
+  checks with en+zh text and fixtures:
+  `mihomo/ipv6-disabled-tun` (ipv6: false seals IPv6 instead of
+  capturing it dual-stack) and `mihomo/geox-url-github-direct`
+  (geox-url straight from github.com; first geodata download can
+  fail and the core may not start).
+- Registry 3,274 -> 3,276.
+
 ## [0.32.1] - 2026-12-18
 
 ### Fixed: DNS fragment parameter parsing (external config audit)

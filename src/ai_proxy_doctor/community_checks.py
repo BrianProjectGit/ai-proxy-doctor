@@ -588,6 +588,49 @@ DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
         "让意图在后续编辑中不丢失；或者坚持每个 nameserver 都带标签。",
         "dns:\n  respect-rules: true"),
 
+    "mihomo/ipv6-disabled-tun": (
+        "info", "IPv6 disabled outright instead of captured",
+        "直接关掉 IPv6，而不是捕获分流",
+        "Top-level ipv6 is false with TUN enabled. Sealing IPv6 "
+        "does stop IPv6 leaks, but it is avoidance, not capture: "
+        "AAAA answers are suppressed, IPv6-only destinations break, "
+        "and dual-stack FakeIP split routing never happens. It is "
+        "a legitimate trade-off on a broken-IPv6 network; it is "
+        "not equivalent to dual-stack capture (Gemini-generated "
+        "config audit, 2026-12-18).",
+        "TUN 已启用但顶层 ipv6 为 false。封死 IPv6 确实能止住 "
+        "IPv6 泄漏，但这是回避不是捕获：AAAA 答案被抑制、纯 IPv6 "
+        "目标连不上、双栈 FakeIP 分流根本不发生。IPv6 本身坏掉"
+        "的网络上这是合理取捨；但它不等价于双栈捕获"
+        "（2026-12-18 Gemini 生成配置审计）。",
+        "Prefer ipv6: true with fake-ip-range6 (e.g. 2001:2::1/64) "
+        "and tun.inet6-address so IPv6 is captured and split like "
+        "IPv4; keep ipv6: false only as a deliberate seal.",
+        "优先 ipv6: true 加 fake-ip-range6（如 2001:2::1/64）和 "
+        "tun.inet6-address，让 IPv6 像 IPv4 一样被捕获分流；"
+        "ipv6: false 只作为有意的封死保留。",
+        "ipv6: true\ndns:\n  ipv6: true\n"
+        "  fake-ip-range6: 2001:2::1/64\ntun:\n"
+        "  inet6-address: [2001:2:0:1::1/126]"),
+    "mihomo/geox-url-github-direct": (
+        "info", "geox-url downloads straight from github.com",
+        "geox-url 直连 github.com 下载",
+        "geox-url points at github.com release downloads. On "
+        "networks where GitHub is throttled or blocked, the first "
+        "geodata download fails and the core may not start at all "
+        "(measured 2026-12-18: official mihomo -t failed when geo "
+        "data could not download). A mirror keeps first run "
+        "working; auto-update still applies.",
+        "geox-url 指向 github.com 的 release 下载。在 GitHub 被"
+        "限速或阻断的网络上，首次 geodata 下载会失败，核心可能"
+        "根本起不来（2026-12-18 实测：geo 数据下载失败时官方 "
+        "mihomo -t 直接失败）。用镜像保首次运行，自动更新照常。",
+        "Point geox-url at a reachable mirror (e.g. jsDelivr) or "
+        "pre-place geoip.dat/geosite.dat in the config directory.",
+        "把 geox-url 指向可达镜像（如 jsDelivr），或预先把 "
+        "geoip.dat/geosite.dat 放进配置目录。",
+        "geox-url:\n  geoip: https://cdn.jsdelivr.net/gh/"
+        "MetaCubeX/meta-rules-dat@release/geoip.dat"),
 }
 
 _SEV = {"error": "error", "warn": "warn", "info": "info"}
@@ -900,6 +943,11 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
                 if url.lower().startswith("http://"):
                     out.add("mihomo/provider-url-plaintext",
                             f"{section}.{name}.url")
+    if tun_on and cfg.get("ipv6") is False:
+        out.add("mihomo/ipv6-disabled-tun", "ipv6")
+    geox = cfg.get("geox-url") if isinstance(cfg.get("geox-url"), dict) else {}
+    if any("github.com" in str(v).lower() for v in geox.values()):
+        out.add("mihomo/geox-url-github-direct", "geox-url")
     return out.rows
 
 

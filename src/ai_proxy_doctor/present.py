@@ -3371,6 +3371,8 @@ SEVERITIES: dict[str, str] = {
     "mihomo/vision-quic-not-blocked": "info",
     "mihomo/reality-xray-compat": "info",
     "mihomo/respect-rules-implicit": "info",
+    "mihomo/ipv6-disabled-tun": "info",
+    "mihomo/geox-url-github-direct": "info",
     "mihomo/mode-direct": "warn",
     "mihomo/mode-global": "info",
     "mihomo/nameserver-policy-ruleset-undefined": "error",
