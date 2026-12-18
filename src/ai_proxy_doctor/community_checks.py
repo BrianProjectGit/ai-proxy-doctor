@@ -631,6 +631,48 @@ DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
         "geoip.dat/geosite.dat 放进配置目录。",
         "geox-url:\n  geoip: https://cdn.jsdelivr.net/gh/"
         "MetaCubeX/meta-rules-dat@release/geoip.dat"),
+    # --- external mining batch 1 (2026-12-18) -------------------------- #
+    "mihomo/group-empty-fallback-fail-open": (
+        "warn", "Provider group can silently fall back to direct",
+        "订阅组可能静默回退直连",
+        "This proxy group is filled from providers (use/filter) "
+        "but sets no empty-fallback. When the provider fetch "
+        "fails or the filter matches nothing, mihomo's default "
+        "empty-fallback is COMPATIBLE, a direct-type placeholder: "
+        "traffic meant for the proxy silently goes direct "
+        "instead of failing closed.",
+        "这个代理组靠订阅填充（use/filter）但没写 "
+        "empty-fallback。订阅拉取失败或过滤器一个节点都没匹配"
+        "时，mihomo 默认的 empty-fallback 是 COMPATIBLE，一个"
+        "直连型占位：本该走代理的流量会静默直连，而不是"
+        "失败关闭。",
+        "Set empty-fallback: REJECT so an empty group fails "
+        "closed, unless direct fallback is what you want.",
+        "写 empty-fallback: REJECT，让空组失败关闭；除非你"
+        "确实想要直连回退。",
+        "proxy-groups:\n  - name: PROXY\n    type: select\n"
+        "    use: [sub]\n    empty-fallback: REJECT"),
+    "mihomo/sniffer-fakeip-proxy-hostname": (
+        "warn", "Sniffer can re-resolve the proxy hostname to FakeIP",
+        "嗅探可能把代理主机名重解析成 FakeIP",
+        "Sniffer is on with override-destination not disabled "
+        "(it defaults to true) under fake-ip, and a proxy server "
+        "is a domain name that is not in fake-ip-filter or "
+        "sniffer skip-domain. After sniffing, the destination "
+        "hostname is re-resolved through the DNS pipeline and "
+        "can come back as a FakeIP, routing the proxy connection "
+        "into itself (mihomo#2740).",
+        "嗅探已开启、override-destination 没关（默认 true）、"
+        "且处于 fake-ip 模式，同时有代理服务器是域名且不在 "
+        "fake-ip-filter 或嗅探 skip-domain 里。嗅探后目标"
+        "主机名会经 DNS 管线重解析，可能拿回 FakeIP，把代理"
+        "连接路由回自己身上（mihomo#2740）。",
+        "Add proxy server hostnames to dns.fake-ip-filter or "
+        "sniffer.skip-domain, or set override-destination: false.",
+        "把代理服务器主机名加进 dns.fake-ip-filter 或嗅探 "
+        "skip-domain，或设 override-destination: false。",
+        "dns:\n  fake-ip-filter:\n    - \"node.example.com\"\n"
+        "# or: sniffer: { override-destination: false }"),
 }
 
 _SEV = {"error": "error", "warn": "warn", "info": "info"}
@@ -948,6 +990,30 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
     geox = cfg.get("geox-url") if isinstance(cfg.get("geox-url"), dict) else {}
     if any("github.com" in str(v).lower() for v in geox.values()):
         out.add("mihomo/geox-url-github-direct", "geox-url")
+    # External mining batch 1 (2026-12-18)
+    for i, group in enumerate(_dicts(cfg.get("proxy-groups"))):
+        if (group.get("use") or group.get("filter")) and \
+                not group.get("empty-fallback"):
+            out.add("mihomo/group-empty-fallback-fail-open",
+                    f"proxy-groups[{i}]",
+                    f"group '{group.get('name', i)}'.")
+    sniffer = cfg.get("sniffer") if isinstance(cfg.get("sniffer"), dict) \
+        else {}
+    if fake_mode and sniffer.get("enable") is True and \
+            sniffer.get("override-destination") is not False:
+        covered = {str(e).strip().lower().lstrip("+.")
+                   for e in _as_list(dns.get("fake-ip-filter"))}
+        covered |= {str(e).strip().lower().lstrip("+.")
+                    for e in _as_list(sniffer.get("skip-domain"))}
+        for i, proxy in enumerate(_dicts(cfg.get("proxies"))):
+            server = str(proxy.get("server", "") or "").strip().lower()
+            if server and _ip(server) is None and not any(
+                    server == c or server.endswith("." + c)
+                    for c in covered if c and "*" not in c):
+                out.add("mihomo/sniffer-fakeip-proxy-hostname",
+                        f"proxies[{i}].server",
+                        f"proxy '{proxy.get('name', i)}'.")
+                break
     return out.rows
 
 

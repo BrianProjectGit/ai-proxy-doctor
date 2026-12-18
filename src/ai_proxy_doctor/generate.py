@@ -2261,6 +2261,15 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         dns["fake-ip-range6"] = "2001:2::1/64"
         dns["fake-ip-filter"] = ["*.lan", "*.local", "*.home",
                                  "geosite:private"]
+        # Proxy server hostnames must resolve real: sniffer
+        # override-destination (default true) can otherwise
+        # re-resolve them to FakeIP and loop (mihomo#2740,
+        # external mining 2026-12-18).
+        for node in nodes:
+            host = node.server.strip().lower()
+            if host and not all(c.isdigit() or c in ".:"
+                                for c in host):
+                dns["fake-ip-filter"].append(host)
         if platform == "windows":
             # Windows NCSI needs real resolution or the tray shows
             # "no network" (external config audit 2026-12-18).

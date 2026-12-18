@@ -1,6 +1,6 @@
 # ai-proxy-doctor 样本与检查扩展调研（2026-12-14）
 
-> 目的：Chief 指出当前 215 条检查太少（sing-box 113、Hysteria2 32、WireGuard 21、TUIC 18、Xray 16、mihomo 15）。本文件汇总官方字段清单、样本配置来源、野外误配与候选新检查，作为扩充依据。仅调研，未改代码。示例全部脱敏（`example.com`、占位 UUID/密码），不含真实节点、订阅或凭据。
+> 目的：维护者指出当前 215 条检查太少（sing-box 113、Hysteria2 32、WireGuard 21、TUIC 18、Xray 16、mihomo 15）。本文件汇总官方字段清单、样本配置来源、野外误配与候选新检查，作为扩充依据。仅调研，未改代码。示例全部脱敏（`example.com`、占位 UUID/密码），不含真实节点、订阅或凭据。
 >
 > 候选新检查数量：mihomo 80、Xray 65、sing-box 36、Hysteria2 33、TUIC 32、WireGuard 34、Shadowsocks 22、V2Ray/VMess/VLESS 24，合计 326 条候选。落地原则：先做引用完整性与确定性错误（误报最低），再做组合兼容性、顺序语义，最后启发式风险（多为 warn/info）。每条检查须标注适用格式（原生服务端/原生客户端/mihomo/sing-box/分享链接），避免字段名跨格式误报；区分「当前版本非法 / 已弃用 / 合法但危险」。
 

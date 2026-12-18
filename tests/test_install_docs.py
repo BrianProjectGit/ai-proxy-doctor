@@ -26,8 +26,7 @@ class InstallDocsTest(unittest.TestCase):
             r"(pip|pipx|uvx|uv tool)\s+(install|run)\s+"
             r"(?<!ai-)" + OLD_NAME + r"\b")
         for name in DOCS + [str(p.relative_to(ROOT))
-                            for p in (ROOT / "docs").glob("*.md")
-                            if p.name != "AUDIT-20261215.md"]:
+                            for p in (ROOT / "docs").glob("*.md")]:
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIsNone(
                 pattern.search(text),
@@ -58,8 +57,7 @@ class InstallDocsTest(unittest.TestCase):
             r"convert|explain|diff|config)")
         for name in DOCS + ["examples/agent-workflow.md"] + [
                 str(p.relative_to(ROOT))
-                for p in (ROOT / "docs").glob("*.md")
-                if p.name != "AUDIT-20261215.md"]:
+                for p in (ROOT / "docs").glob("*.md")]:
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIsNone(pattern.search(text),
                               f"{name} still invokes the old command")

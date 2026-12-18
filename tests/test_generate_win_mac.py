@@ -12,7 +12,7 @@ from ai_proxy_doctor.generate import generate_and_verify, parse_link
 
 LINK = ("vless://00000000-0000-4000-8000-000000000001@example.com:443"
         "?encryption=none&flow=xtls-rprx-vision&security=reality"
-        "&sni=www.singtel.com&fp=chrome"
+        "&sni=www.example.com&fp=chrome"
         "&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         "&sid=0123456789abcdef&type=tcp#placeholder")
 

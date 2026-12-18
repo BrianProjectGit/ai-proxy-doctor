@@ -59,7 +59,7 @@ def sb(rules, final="proxy", exclude=None, dns_servers=None,
 
 APPLE_PROXY = {"domain_suffix": ["apple.com", "icloud.com"],
                "outbound": "proxy"}
-CHIEF_PATTERN = [
+MAINTAINER_PATTERN = [
     {"domain": ["cable.auth.com", "push.apple.com"],
      "outbound": "direct"},
     {"domain": ["cable.ua5v.com"], "outbound": "proxy"},
@@ -89,7 +89,7 @@ class RegistryTest(unittest.TestCase):
             self.assertIn("leak", classify(code))
 
     def test_apple_guidance_is_optional_not_forced(self):
-        # Chief correction: Apple-to-proxy is a personal-machine
+        # Maintainer correction: Apple-to-proxy is a personal-machine
         # choice, never a project default. Guidance stays info,
         # framed optional / decide-by-situation; only the TUN
         # intent-conflict is warn, and it recommends neither side.
@@ -184,8 +184,8 @@ class TunExcludeConflictTest(unittest.TestCase):
 
 
 class AppleSplitGuidanceTest(unittest.TestCase):
-    def test_chief_pattern_is_silent(self):
-        cfg = sb(copy.deepcopy(CHIEF_PATTERN))
+    def test_maintainer_pattern_is_silent(self):
+        cfg = sb(copy.deepcopy(MAINTAINER_PATTERN))
         got = codes(singbox_extra(cfg))
         for code in NEW_CODES:
             self.assertNotIn(code, got)
@@ -213,7 +213,7 @@ class AppleSplitGuidanceTest(unittest.TestCase):
         # later direct exception is shadowed; cable.auth.com is
         # not covered by that suffix, so its later exception still
         # takes effect and must not fire.
-        cfg = sb([dict(APPLE_PROXY)] + copy.deepcopy(CHIEF_PATTERN[:2]))
+        cfg = sb([dict(APPLE_PROXY)] + copy.deepcopy(MAINTAINER_PATTERN[:2]))
         got = codes(singbox_extra(cfg))
         self.assertNotIn("leak/singbox-apple-auth-no-direct-exception",
                          got)

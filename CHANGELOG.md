@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.3] - 2026-12-18
+
+### Added: two checks from external forum/issue mining (batch 1)
+
+- Mined GitHub issues (mihomo/sing-box/Xray), V2EX, HN and public
+  write-ups read-only; most cases were already covered. Two real
+  gaps, each manufactured locally and confirmed uncaught before the
+  fix, now warn checks with en+zh text and fixtures:
+  `mihomo/group-empty-fallback-fail-open` (provider group without
+  empty-fallback silently falls back to direct COMPATIBLE), and
+  `mihomo/sniffer-fakeip-proxy-hostname` (sniffer override-destination
+  can re-resolve the proxy hostname to FakeIP, mihomo#2740).
+- Generator now puts proxy server hostnames in fake-ip-filter;
+  - Registry 3,276 -> 3,278.
+- A third candidate (absent minClientVer as a default gate,
+  mihomo#3039) was disproven by local A/B kernel repro on Xray
+  26.11.9 + mihomo 1.19.35 (absent == "0.0.0"; explicit high value
+  does reject) and was not shipped.
+
 ## [0.32.2] - 2026-12-18
 
 ### Added: two checks from a normal-prompt config audit
@@ -42,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed: Windows/macOS generation now does TUN full capture
 
-- Field finding (Chief, 2026-12-18): `--platform windows|macos`
+- Field finding (2026-12-18): `--platform windows|macos`
   collapsed into the desktop mixed-inbound template, so generated
   split configs had no TUN (UDP/QUIC/STUN uncaptured) and the Win/mac
   outputs were byte-identical. Both cores now generate TUN +
@@ -292,7 +311,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.25.0] - 2026-12-15
 
-### Quantumult X UDP/IPv6 hardening (Chief approved)
+### Quantumult X UDP/IPv6 hardening (maintainer approved)
 
 - **Generator**: QX output now writes
   `fallback_udp_policy = reject` explicitly in `[general]`

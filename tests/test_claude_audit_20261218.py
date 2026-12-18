@@ -17,7 +17,7 @@ def _cfg(nameserver, fake_filter=None):
                      "server": "example.com", "port": 443,
                      "uuid": "00000000-0000-4000-8000-000000000001",
                      "tls": True, "flow": "xtls-rprx-vision",
-                     "servername": "www.singtel.com",
+                     "servername": "www.example.com",
                      "reality-opts": {"public-key": "A" * 43,
                                       "short-id": "0123456789abcdef",
                                       "support-x25519mlkem768": True}}],

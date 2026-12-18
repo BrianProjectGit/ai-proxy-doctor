@@ -3373,6 +3373,8 @@ SEVERITIES: dict[str, str] = {
     "mihomo/respect-rules-implicit": "info",
     "mihomo/ipv6-disabled-tun": "info",
     "mihomo/geox-url-github-direct": "info",
+    "mihomo/group-empty-fallback-fail-open": "warn",
+    "mihomo/sniffer-fakeip-proxy-hostname": "warn",
     "mihomo/mode-direct": "warn",
     "mihomo/mode-global": "info",
     "mihomo/nameserver-policy-ruleset-undefined": "error",
