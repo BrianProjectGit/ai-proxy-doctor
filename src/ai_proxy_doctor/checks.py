@@ -82,7 +82,7 @@ class Finding:
     example: str = ""
     detail: str = ""
     params: tuple[tuple[str, str], ...] = ()
-    # Evidence grade A-D for hardening (leak/censor) findings,
+    # Evidence grade A-D for hardening (leak/robust) findings,
     # '' when the check is not evidence-graded.  Additive output
     # field; see hardening.evidence_grade.
     evidence_grade: str = ""

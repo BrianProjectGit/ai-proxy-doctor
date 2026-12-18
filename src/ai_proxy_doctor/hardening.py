@@ -875,7 +875,7 @@ _def("leak/shadowsocks-tcp-only-udp-leak", "info",
 # --------------------------------------------------------------------------- #
 # Protocol-robustness: protocol detectability (all cores)
 # --------------------------------------------------------------------------- #
-_def("censor/plain-vless-vmess-no-tls", "warn",
+_def("robust/plain-vless-vmess-no-tls", "warn",
      "VLESS/VMess without TLS or Reality (easy to fingerprint)",
      "VLESS/VMess 没有 TLS 或 Reality（易被指纹识别）",
      "This node speaks VLESS/VMess with no TLS/Reality layer. The "
@@ -890,7 +890,7 @@ _def("censor/plain-vless-vmess-no-tls", "warn",
      "把节点放在 TLS/Reality 后面（或 ws/grpc/xhttp over TLS 这类"
      "CDN 友好传输）。",
      '"tls": { "enabled": true, "server_name": "www.example.com" }')
-_def("censor/vmess-legacy-alterid", "warn",
+_def("robust/vmess-legacy-alterid", "warn",
      "VMess legacy alterId > 0 (old, fingerprintable, weaker)",
      "VMess 旧式 alterId > 0（老旧、易指纹、更弱）",
      "alterId above 0 selects legacy VMess (MD5-based auth, no AEAD "
@@ -901,7 +901,7 @@ _def("censor/vmess-legacy-alterid", "warn",
      "Set alterId 0 on client and server (VMess AEAD).",
      "客户端和服务端都把 alterId 设为 0（VMess AEAD）。",
      '"alter_id": 0')
-_def("censor/vmess-security-none", "warn",
+_def("robust/vmess-security-none", "warn",
      "VMess security is 'none' (payload not encrypted)",
      "VMess security 是 none（载荷不加密）",
      "VMess security none disables payload encryption. Without an "
@@ -913,7 +913,7 @@ _def("censor/vmess-security-none", "warn",
      "TLS.",
      "security 用 auto/aes-128-gcm/chacha20-poly1305，或套 TLS。",
      '"security": "auto"')
-_def("censor/ss-non-aead-cipher", "warn",
+_def("robust/ss-non-aead-cipher", "warn",
      "Shadowsocks cipher is not AEAD (detectable, malleable)",
      "Shadowsocks 加密不是 AEAD（可探测、可篡改）",
      "This Shadowsocks method is a legacy stream cipher (cfb/ctr/"
@@ -928,7 +928,7 @@ _def("censor/ss-non-aead-cipher", "warn",
      "两端都换成 aes-256-gcm、chacha20-ietf-poly1305 或 2022-blake3 "
      "方法。",
      '"method": "2022-blake3-aes-256-gcm"')
-_def("censor/ss-no-plugin-obfs", "info",
+_def("robust/ss-no-plugin-obfs", "info",
      "Plain Shadowsocks with no obfuscation plugin",
      "裸 Shadowsocks 没有混淆插件",
      "Shadowsocks without a plugin (obfs/v2ray-plugin) is random-"
@@ -943,7 +943,7 @@ _def("censor/ss-no-plugin-obfs", "info",
      "Reality/Hysteria2.",
      "考虑带 TLS 的 v2ray-plugin/obfs，或迁移到 Reality/Hysteria2。",
      '"plugin": "v2ray-plugin", "plugin_opts": "tls;host=example.com"')
-_def("censor/trojan-weak-password", "warn",
+_def("robust/trojan-weak-password", "warn",
      "Trojan password is short/weak (active-probing target)",
      "Trojan 密码短/弱（主动探测目标）",
      "Trojan's only credential is this password, and Trojan servers "
@@ -954,11 +954,11 @@ _def("censor/trojan-weak-password", "warn",
      "Use a long random password (16+ chars) unique to this node.",
      "用长随机密码（16 字符以上），且只用于这个节点。",
      '"password": "<long-random-password>"')
-_def("censor/unusual-port-tls", "info",
+_def("robust/unusual-port-tls", "info",
      "TLS node on an unusual port",
      "TLS 节点在不常见端口",
      "This TLS/Reality node listens on a port that rarely carries "
-     "HTTPS. Censors and ISPs score 'TLS on a weird port to a "
+     "HTTPS. Middleboxes and ISPs score 'TLS on a weird port to a "
      "residential/datacenter IP' as suspicious; 443 (and common "
      "alt-HTTPS ports) blend in best.",
      "这个 TLS/Reality 节点监听的端口很少跑 HTTPS。网络中间设备和运营商会"
@@ -967,7 +967,7 @@ _def("censor/unusual-port-tls", "info",
      "Prefer port 443 for TLS/Reality nodes where possible.",
      "TLS/Reality 节点尽量用 443 端口。",
      '"server_port": 443')
-_def("censor/reality-dest-ip", "warn",
+_def("robust/reality-dest-ip", "warn",
      "Reality dest/handshake is an IP, not a real site name",
      "Reality dest/handshake 是 IP，不是真实站点名",
      "Reality camouflage works by borrowing a real site's TLS "
@@ -982,7 +982,7 @@ _def("censor/reality-dest-ip", "warn",
      "443。",
      '"dest": "www.example.com:443",\n'
      '"serverNames": ["www.example.com"]')
-_def("censor/reality-dest-port-not-443", "info",
+_def("robust/reality-dest-port-not-443", "info",
      "Reality dest port is not 443",
      "Reality dest 端口不是 443",
      "The Reality dest/handshake target is not on port 443. Real "
@@ -993,7 +993,7 @@ _def("censor/reality-dest-port-not-443", "info",
      "Point dest at the site's 443 port.",
      "dest 指向该站点的 443 端口。",
      '"dest": "www.example.com:443"')
-_def("censor/reality-short-id-empty", "info",
+_def("robust/reality-short-id-empty", "info",
      "Reality shortId is empty/all-zero",
      "Reality shortId 为空/全零",
      "An empty or all-zero shortId is accepted by some servers but "
@@ -1005,7 +1005,7 @@ _def("censor/reality-short-id-empty", "info",
      "clients.",
      "服务端和客户端都设随机 shortId（十六进制，最多 16 字符）。",
      '"short_id": "0123456789abcdef"')
-_def("censor/reality-sni-mismatch", "warn",
+_def("robust/reality-sni-mismatch", "warn",
      "Reality SNI does not match the camouflage site",
      "Reality SNI 与回落站点不匹配",
      "The client's TLS server_name/SNI is not the Reality dest site "
@@ -1017,7 +1017,7 @@ _def("censor/reality-sni-mismatch", "warn",
      "Set SNI/server_name exactly to a dest serverName.",
      "SNI/server_name 精确设为 dest 的某个 serverName。",
      '"server_name": "www.example.com"')
-_def("censor/utls-fingerprint-unusual", "info",
+_def("robust/utls-fingerprint-unusual", "info",
      "uTLS fingerprint is unusual (random/360/qq/unsafe)",
      "uTLS 指纹不常见（random/360/qq/unsafe）",
      "This uTLS fingerprint choice stands out: random/randomized "
@@ -1033,7 +1033,7 @@ _def("censor/utls-fingerprint-unusual", "info",
      "browser where possible.",
      "用 chrome（或 firefox）指纹，尽量与你的真实浏览器一致。",
      '"utls": { "enabled": true, "fingerprint": "chrome" }')
-_def("censor/tls-min-version-old", "warn",
+_def("robust/tls-min-version-old", "warn",
      "TLS minimum version allows TLS 1.0/1.1",
      "TLS 最低版本允许 TLS 1.0/1.1",
      "min_version/minVersion allows TLS 1.0 or 1.1. Browsers dropped "
@@ -1044,7 +1044,7 @@ _def("censor/tls-min-version-old", "warn",
      "Require TLS 1.2 minimum (1.3 where both ends support it).",
      "最低要求 TLS 1.2（两端支持时用 1.3）。",
      '"min_version": "1.2"')
-_def("censor/tls-weak-cipher-suites", "warn",
+_def("robust/tls-weak-cipher-suites", "warn",
      "Weak TLS cipher suites are configured",
      "配置了弱 TLS 密码套件",
      "cipher_suites includes RC4/3DES/DES/NULL/EXPORT or static-RSA "
@@ -1056,7 +1056,7 @@ _def("censor/tls-weak-cipher-suites", "warn",
      "list only ECDHE+AEAD suites.",
      "去掉 cipher_suites 用 TLS 1.3 默认，或只列 ECDHE+AEAD 套件。",
      '"min_version": "1.3"')
-_def("censor/alpn-transport-mismatch", "warn",
+_def("robust/alpn-transport-mismatch", "warn",
      "ALPN does not match the transport (grpc needs h2)",
      "ALPN 与传输不匹配（grpc 需要 h2）",
      "The ALPN list does not fit the transport: gRPC needs h2, "
@@ -1068,10 +1068,10 @@ _def("censor/alpn-transport-mismatch", "warn",
      "Set alpn to match: grpc -> [h2], ws -> [http/1.1].",
      "ALPN 按传输设置：grpc 用 [h2]，ws 用 [http/1.1]。",
      '"alpn": ["h2"]')
-_def("censor/ws-path-root", "info",
+_def("robust/ws-path-root", "info",
      "WebSocket path is '/' (default-looking)",
      "WebSocket 路径是 '/'（看起来像默认）",
-     "The ws path is the root '/'. Scanners and censors probe "
+     "The ws path is the root '/'. Scanners and middleboxes probe "
      "default paths first; a random-looking path is one more thing "
      "an active prober must guess.",
      "ws 路径是根 '/'。扫描器和流量分类设备先探测默认路径；随机-looking "
@@ -1079,7 +1079,7 @@ _def("censor/ws-path-root", "info",
      "Use a long random ws path on server and clients.",
      "服务端和客户端都用长随机 ws 路径。",
      '"path": "/<random-path>"')
-_def("censor/grpc-service-name-default", "info",
+_def("robust/grpc-service-name-default", "info",
      "gRPC serviceName is empty/default-looking",
      "gRPC serviceName 为空/像默认",
      "The gRPC serviceName is empty or a guessable default. It is "
@@ -1089,7 +1089,7 @@ _def("censor/grpc-service-name-default", "info",
      "Set a random serviceName on both ends.",
      "两端都设随机 serviceName。",
      '"serviceName": "<random-name>"')
-_def("censor/disable-sni", "info",
+_def("robust/disable-sni", "info",
      "SNI is disabled (unusual handshake)",
      "SNI 被禁用（握手不寻常）",
      "disable_sni sends no server name. Almost all real HTTPS sends "
@@ -1100,7 +1100,7 @@ _def("censor/disable-sni", "info",
      "Send a plausible SNI (the real dest/site name) instead.",
      "改为发送合理的 SNI（真实 dest/站点名）。",
      '"server_name": "www.example.com"')
-_def("censor/ech-query-plaintext-dns", "info",
+_def("robust/ech-query-plaintext-dns", "info",
      "ECH is on but its config is fetched via plaintext DNS",
      "ECH 开着但其配置经明文 DNS 获取",
      "ECH encrypts the ClientHello SNI, but the ECH config is "
@@ -1112,7 +1112,7 @@ _def("censor/ech-query-plaintext-dns", "info",
      "in the config.",
      "经代理用 DoH 获取 ECH 配置，或在配置里固定 ech.config。",
      '"ech": { "enabled": true, "config": ["<ech-config>"] }')
-_def("censor/multiplex-no-padding", "info",
+_def("robust/multiplex-no-padding", "info",
      "Multiplexing without padding (packet sizes leak patterns)",
      "多路复用没有填充（包大小泄漏模式）",
      "Multiplexing (mux/smux) is on without padding. Stream frame "
@@ -1124,7 +1124,7 @@ _def("censor/multiplex-no-padding", "info",
      "trade-off for performance.",
      "核心支持时开启 mux 填充，或接受性能取舍。",
      '"multiplex": { "enabled": true, "padding": true }')
-_def("censor/shadowtls-old-version", "warn",
+_def("robust/shadowtls-old-version", "warn",
      "ShadowTLS version 1/2 (old, probeable)",
      "ShadowTLS 版本 1/2（老旧、可探测）",
      "ShadowTLS v1/v2 have known active-probing weaknesses; v3 "
@@ -1135,7 +1135,7 @@ _def("censor/shadowtls-old-version", "warn",
      "Use ShadowTLS version 3 on both ends.",
      "两端都用 ShadowTLS 版本 3。",
      '"version": 3')
-_def("censor/hysteria2-no-obfs", "info",
+_def("robust/hysteria2-no-obfs", "info",
      "Hysteria2 without obfuscation (QUIC shape visible)",
      "Hysteria2 没有混淆（QUIC 形态可见）",
      "Hysteria2 without obfs (salamander/gecko) looks like QUIC to "
@@ -1149,7 +1149,7 @@ _def("censor/hysteria2-no-obfs", "info",
      "若你的网络针对 QUIC，两端开启 obfs salamander 并用强密码。",
      "obfs:\n  type: salamander\n  salamander:\n"
      "    password: <strong-password>")
-_def("censor/hysteria2-no-masquerade", "info",
+_def("robust/hysteria2-no-masquerade", "info",
      "Hysteria2 server has no masquerade (probes see a dead end)",
      "Hysteria2 服务端没有回落响应（探测看到死胡同）",
      "Without masquerade, unauthenticated probes to this Hysteria2 "
@@ -1164,7 +1164,7 @@ _def("censor/hysteria2-no-masquerade", "info",
      "在服务端配置 masquerade（代理到真实站点，或 file/string）。",
      "masquerade:\n  type: proxy\n  proxy:\n"
      "    url: https://www.example.com\n    rewriteHost: true")
-_def("censor/hysteria2-masquerade-weak", "info",
+_def("robust/hysteria2-masquerade-weak", "info",
      "Hysteria2 masquerade is a static string/file (thin cover)",
      "Hysteria2 回落响应是静态字符串/文件（掩护单薄）",
      "A string/file masquerade answers every probe with the same "
@@ -1177,7 +1177,7 @@ _def("censor/hysteria2-masquerade-weak", "info",
      "优先 masquerade type proxy 到你控制的真实站点或合理的公共站点。",
      "masquerade:\n  type: proxy\n  proxy:\n"
      "    url: https://www.example.com")
-_def("censor/hysteria2-no-port-hopping", "info",
+_def("robust/hysteria2-no-port-hopping", "info",
      "Hysteria2 client does not use port hopping",
      "Hysteria2 客户端没有端口跳跃",
      "The client targets a single UDP port. Networks that throttle "
@@ -1189,7 +1189,7 @@ _def("censor/hysteria2-no-port-hopping", "info",
      "hop-interval on the client.",
      "服务端配置监听端口范围，客户端配置 ports/hop-interval。",
      "server: example.com:20000-30000")
-_def("censor/hysteria2-brutal-fixed-bandwidth", "info",
+_def("robust/hysteria2-brutal-fixed-bandwidth", "info",
      "Fixed brutal bandwidth declared (traffic shape signal)",
      "声明了固定 brutal 带宽（流量形态信号）",
      "Declaring fixed up/down bandwidth makes Hysteria2 send at a "
@@ -1200,7 +1200,7 @@ _def("censor/hysteria2-brutal-fixed-bandwidth", "info",
      "Declare realistic bandwidth, or leave it unset for BBR.",
      "声明真实带宽，或不填用 BBR。",
      "bandwidth:\n  up: 50 mbps\n  down: 200 mbps")
-_def("censor/tuic-zero-rtt", "info",
+_def("robust/tuic-zero-rtt", "info",
      "TUIC zero-RTT enabled (replay + fingerprint surface)",
      "TUIC zero-RTT 开启（重放+指纹面）",
      "Zero-RTT/reduce-rtt lets early data be replayed and changes "
@@ -1211,14 +1211,14 @@ _def("censor/tuic-zero-rtt", "info",
      "Disable zero-RTT unless latency is critical.",
      "除非延迟至关重要，否则关掉 zero-RTT。",
      '"zero_rtt_handshake": false')
-_def("censor/wireguard-plain-fingerprint", "info",
+_def("robust/wireguard-plain-fingerprint", "info",
      "Plain WireGuard is trivially fingerprinted",
      "裸 WireGuard 极易被指纹识别",
      "WireGuard's handshake has a fixed, well-known packet shape; "
-     "censors identify and block it by signature alone, no "
+     "middleboxes identify and block it by signature alone, no "
      "decryption needed. This is a protocol property, not a "
      "misconfiguration -- but know it before relying on WG in a "
-     "censored network.",
+     "restricted network.",
      "WireGuard 握手有固定、广为人知的包形态；流量分类设备仅凭签名就能"
      "识别阻断，无需解密。这是协议属性，不是配置错误——但在受限"
      "网络依赖 WG 前要知道。",
@@ -1227,18 +1227,18 @@ _def("censor/wireguard-plain-fingerprint", "info",
      "给 WireGuard 套混淆（udp2raw/wstunnel/AmneziaWG 式），或在"
      "指纹重要处用 Reality/Hysteria2。",
      "# wrap: udp2raw / wstunnel, or switch protocol")
-_def("censor/wireguard-default-port", "info",
+_def("robust/wireguard-default-port", "info",
      "WireGuard endpoint uses default port 51820",
      "WireGuard 端点使用默认端口 51820",
      "Port 51820 is WireGuard's default and a first place scanners "
-     "and censors look. Changing it does not hide the handshake, "
+     "and middleboxes look. Changing it does not hide the handshake, "
      "but avoids the cheapest blocklists.",
      "51820 是 WireGuard 默认端口，扫描器和流量分类设备先看这里。换端口"
      "藏不住握手，但能避开最廉价的阻断名单。",
      "Use a non-default UDP port (e.g. 443/udp where allowed).",
      "用非默认 UDP 端口（如允许时 443/udp）。",
      "Endpoint = example.com:443")
-_def("censor/wireguard-no-preshared-key", "info",
+_def("robust/wireguard-no-preshared-key", "info",
      "WireGuard peer has no PresharedKey",
      "WireGuard 对端没有 PresharedKey",
      "Without a PresharedKey, WireGuard relies only on Curve25519. "
@@ -1250,7 +1250,7 @@ _def("censor/wireguard-no-preshared-key", "info",
      "both ends.",
      "每个对端生成 PresharedKey（wg genpsk），两端都设置。",
      "PresharedKey = <base64-key>")
-_def("censor/xray-fragment-weak-params", "info",
+_def("robust/xray-fragment-weak-params", "info",
      "Fragment parameters look ineffective",
      "Fragment 参数看起来无效",
      "Fragment length is large or interval is 0: the ClientHello "
@@ -1266,7 +1266,7 @@ _def("censor/xray-fragment-weak-params", "info",
      "sockopt 开 tcpNoDelay。",
      '"fragment": { "packets": "tlshello", "length": "10-20",\n'
      '  "interval": "10-20" }')
-_def("censor/xray-kcp-no-header-obfs", "info",
+_def("robust/xray-kcp-no-header-obfs", "info",
      "mKCP without header obfuscation",
      "mKCP 没有头部混淆",
      "KCP header type none leaves a recognizable UDP shape. "
@@ -1278,7 +1278,7 @@ _def("censor/xray-kcp-no-header-obfs", "info",
      "两端都设 kcpSettings header type 和随机 seed。",
      '"kcpSettings": { "header": { "type": "srtp" },\n'
      '  "seed": "<random>" }')
-_def("censor/xray-quic-security-none", "warn",
+_def("robust/xray-quic-security-none", "warn",
      "QUIC transport security is none",
      "QUIC 传输 security 是 none",
      "QUIC streamSettings security none removes the TLS layer QUIC "
@@ -1290,7 +1290,7 @@ _def("censor/xray-quic-security-none", "warn",
      "QUIC 传输用 security tls 并设真实 serverName。",
      '"security": "tls", "tlsSettings":\n'
      '  { "serverName": "www.example.com" }')
-_def("censor/cdn-host-mismatch", "info",
+_def("robust/cdn-host-mismatch", "info",
      "Transport Host does not match SNI (CDN-unfriendly)",
      "传输 Host 与 SNI 不匹配（对 CDN 不友好）",
      "The ws/http Host header differs from the TLS SNI. CDNs route "
@@ -1301,7 +1301,7 @@ _def("censor/cdn-host-mismatch", "info",
      "Align Host, SNI and the CDN hostname.",
      "让 Host、SNI 和 CDN 主机名一致。",
      '"headers": { "Host": "www.example.com" }')
-_def("censor/http-proxy-plaintext-node", "warn",
+_def("robust/http-proxy-plaintext-node", "warn",
      "Node is a plaintext HTTP/SOCKS proxy to a public server",
      "节点是连到公共服务器的明文 HTTP/SOCKS 代理",
      "This node is plain http/socks to a remote server: credentials "
@@ -1405,20 +1405,20 @@ def _check_tls_shape(out: list, tls: dict, path: str,
     if not tls:
         return
     if _tls_old_min(tls.get("min_version") or tls.get("minVersion")):
-        out.append(("censor/tls-min-version-old", path, ""))
+        out.append(("robust/tls-min-version-old", path, ""))
     if _weak_ciphers(tls.get("cipher_suites") or tls.get("cipherSuites")):
-        out.append(("censor/tls-weak-cipher-suites", path, ""))
+        out.append(("robust/tls-weak-cipher-suites", path, ""))
     utls = _d(tls.get("utls"))
     fp = _s(utls.get("fingerprint") or tls.get("fingerprint"))
     if fp in _UNUSUAL_FP:
-        out.append(("censor/utls-fingerprint-unusual", path, fp))
+        out.append(("robust/utls-fingerprint-unusual", path, fp))
     if tls.get("disable_sni") is True:
-        out.append(("censor/disable-sni", path, ""))
+        out.append(("robust/disable-sni", path, ""))
     alpn = [_s(a) for a in _as_list(tls.get("alpn"))]
     if transport == "grpc" and alpn and "h2" not in alpn:
-        out.append(("censor/alpn-transport-mismatch", path, "grpc"))
+        out.append(("robust/alpn-transport-mismatch", path, "grpc"))
     if transport in ("ws", "websocket", "httpupgrade") and alpn == ["h2"]:
-        out.append(("censor/alpn-transport-mismatch", path, transport))
+        out.append(("robust/alpn-transport-mismatch", path, transport))
 
 
 def _check_reality_client(out: list, tls: dict, path: str) -> None:
@@ -1427,7 +1427,7 @@ def _check_reality_client(out: list, tls: dict, path: str) -> None:
         return
     short_id = reality.get("short_id")
     if isinstance(short_id, str) and short_id.strip("0") == "":
-        out.append(("censor/reality-short-id-empty", path, ""))
+        out.append(("robust/reality-short-id-empty", path, ""))
 
 
 # --------------------------------------------------------------------------- #
@@ -1940,32 +1940,32 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
                             path, ""))
         if typ in ("vless", "vmess") and ob.get("server") and \
                 not tls.get("enabled"):
-            out.append(("censor/plain-vless-vmess-no-tls", path, typ))
+            out.append(("robust/plain-vless-vmess-no-tls", path, typ))
         if typ == "vmess":
             if isinstance(ob.get("alter_id"), int) and ob["alter_id"] > 0:
-                out.append(("censor/vmess-legacy-alterid", path, ""))
+                out.append(("robust/vmess-legacy-alterid", path, ""))
             if _s(ob.get("security")) == "none" and not tls.get("enabled"):
-                out.append(("censor/vmess-security-none", path, ""))
+                out.append(("robust/vmess-security-none", path, ""))
         if typ == "shadowsocks":
             if _ss_non_aead(str(ob.get("method") or "")):
-                out.append(("censor/ss-non-aead-cipher", path,
+                out.append(("robust/ss-non-aead-cipher", path,
                             str(ob.get("method"))))
             if not ob.get("plugin"):
-                out.append(("censor/ss-no-plugin-obfs", path, ""))
+                out.append(("robust/ss-no-plugin-obfs", path, ""))
         if typ == "trojan" and _weak_password(ob.get("password")):
-            out.append(("censor/trojan-weak-password", path, ""))
+            out.append(("robust/trojan-weak-password", path, ""))
         if typ == "shadowtls" and ob.get("version") in (1, 2):
-            out.append(("censor/shadowtls-old-version", path, ""))
+            out.append(("robust/shadowtls-old-version", path, ""))
         if typ == "hysteria2" and not _d(ob.get("obfs")).get("type"):
-            out.append(("censor/hysteria2-no-obfs", path, ""))
+            out.append(("robust/hysteria2-no-obfs", path, ""))
         if typ == "tuic" and ob.get("zero_rtt_handshake") is True:
-            out.append(("censor/tuic-zero-rtt", path, ""))
+            out.append(("robust/tuic-zero-rtt", path, ""))
         if typ in ("http", "socks") and ob.get("server") and not (
                 _is_ip(ob.get("server")) and ipaddress.ip_address(
                     str(ob.get("server"))).is_private):
-            out.append(("censor/http-proxy-plaintext-node", path, typ))
+            out.append(("robust/http-proxy-plaintext-node", path, typ))
         if tls.get("enabled") and _unusual_tls_port(ob.get("server_port")):
-            out.append(("censor/unusual-port-tls", path,
+            out.append(("robust/unusual-port-tls", path,
                         str(ob.get("server_port"))))
         _check_tls_shape(out, tls, path + ".tls", ttype)
         _check_reality_client(out, tls, path + ".tls")
@@ -1974,25 +1974,25 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
             # client SNI is the camouflage name by construction; only
             # flag when it is an IP literal.
             if _is_ip(tls.get("server_name")):
-                out.append(("censor/reality-sni-mismatch", path, ""))
+                out.append(("robust/reality-sni-mismatch", path, ""))
         ech = _d(tls.get("ech"))
         if ech.get("enabled") and not ech.get("config") and \
                 not ech.get("config_path"):
-            out.append(("censor/ech-query-plaintext-dns", path, ""))
+            out.append(("robust/ech-query-plaintext-dns", path, ""))
         mux = _d(ob.get("multiplex"))
         if mux.get("enabled") and mux.get("padding") is not True:
-            out.append(("censor/multiplex-no-padding", path, ""))
+            out.append(("robust/multiplex-no-padding", path, ""))
         if ttype in ("ws", "httpupgrade"):
             if str(transport.get("path") or "/") == "/":
-                out.append(("censor/ws-path-root", path, ""))
+                out.append(("robust/ws-path-root", path, ""))
             host = _s(_d(transport.get("headers")).get("Host")
                       or _d(transport.get("headers")).get("host"))
             sni = _s(tls.get("server_name"))
             if host and sni and host != sni:
-                out.append(("censor/cdn-host-mismatch", path, ""))
+                out.append(("robust/cdn-host-mismatch", path, ""))
         if ttype == "grpc" and not str(
                 transport.get("service_name") or "").strip():
-            out.append(("censor/grpc-service-name-default", path, ""))
+            out.append(("robust/grpc-service-name-default", path, ""))
 
     for i, ib in enumerate(inbounds):
         tls = _d(ib.get("tls"))
@@ -2001,15 +2001,15 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
             handshake = _d(reality.get("handshake"))
             server = handshake.get("server")
             if server and _is_ip(server):
-                out.append(("censor/reality-dest-ip", f"inbounds[{i}]", ""))
+                out.append(("robust/reality-dest-ip", f"inbounds[{i}]", ""))
             port = handshake.get("server_port")
             if isinstance(port, int) and port != 443:
-                out.append(("censor/reality-dest-port-not-443",
+                out.append(("robust/reality-dest-port-not-443",
                             f"inbounds[{i}]", str(port)))
             sni = _s(tls.get("server_name"))
             if sni and server and not _is_ip(server) and \
                     sni != _s(server):
-                out.append(("censor/reality-sni-mismatch",
+                out.append(("robust/reality-sni-mismatch",
                             f"inbounds[{i}]", ""))
     return out
 
@@ -2175,66 +2175,66 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
         if typ in ("vless", "vmess") and p.get("server") and \
                 p.get("tls") is not True and \
                 not _d(p.get("reality-opts")):
-            out.append(("censor/plain-vless-vmess-no-tls", path, typ))
+            out.append(("robust/plain-vless-vmess-no-tls", path, typ))
         if typ == "vmess":
             if isinstance(p.get("alterId"), int) and p["alterId"] > 0:
-                out.append(("censor/vmess-legacy-alterid", path, ""))
+                out.append(("robust/vmess-legacy-alterid", path, ""))
             if _s(p.get("cipher")) == "none" and p.get("tls") is not True:
-                out.append(("censor/vmess-security-none", path, ""))
+                out.append(("robust/vmess-security-none", path, ""))
         if typ == "ss":
             if _ss_non_aead(str(p.get("cipher") or "")):
-                out.append(("censor/ss-non-aead-cipher", path,
+                out.append(("robust/ss-non-aead-cipher", path,
                             str(p.get("cipher"))))
             if not p.get("plugin"):
-                out.append(("censor/ss-no-plugin-obfs", path, ""))
+                out.append(("robust/ss-no-plugin-obfs", path, ""))
         if typ == "trojan" and _weak_password(p.get("password")):
-            out.append(("censor/trojan-weak-password", path, ""))
+            out.append(("robust/trojan-weak-password", path, ""))
         if typ == "hysteria2" and not p.get("obfs"):
-            out.append(("censor/hysteria2-no-obfs", path, ""))
+            out.append(("robust/hysteria2-no-obfs", path, ""))
         if typ == "tuic" and p.get("reduce-rtt") is True:
-            out.append(("censor/tuic-zero-rtt", path, ""))
+            out.append(("robust/tuic-zero-rtt", path, ""))
         if typ == "wireguard":
-            out.append(("censor/wireguard-plain-fingerprint", path, ""))
+            out.append(("robust/wireguard-plain-fingerprint", path, ""))
             if p.get("port") == 51820:
-                out.append(("censor/wireguard-default-port", path, ""))
+                out.append(("robust/wireguard-default-port", path, ""))
             if not p.get("pre-shared-key"):
-                out.append(("censor/wireguard-no-preshared-key", path, ""))
+                out.append(("robust/wireguard-no-preshared-key", path, ""))
         if typ in ("http", "socks5") and p.get("server") and \
                 not (_is_ip(p.get("server")) and ipaddress.ip_address(
                     str(p.get("server"))).is_private):
-            out.append(("censor/http-proxy-plaintext-node", path, typ))
+            out.append(("robust/http-proxy-plaintext-node", path, typ))
         if p.get("tls") is True and _unusual_tls_port(p.get("port")):
-            out.append(("censor/unusual-port-tls", path, str(p.get("port"))))
+            out.append(("robust/unusual-port-tls", path, str(p.get("port"))))
         fp = _s(p.get("client-fingerprint"))
         if fp in _UNUSUAL_FP:
-            out.append(("censor/utls-fingerprint-unusual", path, fp))
+            out.append(("robust/utls-fingerprint-unusual", path, fp))
         reality = _d(p.get("reality-opts"))
         if reality:
             sid = reality.get("short-id")
             if isinstance(sid, str) and sid.strip("0") == "":
-                out.append(("censor/reality-short-id-empty", path, ""))
+                out.append(("robust/reality-short-id-empty", path, ""))
             sni = _s(p.get("servername") or p.get("sni"))
             if sni and _is_ip(sni):
-                out.append(("censor/reality-sni-mismatch", path, ""))
+                out.append(("robust/reality-sni-mismatch", path, ""))
         network = _s(p.get("network"))
         alpn = [_s(a) for a in _as_list(p.get("alpn"))]
         if network == "grpc" and alpn and "h2" not in alpn:
-            out.append(("censor/alpn-transport-mismatch", path, "grpc"))
+            out.append(("robust/alpn-transport-mismatch", path, "grpc"))
         if network in ("ws", "") and _d(p.get("ws-opts")):
             ws = _d(p.get("ws-opts"))
             if str(ws.get("path") or "/") == "/":
-                out.append(("censor/ws-path-root", path, ""))
+                out.append(("robust/ws-path-root", path, ""))
             host = _s(_d(ws.get("headers")).get("Host")
                       or _d(ws.get("headers")).get("host"))
             sni = _s(p.get("servername") or p.get("sni"))
             if host and sni and host != sni:
-                out.append(("censor/cdn-host-mismatch", path, ""))
+                out.append(("robust/cdn-host-mismatch", path, ""))
         if network == "grpc" and not str(
                 _d(p.get("grpc-opts")).get("grpc-service-name") or "").strip():
-            out.append(("censor/grpc-service-name-default", path, ""))
+            out.append(("robust/grpc-service-name-default", path, ""))
         smux = _d(p.get("smux"))
         if smux.get("enabled") and smux.get("padding") is not True:
-            out.append(("censor/multiplex-no-padding", path, ""))
+            out.append(("robust/multiplex-no-padding", path, ""))
     return out
 
 
@@ -2301,71 +2301,71 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
         settings = _d(ob.get("settings"))
         if proto in ("vless", "vmess") and security in ("", "none") and \
                 any(v.get("address") for v in _dicts(settings.get("vnext"))):
-            out.append(("censor/plain-vless-vmess-no-tls", path, proto))
+            out.append(("robust/plain-vless-vmess-no-tls", path, proto))
         if proto == "vmess":
             for vnext in _dicts(settings.get("vnext")):
                 for user in _dicts(vnext.get("users")):
                     if isinstance(user.get("alterId"), int) and \
                             user["alterId"] > 0:
-                        out.append(("censor/vmess-legacy-alterid", path, ""))
+                        out.append(("robust/vmess-legacy-alterid", path, ""))
                     if _s(user.get("security")) == "none" and \
                             security in ("", "none"):
-                        out.append(("censor/vmess-security-none", path, ""))
+                        out.append(("robust/vmess-security-none", path, ""))
         if proto == "shadowsocks":
             for server in _dicts(settings.get("servers")):
                 if _ss_non_aead(str(server.get("method") or "")):
-                    out.append(("censor/ss-non-aead-cipher", path,
+                    out.append(("robust/ss-non-aead-cipher", path,
                                 str(server.get("method"))))
         if proto == "trojan":
             for server in _dicts(settings.get("servers")):
                 if _weak_password(server.get("password")):
-                    out.append(("censor/trojan-weak-password", path, ""))
+                    out.append(("robust/trojan-weak-password", path, ""))
         if proto in ("http", "socks"):
             for server in _dicts(settings.get("servers")):
                 addr = server.get("address")
                 if addr and not (_is_ip(addr) and ipaddress.ip_address(
                         str(addr)).is_private):
-                    out.append(("censor/http-proxy-plaintext-node",
+                    out.append(("robust/http-proxy-plaintext-node",
                                 path, proto))
         if proto == "wireguard":
-            out.append(("censor/wireguard-plain-fingerprint", path, ""))
+            out.append(("robust/wireguard-plain-fingerprint", path, ""))
         if security == "reality":
             reality = _d(stream.get("realitySettings"))
             sid = reality.get("shortId")
             if isinstance(sid, str) and sid.strip("0") == "":
-                out.append(("censor/reality-short-id-empty", path, ""))
+                out.append(("robust/reality-short-id-empty", path, ""))
             sni = _s(reality.get("serverName"))
             if sni and _is_ip(sni):
-                out.append(("censor/reality-sni-mismatch", path, ""))
+                out.append(("robust/reality-sni-mismatch", path, ""))
             fp = _s(reality.get("fingerprint"))
             if fp in _UNUSUAL_FP:
-                out.append(("censor/utls-fingerprint-unusual", path, fp))
+                out.append(("robust/utls-fingerprint-unusual", path, fp))
         tls = _d(stream.get("tlsSettings"))
         if tls:
             if _tls_old_min(tls.get("minVersion")):
-                out.append(("censor/tls-min-version-old", path, ""))
+                out.append(("robust/tls-min-version-old", path, ""))
             if _weak_ciphers(tls.get("cipherSuites")):
-                out.append(("censor/tls-weak-cipher-suites", path, ""))
+                out.append(("robust/tls-weak-cipher-suites", path, ""))
             fp = _s(tls.get("fingerprint"))
             if fp in _UNUSUAL_FP:
-                out.append(("censor/utls-fingerprint-unusual", path, fp))
+                out.append(("robust/utls-fingerprint-unusual", path, fp))
             alpn = [_s(a) for a in _as_list(tls.get("alpn"))]
             if network == "grpc" and alpn and "h2" not in alpn:
-                out.append(("censor/alpn-transport-mismatch", path, "grpc"))
+                out.append(("robust/alpn-transport-mismatch", path, "grpc"))
         if network == "ws":
             ws = _d(stream.get("wsSettings"))
             if str(ws.get("path") or "/") == "/":
-                out.append(("censor/ws-path-root", path, ""))
+                out.append(("robust/ws-path-root", path, ""))
             host = _s(_d(ws.get("headers")).get("Host")
                       or _d(ws.get("headers")).get("host"))
             sni = _s(tls.get("serverName")
                      or _d(stream.get("realitySettings")).get("serverName"))
             if host and sni and host != sni:
-                out.append(("censor/cdn-host-mismatch", path, ""))
+                out.append(("robust/cdn-host-mismatch", path, ""))
         if network == "grpc" and not str(
                 _d(stream.get("grpcSettings")).get("serviceName")
                 or "").strip():
-            out.append(("censor/grpc-service-name-default", path, ""))
+            out.append(("robust/grpc-service-name-default", path, ""))
         if network == "kcp":
             kcp = _d(stream.get("kcpSettings"))
             # FinalMask UDP masks replace kcp header obfuscation.
@@ -2373,22 +2373,22 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
             has_udp_mask = bool(_dicts(fm.get("udp")))
             if not has_udp_mask and _s(
                     _d(kcp.get("header")).get("type")) in ("", "none"):
-                out.append(("censor/xray-kcp-no-header-obfs", path, ""))
+                out.append(("robust/xray-kcp-no-header-obfs", path, ""))
         if network == "quic" and security in ("", "none"):
-            out.append(("censor/xray-quic-security-none", path, ""))
+            out.append(("robust/xray-quic-security-none", path, ""))
         fragment = _d(settings.get("fragment"))
         if fragment:
             length = str(fragment.get("length") or "")
             interval = str(fragment.get("interval") or "")
             nums = [int(n) for n in re.findall(r"\d+", length)]
             if (nums and min(nums) > 100) or interval in ("0", "0-0"):
-                out.append(("censor/xray-fragment-weak-params", path, ""))
+                out.append(("robust/xray-fragment-weak-params", path, ""))
         mux = _d(ob.get("mux"))
         if mux.get("enabled") and mux.get("padding") is not True:
             # Xray mux has no padding field in older versions; only
             # flag when the field exists and is off.
             if "padding" in mux:
-                out.append(("censor/multiplex-no-padding", path, ""))
+                out.append(("robust/multiplex-no-padding", path, ""))
     # Server-side Reality dest checks (inbounds)
     for i, ib in enumerate(_dicts(cfg.get("inbounds"))):
         stream = _d(ib.get("streamSettings"))
@@ -2399,13 +2399,13 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
         if dest:
             host, _, port = dest.rpartition(":")
             if _is_ip(host or dest):
-                out.append(("censor/reality-dest-ip", f"inbounds[{i}]", ""))
+                out.append(("robust/reality-dest-ip", f"inbounds[{i}]", ""))
             if port.isdigit() and int(port) != 443:
-                out.append(("censor/reality-dest-port-not-443",
+                out.append(("robust/reality-dest-port-not-443",
                             f"inbounds[{i}]", port))
             names = [_s(n) for n in _as_list(reality.get("serverNames"))]
             if host and names and _s(host) not in names:
-                out.append(("censor/reality-sni-mismatch",
+                out.append(("robust/reality-sni-mismatch",
                             f"inbounds[{i}]", ""))
     return out
 
@@ -2417,11 +2417,11 @@ def hy2_extra(cfg: dict, is_client: bool) -> list[tuple[str, str, str]]:
     out: list[tuple[str, str, str]] = []
     if is_client:
         if not _d(cfg.get("obfs")).get("type"):
-            out.append(("censor/hysteria2-no-obfs", "obfs", ""))
+            out.append(("robust/hysteria2-no-obfs", "obfs", ""))
         server = str(cfg.get("server") or "")
         if server and not re.search(r":\d+-\d+", server) and \
                 not cfg.get("ports"):
-            out.append(("censor/hysteria2-no-port-hopping", "server", ""))
+            out.append(("robust/hysteria2-no-port-hopping", "server", ""))
         socks5 = _d(cfg.get("socks5"))
         if socks5.get("disableUDP") is True:
             out.append(("leak/hysteria2-socks5-udp-disabled", "socks5", ""))
@@ -2433,17 +2433,17 @@ def hy2_extra(cfg: dict, is_client: bool) -> list[tuple[str, str, str]]:
                                 f"tun.route.{key}", str(excl)))
         bw = _d(cfg.get("bandwidth"))
         if bw.get("up") and bw.get("down"):
-            out.append(("censor/hysteria2-brutal-fixed-bandwidth",
+            out.append(("robust/hysteria2-brutal-fixed-bandwidth",
                         "bandwidth", ""))
     else:
         masq = _d(cfg.get("masquerade"))
         if not masq.get("type"):
-            out.append(("censor/hysteria2-no-masquerade", "masquerade", ""))
+            out.append(("robust/hysteria2-no-masquerade", "masquerade", ""))
         elif _s(masq.get("type")) in ("string", "file"):
-            out.append(("censor/hysteria2-masquerade-weak",
+            out.append(("robust/hysteria2-masquerade-weak",
                         "masquerade", str(masq.get("type"))))
         if not _d(cfg.get("obfs")).get("type"):
-            out.append(("censor/hysteria2-no-obfs", "obfs", ""))
+            out.append(("robust/hysteria2-no-obfs", "obfs", ""))
     return out
 
 
@@ -2451,7 +2451,7 @@ def tuic_extra(cfg: dict, is_client: bool) -> list[tuple[str, str, str]]:
     out: list[tuple[str, str, str]] = []
     if cfg.get("zero_rtt_handshake") is True or \
             cfg.get("reduce_rtt") is True:
-        out.append(("censor/tuic-zero-rtt", "zero_rtt_handshake", ""))
+        out.append(("robust/tuic-zero-rtt", "zero_rtt_handshake", ""))
     if _s(cfg.get("udp_relay_mode")) == "quic":
         out.append(("leak/tuic-udp-relay-quic", "udp_relay_mode", ""))
     return out
@@ -2459,7 +2459,7 @@ def tuic_extra(cfg: dict, is_client: bool) -> list[tuple[str, str, str]]:
 
 def wg_extra(iface: dict, peers: list[dict]) -> list[tuple[str, str, str]]:
     out: list[tuple[str, str, str]] = []
-    out.append(("censor/wireguard-plain-fingerprint", "Interface", ""))
+    out.append(("robust/wireguard-plain-fingerprint", "Interface", ""))
     dns = [str(x).strip() for x in str(iface.get("DNS") or "").split(",")
            if x.strip()]
     for entry in dns:
@@ -2469,10 +2469,10 @@ def wg_extra(iface: dict, peers: list[dict]) -> list[tuple[str, str, str]]:
     for i, peer in enumerate(peers):
         endpoint = str(peer.get("Endpoint") or "")
         if endpoint.endswith(":51820"):
-            out.append(("censor/wireguard-default-port",
+            out.append(("robust/wireguard-default-port",
                         f"Peer[{i}]", ""))
         if endpoint and not peer.get("PresharedKey"):
-            out.append(("censor/wireguard-no-preshared-key",
+            out.append(("robust/wireguard-no-preshared-key",
                         f"Peer[{i}]", ""))
         allowed = [x.strip() for x in
                    str(peer.get("AllowedIPs") or "").split(",") if x.strip()]
@@ -2489,9 +2489,9 @@ def ss_extra(cfg: dict) -> list[tuple[str, str, str]]:
         path = f"servers[{i}]" if cfg.get("servers") else ""
         method = str(server.get("method") or "")
         if _ss_non_aead(method):
-            out.append(("censor/ss-non-aead-cipher", path, method))
+            out.append(("robust/ss-non-aead-cipher", path, method))
         if not server.get("plugin"):
-            out.append(("censor/ss-no-plugin-obfs", path, ""))
+            out.append(("robust/ss-no-plugin-obfs", path, ""))
         if _s(server.get("mode") or cfg.get("mode")) == "tcp_only":
             out.append(("leak/shadowsocks-tcp-only-udp-leak", path, ""))
     return out
@@ -2508,8 +2508,8 @@ _LEAK_KEYWORDS = (
     "quic-not-blocked", "bootstrap", "resolver", "nameserver",
     "fallback", "respect-rules", "process-direct", "geoip",
 )
-_CENSOR_KEYWORDS = (
-    "censor", "reality", "utls", "fingerprint", "fragment", "obfs",
+_ROBUST_KEYWORDS = (
+    "robust", "reality", "utls", "fingerprint", "fragment", "obfs",
     "masquerade", "cipher", "aead", "vmess", "vless", "trojan",
     "shadowtls", "wireguard-plain", "port-hop", "brutal", "mux",
     "smux", "padding", "alpn", "disable-sni", "weak", "insecure",
@@ -2524,13 +2524,13 @@ def classify(code: str) -> set[str]:
     cats: set[str] = set()
     if code.startswith("leak/"):
         cats.add("leak")
-    if code.startswith("censor/"):
-        cats.add("censorship")
+    if code.startswith("robust/"):
+        cats.add("robustness")
     low = code.lower()
     if any(k in low for k in _LEAK_KEYWORDS):
         cats.add("leak")
-    if any(k in low for k in _CENSOR_KEYWORDS):
-        cats.add("censorship")
+    if any(k in low for k in _ROBUST_KEYWORDS):
+        cats.add("robustness")
     return cats
 
 
@@ -2545,7 +2545,7 @@ def sub_scores(findings) -> dict[str, int]:
     """
     weights = {"error": 15, "warn": 5, "info": 1}
     seen: set[tuple[str, str]] = set()
-    penalty = {"leak": 0, "censorship": 0}
+    penalty = {"leak": 0, "robustness": 0}
     for f in findings:
         sev = f.severity.value if hasattr(f.severity, "value") \
             else str(f.severity)
@@ -2563,7 +2563,7 @@ def sub_scores(findings) -> dict[str, int]:
 # code carries a grade so output wording can be weighed against its
 # evidence instead of treating all findings as equally proven
 # (audit 2026-12-15: "evidence grades dropped").  Defaults: leak/*
-# checks follow documented routing/DNS semantics (B); censor/*
+# checks follow documented routing/DNS semantics (B); robust/*
 # fingerprint claims are inference unless the protocol-robustness
 # research (docs/internal research notes (not published)) graded them
 # higher.  Overrides below are the exceptions; Apple split-routing
@@ -2601,41 +2601,41 @@ _EVIDENCE_OVERRIDES: dict[str, str] = {
     "leak/wireguard-dns-public-plaintext": "C",
     "leak/wireguard-split-dns-full": "C",
     "leak/shadowsocks-tcp-only-udp-leak": "C",
-    # censor: measurement literature (A) per research doc
-    "censor/plain-vless-vmess-no-tls": "A",
-    "censor/ss-no-plugin-obfs": "A",
-    "censor/wireguard-plain-fingerprint": "A",
-    # censor: official documentation (B)
-    "censor/vmess-legacy-alterid": "B",
-    "censor/vmess-security-none": "B",
-    "censor/ss-non-aead-cipher": "B",
-    "censor/reality-sni-mismatch": "B",
-    "censor/tls-min-version-old": "B",
-    "censor/tls-weak-cipher-suites": "B",
-    "censor/hysteria2-no-masquerade": "B",
-    "censor/tuic-zero-rtt": "B",
-    "censor/quic-security-none": "B",
-    "censor/http-proxy-plaintext-node": "B",
-    # censor: community consensus (C)
-    "censor/trojan-weak-password": "C",
-    "censor/unusual-port-tls": "C",
-    "censor/reality-dest-ip": "C",
-    "censor/reality-dest-port-not-443": "C",
-    "censor/reality-short-id-empty": "C",
-    "censor/utls-fingerprint-unusual": "C",
-    "censor/alpn-transport-mismatch": "C",
-    "censor/ws-path-root": "C",
-    "censor/grpc-service-name-default": "C",
-    "censor/disable-sni": "C",
-    "censor/ech-query-plaintext-dns": "C",
-    "censor/multiplex-no-padding": "C",
-    "censor/shadowtls-old-version": "C",
-    "censor/hysteria2-no-obfs": "C",
-    "censor/hysteria2-masquerade-weak": "C",
-    "censor/hysteria2-brutal-fixed-bandwidth": "C",
-    "censor/xray-fragment-weak-params": "C",
-    "censor/xray-kcp-no-header-obfs": "C",
-    "censor/wireguard-default-port": "C",
+    # robust: measurement literature (A) per research doc
+    "robust/plain-vless-vmess-no-tls": "A",
+    "robust/ss-no-plugin-obfs": "A",
+    "robust/wireguard-plain-fingerprint": "A",
+    # robust: official documentation (B)
+    "robust/vmess-legacy-alterid": "B",
+    "robust/vmess-security-none": "B",
+    "robust/ss-non-aead-cipher": "B",
+    "robust/reality-sni-mismatch": "B",
+    "robust/tls-min-version-old": "B",
+    "robust/tls-weak-cipher-suites": "B",
+    "robust/hysteria2-no-masquerade": "B",
+    "robust/tuic-zero-rtt": "B",
+    "robust/quic-security-none": "B",
+    "robust/http-proxy-plaintext-node": "B",
+    # robust: community consensus (C)
+    "robust/trojan-weak-password": "C",
+    "robust/unusual-port-tls": "C",
+    "robust/reality-dest-ip": "C",
+    "robust/reality-dest-port-not-443": "C",
+    "robust/reality-short-id-empty": "C",
+    "robust/utls-fingerprint-unusual": "C",
+    "robust/alpn-transport-mismatch": "C",
+    "robust/ws-path-root": "C",
+    "robust/grpc-service-name-default": "C",
+    "robust/disable-sni": "C",
+    "robust/ech-query-plaintext-dns": "C",
+    "robust/multiplex-no-padding": "C",
+    "robust/shadowtls-old-version": "C",
+    "robust/hysteria2-no-obfs": "C",
+    "robust/hysteria2-masquerade-weak": "C",
+    "robust/hysteria2-brutal-fixed-bandwidth": "C",
+    "robust/xray-fragment-weak-params": "C",
+    "robust/xray-kcp-no-header-obfs": "C",
+    "robust/wireguard-default-port": "C",
 }
 
 
@@ -2645,7 +2645,7 @@ def evidence_grade(code: str) -> str:
         return _EVIDENCE_OVERRIDES[code]
     if code.startswith("leak/"):
         return "B"
-    if code.startswith("censor/"):
+    if code.startswith("robust/"):
         return "D"
     return ""
 

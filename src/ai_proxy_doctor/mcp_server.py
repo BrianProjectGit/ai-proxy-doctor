@@ -59,7 +59,7 @@ _GENERATE_CORES = ("sing-box", "mihomo", "xray", "quantumultx",
                    "surge", "loon", "shadowrocket", "stash",
                    "egern")
 _PROFILES = ("split", "global", "minimal", "acl4ssr",
-             "robust", "anti-leak", "stealth")
+             "robust", "anti-leak")
 _PLATFORMS = ("ios", "android", "desktop", "windows", "macos",
               "linux", "router")
 
@@ -340,7 +340,7 @@ _PREFIX_CORE = {
     "shadowsocks": "shadowsocks", "v2ray": "v2ray",
     # Cross-core families keep their own name instead of inflating
     # the sing-box count (audit 2026-12-15).
-    "leak": "cross-core", "censor": "cross-core",
+    "leak": "cross-core", "robust": "cross-core",
     "client": "cross-core", "live": "cross-core",
     "clash": "mihomo",
 }
@@ -349,7 +349,7 @@ _CATALOG: dict[str, dict[str, Any]] | None = None
 
 def core_for_code(code: str) -> str:
     """Core a check code belongs to ('config/*' is shared -> sing-box
-    here, but list_checks includes it for every core; leak/censor/
+    here, but list_checks includes it for every core; leak/robust/
     client/live are cross-core)."""
     return _PREFIX_CORE.get(code.split("/", 1)[0], "sing-box")
 

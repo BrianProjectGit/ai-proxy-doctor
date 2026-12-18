@@ -28,7 +28,7 @@ Guarantees:
 | `ok` | bool | True when no errors (and no warnings under `--strict`) |
 | `source` | string | Config path as given (`"-"` for stdin) |
 | `score` | int | Health score 0–100 (−15/error, −5/warning, −1/info) |
-| `sub_scores` | object | Additive: `{"leak": int, "censorship": int}` leak-resistance / robustness 0–100, higher safer, same weights counted once per code (docs/ANTI-LEAK.md, docs/PROTOCOL-ROBUSTNESS.md) |
+| `sub_scores` | object | Additive: `{"leak": int, "robustness": int}` leak-resistance / robustness 0–100, higher safer, same weights counted once per code (docs/ANTI-LEAK.md, docs/PROTOCOL-ROBUSTNESS.md) |
 | `summary.errors` | int | Error count (after `--only`/`--ignore`/`--min-severity` filters) |
 | `summary.warnings` | int | Warning count |
 | `summary.info` | int | Info count |
@@ -48,7 +48,7 @@ Guarantees:
 | `fix` | string | Concrete instruction (may be `""` for info notes) |
 | `example` | string | Corrected JSON fragment to copy (may be `""`) |
 | `docs_url` | string | Additive: official/core or repo documentation for this code prefix |
-| `evidence_grade` | string | Additive: `A` measurement literature, `B` official docs, `C` community/observational, `D` inference for hardening (`leak/`/`censor/`) findings; `""` when the check is not evidence-graded |
+| `evidence_grade` | string | Additive: `A` measurement literature, `B` official docs, `C` community/observational, `D` inference for hardening (`leak/`/`robust/`) findings; `""` when the check is not evidence-graded |
 
 ### `summary.next_actions[]`
 

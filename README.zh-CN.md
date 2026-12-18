@@ -18,7 +18,7 @@
 - 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
 - 🧪 **适合 CI**：退出码 0 通过 / 1 有错误 / 2 读不了或参数不对
 - 📱 **懂客户端与平台**：42 个客户端、99 个客户端×平台指南组合，带证据等级（见下方诚实说明），`--platform/--client/--client-version` 检查与配套设置指南（`ai-proxy-doctor guide`）。文档：[docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md)
-- 🛡️ **防泄漏 + 协议形态**：92 条语义检查（`leak/`+`censor/`）、独立的防泄漏/协议形态子评分、生成器加固档案（`--profile robust|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/PROTOCOL-ROBUSTNESS.md](docs/PROTOCOL-ROBUSTNESS.md)
+- 🛡️ **防泄漏 + 协议形态**：92 条语义检查（`leak/`+`robust/`）、独立的防泄漏/协议形态子评分、生成器加固档案（`--profile robust|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/PROTOCOL-ROBUSTNESS.md](docs/PROTOCOL-ROBUSTNESS.md)
 - ⛏️ **检查来自真实故障**：新检查源于实地反馈与公开 issue/论坛挖掘，先在本机制造故障、用官方核心二进制复现，复现不了的外部说法不进检查（v0.32.3 就有一条被本地复现推翻后撤下）。发现结果带证据等级
 
 ## 安装
@@ -109,7 +109,7 @@ cat config.json | ai-proxy-doctor --format agent -
 
 ## 到底有多少检查？（诚实计数）
 
-注册表里有 **3,278 个发现代码**（mihomo 1,440，含 clash/*；Xray 729；sing-box 461；跨核心 leak/censor/client/live 153；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
+注册表里有 **3,278 个发现代码**（mihomo 1,440，含 clash/*；Xray 729；sing-box 461；跨核心 leak/robust/client/live 153；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
 这个数字需要分母：**3,278 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
@@ -144,7 +144,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.32.4（792 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现。未交付：intent 层（把普通人的一句话需求翻译成专业规格再生成——已设计，未实现）、GitHub Action/SARIF 输出、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.33.0（792 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现。未交付：intent 层（把普通人的一句话需求翻译成专业规格再生成——已设计，未实现）、GitHub Action/SARIF 输出、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

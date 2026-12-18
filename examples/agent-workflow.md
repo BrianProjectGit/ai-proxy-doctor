@@ -34,7 +34,7 @@ ai-proxy-doctor --format agent examples/bad-config.json
   "ok": false,
   "source": "examples/bad-config.json",
   "score": 0,
-  "sub_scores": { "leak": 0, "censorship": 54 },
+  "sub_scores": { "leak": 0, "robustness": 54 },
   "summary": {
     "errors": 25,
     "warnings": 20,
@@ -145,7 +145,7 @@ ai-proxy-doctor --format agent examples/good-config.json
   "ok": true,
   "source": "examples/good-config.json",
   "score": 95,
-  "sub_scores": { "leak": 96, "censorship": 99 },
+  "sub_scores": { "leak": 96, "robustness": 99 },
   "summary": { "errors": 0, "warnings": 0, "info": 5, "next_actions": [ "…" ] },
   "findings": [ "… 5 info findings, codes: dns/encrypted-via-direct, leak/singbox-quic-not-blocked, leak/singbox-stun-not-blocked, outbound/reality-mlkem-upstream, security/plaintext-secret …" ]
 }

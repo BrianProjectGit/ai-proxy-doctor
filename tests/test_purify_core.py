@@ -257,7 +257,7 @@ class DocsUrlTest(unittest.TestCase):
             self.assertIn("CLIENT-RULE-LISTS",
                           docs_url(f"{prefix}/anything"))
         self.assertIn("ANTI-LEAK", docs_url("leak/anything"))
-        self.assertIn("PROTOCOL-ROBUSTNESS", docs_url("censor/anything"))
+        self.assertIn("PROTOCOL-ROBUSTNESS", docs_url("robust/anything"))
 
     def test_unknown_prefix_falls_back_not_empty(self):
         self.assertTrue(docs_url("future-core/whatever")

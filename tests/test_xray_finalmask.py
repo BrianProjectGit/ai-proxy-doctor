@@ -136,7 +136,7 @@ class FinalMaskSettingsTest(unittest.TestCase):
         found = codes(cfg)
         self.assertNotIn("xray/kcp-tti-invalid", found)
         self.assertNotIn("xray/kcp-no-seed", found)
-        self.assertNotIn("censor/xray-kcp-no-header-obfs", found)
+        self.assertNotIn("robust/xray-kcp-no-header-obfs", found)
 
     def test_kcp_tti_outside_core_range_still_errors(self):
         cfg = cfg_with_mask(

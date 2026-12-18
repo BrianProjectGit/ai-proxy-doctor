@@ -314,7 +314,7 @@ class EvidenceGradeTest(unittest.TestCase):
         findings = audit_config(cfg, "sing-box")
         payload = agent_payload("x.json", findings, ok=True)
         graded = [f for f in payload["findings"]
-                  if f["code"].startswith(("leak/", "censor/"))]
+                  if f["code"].startswith(("leak/", "robust/"))]
         self.assertTrue(graded)
         for item in payload["findings"]:
             self.assertIn("evidence_grade", item)

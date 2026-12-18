@@ -1,7 +1,7 @@
 # 协议形态（Protocol Robustness）
 
 ai-proxy-doctor 的协议形态检查回答：**这个节点的线缆形态有多容易被识别、
-分类或主动探测**。检查代码以 `censor/` 为前缀（历史命名，属稳定 API，不随文档表述变更）。
+分类或主动探测**。检查代码以 `robust/` 为前缀。
 
 ## 分析模型（公开测量文献）
 
@@ -23,12 +23,12 @@ ai-proxy-doctor 的协议形态检查回答：**这个节点的线缆形态有�
 
 | 面 | 代表检查 |
 |---|---|
-| 裸协议 | `censor/plain-vless-vmess-no-tls`、`censor/vmess-legacy-alterid`、`censor/vmess-security-none`、`censor/ss-non-aead-cipher`、`censor/ss-no-plugin-obfs`、`censor/wireguard-plain-fingerprint` |
-| Reality 形态借用 | `censor/reality-dest-ip`、`censor/reality-dest-port-not-443`、`censor/reality-sni-mismatch`、`censor/reality-short-id-empty` |
-| TLS 形态 | `censor/tls-min-version-old`、`censor/tls-weak-cipher-suites`、`censor/utls-fingerprint-unusual`、`censor/disable-sni`、`censor/alpn-transport-mismatch`、`censor/ech-query-plaintext-dns` |
-| 传输形态 | `censor/ws-path-root`、`censor/grpc-service-name-default`、`censor/cdn-host-mismatch`、`censor/xray-kcp-no-header-obfs`、`censor/xray-quic-security-none`、`censor/multiplex-no-padding` |
-| QUIC 类 | `censor/hysteria2-no-obfs`、`censor/hysteria2-no-masquerade`、`censor/hysteria2-masquerade-weak`、`censor/hysteria2-no-port-hopping`、`censor/hysteria2-brutal-fixed-bandwidth`、`censor/tuic-zero-rtt` |
-| 凭证与端口 | `censor/trojan-weak-password`、`censor/unusual-port-tls`、`censor/wireguard-default-port`、`censor/wireguard-no-preshared-key`、`censor/shadowtls-old-version`、`censor/xray-fragment-weak-params` |
+| 裸协议 | `robust/plain-vless-vmess-no-tls`、`robust/vmess-legacy-alterid`、`robust/vmess-security-none`、`robust/ss-non-aead-cipher`、`robust/ss-no-plugin-obfs`、`robust/wireguard-plain-fingerprint` |
+| Reality 形态借用 | `robust/reality-dest-ip`、`robust/reality-dest-port-not-443`、`robust/reality-sni-mismatch`、`robust/reality-short-id-empty` |
+| TLS 形态 | `robust/tls-min-version-old`、`robust/tls-weak-cipher-suites`、`robust/utls-fingerprint-unusual`、`robust/disable-sni`、`robust/alpn-transport-mismatch`、`robust/ech-query-plaintext-dns` |
+| 传输形态 | `robust/ws-path-root`、`robust/grpc-service-name-default`、`robust/cdn-host-mismatch`、`robust/xray-kcp-no-header-obfs`、`robust/xray-quic-security-none`、`robust/multiplex-no-padding` |
+| QUIC 类 | `robust/hysteria2-no-obfs`、`robust/hysteria2-no-masquerade`、`robust/hysteria2-masquerade-weak`、`robust/hysteria2-no-port-hopping`、`robust/hysteria2-brutal-fixed-bandwidth`、`robust/tuic-zero-rtt` |
+| 凭证与端口 | `robust/trojan-weak-password`、`robust/unusual-port-tls`、`robust/wireguard-default-port`、`robust/wireguard-no-preshared-key`、`robust/shadowtls-old-version`、`robust/xray-fragment-weak-params` |
 
 ## 诚实边界
 
@@ -38,13 +38,13 @@ ai-proxy-doctor 的协议形态检查回答：**这个节点的线缆形态有�
   指纹漏洞，真浏览器是 BoringSSL/NSS，只抄 ClientHello 结构复制不了
   实现行为）。本工具只提示不寻常的指纹选择，不推荐迷信拟态。
 - ECH 本身可被识别/丢弃；域名前置已被主流 CDN 关闭，SNI≠Host 现在
-  多半是异常信号而非形态借用手段（`censor/cdn-host-mismatch`）。
+  多半是异常信号而非形态借用手段（`robust/cdn-host-mismatch`）。
 - fragment 只对付明文包匹配类简单流量分类（sing-box/Xray 官方定位），
   不是协议形态主力；参数太弱时本工具提示无效。
 
 ## 协议形态分（子评分）
 
-`sub_scores.censorship`（历史字段名，属稳定 API；0–100，越高形态越接近常见流量）：同健康分权重、
+`sub_scores.robustness`（0–100，越高形态越接近常见流量）：同健康分权重、
 同代码只扣一次。它是**形态评分**，不是「连通概率」。校准与前沿
 跟踪见 [ROADMAP-ROBUSTNESS.md](ROADMAP-ROBUSTNESS.md)。
 

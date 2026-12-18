@@ -38,7 +38,7 @@
 - **封闭枚举**（官方文档列全的模式/策略值）未知为 error；
   与上一条的区别是值域是否可扩展，而不是核心不同。
 - 证据不足时降级而不是夸大：MLKEM、QX pin、Shadowrocket 等
-  证据等级 B/C 的结论封顶 warn/info。hardening（leak/censor）
+  证据等级 B/C 的结论封顶 warn/info。hardening（leak/robust）
   每条带证据等级 A（测量文献）/B（官方文档）/C（社区/观察）/
   D（推断），见 agent JSON `evidence_grade`。
 

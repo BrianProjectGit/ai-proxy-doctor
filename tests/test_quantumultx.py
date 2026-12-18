@@ -123,7 +123,7 @@ class TestGenerate(unittest.TestCase):
 
     def test_generate_profiles(self):
         for profile in ("split", "global", "minimal", "acl4ssr",
-                        "stealth", "anti-leak"):
+                        "robust", "anti-leak"):
             _text, findings = generate_and_verify(
                 [parse_link(VLESS)], core="quantumultx",
                 profile=profile, platform="ios")
@@ -295,7 +295,7 @@ class TestFallbackUdpHardening(unittest.TestCase):
 
     def test_generated_hardening(self):
         for profile in ("split", "global", "minimal", "acl4ssr",
-                        "stealth", "anti-leak"):
+                        "robust", "anti-leak"):
             text, findings = generate_and_verify(
                 [parse_link(VLESS)], core="quantumultx",
                 profile=profile, platform="ios")

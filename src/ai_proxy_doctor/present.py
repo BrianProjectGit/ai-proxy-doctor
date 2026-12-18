@@ -2513,41 +2513,41 @@ def render_zh(code: str, detail: str = "",
 # (2026-12-15; MCP catalog completeness). Regenerate when adding codes;
 # tests assert every TITLES code is present.
 SEVERITIES: dict[str, str] = {
-    "censor/alpn-transport-mismatch": "warn",
-    "censor/cdn-host-mismatch": "info",
-    "censor/disable-sni": "info",
-    "censor/ech-query-plaintext-dns": "info",
-    "censor/grpc-service-name-default": "info",
-    "censor/http-proxy-plaintext-node": "warn",
-    "censor/hysteria2-brutal-fixed-bandwidth": "info",
-    "censor/hysteria2-masquerade-weak": "info",
-    "censor/hysteria2-no-masquerade": "info",
-    "censor/hysteria2-no-obfs": "info",
-    "censor/hysteria2-no-port-hopping": "info",
-    "censor/multiplex-no-padding": "info",
-    "censor/plain-vless-vmess-no-tls": "warn",
-    "censor/reality-dest-ip": "warn",
-    "censor/reality-dest-port-not-443": "info",
-    "censor/reality-short-id-empty": "info",
-    "censor/reality-sni-mismatch": "warn",
-    "censor/shadowtls-old-version": "warn",
-    "censor/ss-no-plugin-obfs": "info",
-    "censor/ss-non-aead-cipher": "warn",
-    "censor/tls-min-version-old": "warn",
-    "censor/tls-weak-cipher-suites": "warn",
-    "censor/trojan-weak-password": "warn",
-    "censor/tuic-zero-rtt": "info",
-    "censor/unusual-port-tls": "info",
-    "censor/utls-fingerprint-unusual": "info",
-    "censor/vmess-legacy-alterid": "warn",
-    "censor/vmess-security-none": "warn",
-    "censor/wireguard-default-port": "info",
-    "censor/wireguard-no-preshared-key": "info",
-    "censor/wireguard-plain-fingerprint": "info",
-    "censor/ws-path-root": "info",
-    "censor/xray-fragment-weak-params": "info",
-    "censor/xray-kcp-no-header-obfs": "info",
-    "censor/xray-quic-security-none": "warn",
+    "robust/alpn-transport-mismatch": "warn",
+    "robust/cdn-host-mismatch": "info",
+    "robust/disable-sni": "info",
+    "robust/ech-query-plaintext-dns": "info",
+    "robust/grpc-service-name-default": "info",
+    "robust/http-proxy-plaintext-node": "warn",
+    "robust/hysteria2-brutal-fixed-bandwidth": "info",
+    "robust/hysteria2-masquerade-weak": "info",
+    "robust/hysteria2-no-masquerade": "info",
+    "robust/hysteria2-no-obfs": "info",
+    "robust/hysteria2-no-port-hopping": "info",
+    "robust/multiplex-no-padding": "info",
+    "robust/plain-vless-vmess-no-tls": "warn",
+    "robust/reality-dest-ip": "warn",
+    "robust/reality-dest-port-not-443": "info",
+    "robust/reality-short-id-empty": "info",
+    "robust/reality-sni-mismatch": "warn",
+    "robust/shadowtls-old-version": "warn",
+    "robust/ss-no-plugin-obfs": "info",
+    "robust/ss-non-aead-cipher": "warn",
+    "robust/tls-min-version-old": "warn",
+    "robust/tls-weak-cipher-suites": "warn",
+    "robust/trojan-weak-password": "warn",
+    "robust/tuic-zero-rtt": "info",
+    "robust/unusual-port-tls": "info",
+    "robust/utls-fingerprint-unusual": "info",
+    "robust/vmess-legacy-alterid": "warn",
+    "robust/vmess-security-none": "warn",
+    "robust/wireguard-default-port": "info",
+    "robust/wireguard-no-preshared-key": "info",
+    "robust/wireguard-plain-fingerprint": "info",
+    "robust/ws-path-root": "info",
+    "robust/xray-fragment-weak-params": "info",
+    "robust/xray-kcp-no-header-obfs": "info",
+    "robust/xray-quic-security-none": "warn",
     "certificate/acme-domain-required": "error",
     "certificate/acme-email-missing": "info",
     "certificate/cloudflare-domain-required": "error",
@@ -5642,7 +5642,7 @@ ZH.update({
 # docs_url(code) derives a documentation link from the code prefix:
 # the core's official docs where the prefix names a core/section, and
 # this repo's own docs where the check is ai-proxy-doctor's semantic
-# layer (leak/censor/client/live/qx/native rule lists), which no
+# layer (leak/robust/client/live/qx/native rule lists), which no
 # upstream page describes. Only URLs already cited elsewhere in this
 # repo are used -- no invented deep links that might 404; section
 # prefixes without a cited deep page fall back to the core's config
@@ -5699,7 +5699,7 @@ DOCS_URL_BY_PREFIX: dict[str, str] = {
     "wireguard": "https://www.wireguard.com/quickstart/",
     "xray": _XRAY,
     # ai-proxy-doctor semantic layer: this repo's docs
-    "censor": _REPO_DOCS + "/docs/PROTOCOL-ROBUSTNESS.md",
+    "robust": _REPO_DOCS + "/docs/PROTOCOL-ROBUSTNESS.md",
     "client": _REPO_DOCS + "/docs/CLIENT-SETTINGS.md",
     "leak": _REPO_DOCS + "/docs/ANTI-LEAK.md",
     "live": _REPO_DOCS + "/docs/live-verification.md",
@@ -5732,7 +5732,7 @@ for _code, _def in _HARDENING_DEFS.items():
 
 # Evidence grades for hardening findings (additive agent-JSON field;
 # A measurement literature, B official docs, C community/observational,
-# D inference -- docs/ROADMAP-ROBUSTNESS.md).  Only leak/censor codes are
+# D inference -- docs/ROADMAP-ROBUSTNESS.md).  Only leak/robust codes are
 # graded; everything else surfaces as "" (not graded).
 from .hardening import EVIDENCE_GRADES as _HARDENING_EVIDENCE  # noqa: E402
 

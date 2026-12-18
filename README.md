@@ -18,7 +18,7 @@ AI agents write configs now. A good model gets you an 80-point skeleton from a o
 - 👤 **Readable by humans too** — colored, beginner-friendly explanations in English and 简体中文， with copy-paste fix examples
 - 🧪 **CI-friendly** — exit codes 0 pass / 1 errors / 2 unreadable or bad options
 - 📱 **Client/platform-aware** — 42 clients, 99 client×platform guide combinations, evidence-graded (see honesty note below), `--platform/--client/--client-version` checks, companion setup guide (`ai-proxy-doctor guide`). Docs: [docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md) （简体中文）
-- 🛡️ **Anti-leak + protocol-robustness** — 92 semantic `leak/`+`censor/` checks, separate leak/robustness sub-scores, hardened generator profiles (`--profile robust|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/PROTOCOL-ROBUSTNESS.md](docs/PROTOCOL-ROBUSTNESS.md) （简体中文）
+- 🛡️ **Anti-leak + protocol-robustness** — 92 semantic `leak/`+`robust/` checks, separate leak/robustness sub-scores, hardened generator profiles (`--profile robust|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/PROTOCOL-ROBUSTNESS.md](docs/PROTOCOL-ROBUSTNESS.md) （简体中文）
 - ⛏️ **Checks mined from real failures** — new checks come from field reports and public issue/forum mining, manufactured locally and reproduced against official core binaries before they ship; external claims that fail local reproduction are not shipped (one was disproven and withdrawn in v0.32.3). Evidence grades travel with findings
 
 ## Install — For humans
@@ -111,7 +111,7 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**3,278 finding codes** in the registry (mihomo 1,440 incl. clash/*; Xray 729; sing-box 461; cross-core leak/censor/client/live 153; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
+**3,278 finding codes** in the registry (mihomo 1,440 incl. clash/*; Xray 729; sing-box 461; cross-core leak/robust/client/live 153; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
 
 That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/protocol-robustness, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
@@ -146,7 +146,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap / status
 
-Current release v0.32.4 (792 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction. Not shipped: intent layer (translating a plain-language request into a professional spec before generation — designed, not implemented), GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
+Current release v0.33.0 (792 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction. Not shipped: intent layer (translating a plain-language request into a professional spec before generation — designed, not implemented), GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
 
 ## Contributing
 

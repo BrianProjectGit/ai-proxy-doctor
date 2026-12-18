@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-18
+
+### Changed (breaking): protocol-robustness naming, no aliases kept
+
+- Maintainer instruction: public naming follows the technical-research
+  positioning with no transition period. The protocol-robustness
+  check-code prefix is now `robust/` (was a legacy prefix; old codes
+  no longer resolve), the agent JSON sub-score key is now
+  `sub_scores.robustness` (old key no longer emitted), and the
+  legacy generator profile alias is removed — `--profile robust`
+  is the only hardened global preset name (old name now errors).
+- Registry size, severities and check semantics unchanged (3,278
+  codes); only identifiers changed. Pre-1.0 minor bump per semver
+  for the breaking rename.
+
 ## [0.32.4] - 2026-12-18
 
 ### Fixed: server configs no longer audited as clients
@@ -249,7 +264,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   widened 10-100 -> 10-1000 (core accepts it; the official xdns
   guide recommends TTI 200), and a FinalMask UDP mask now counts
   as the mKCP obfuscation it replaces, so `xray/kcp-no-seed` and
-  `censor/xray-kcp-no-header-obfs` stay silent when one is present.
+  `robust/xray-kcp-no-header-obfs` stay silent when one is present.
 
 ## [0.26.0] - 2026-12-15
 
@@ -389,7 +404,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   severities corrected to emitted severities
   (`live/egress-same` warn, `live/egress-proxy-auth` /
   `live/dns-test-doh-bypass` info). Registry +5 codes.
-- **Evidence grades in hardening output**: every leak/censor
+- **Evidence grades in hardening output**: every leak/robust
   finding carries `evidence_grade` (A measurement literature,
   B official docs, C community/observational, D inference) in
   agent JSON findings/next_actions, legacy JSON, human output and
@@ -679,7 +694,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **live/* codes registered; honest per-core attribution**
   41 live/* codes join TITLES/ZH/FIXES/SEVERITIES and the MCP
-  catalog (2,894 total, severity complete). leak/censor/client/live
+  catalog (2,894 total, severity complete). leak/robust/client/live
   are attributed cross-core instead of inflating sing-box; clash/*
   counts as mihomo. README/llms counts updated.
 
@@ -905,12 +920,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Anti-leak + protocol-robustness semantic checks**: 85 new `leak/` +
-  `censor/` checks across all cores (DNS/IPv6/UDP leak paths, ECS,
+  `robust/` checks across all cores (DNS/IPv6/UDP leak paths, ECS,
   FakeIP gaps, over-broad direct rules, protocol fingerprintability,
   Reality/masquerade quality, TLS shape, weak ciphers/passwords).
   Total check codes: **2,833**. Docs: docs/ANTI-LEAK.md,
   docs/PROTOCOL-ROBUSTNESS.md, docs/ROADMAP-ROBUSTNESS.md （简体中文）.
-- **Sub-scores**: `sub_scores.leak` / `sub_scores.censorship`
+- **Sub-scores**: `sub_scores.leak` / `sub_scores.robustness`
   (0-100, higher safer) in agent/JSON output and text summary.
 - **Hardened generator profiles**: `--profile robust` (global +
   QUIC/STUN reject + strict DNS) and `--profile anti-leak` (split +

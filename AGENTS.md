@@ -141,7 +141,7 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
 
 Client/platform dimension: config correctness also depends on app+OS settings. When the target is known, audit with `--platform ios|android|windows|macos|linux|router --client <name> [--client-version X]` and hand the user the companion checklist: `ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json` (generator: `--guide-output guide.md`). Knowledge base is versioned; `client/kb-stale` means the client is newer than verified guidance — check its changelog. Docs: docs/CLIENT-SETTINGS.md.
 
-Anti-leak/protocol-robustness: `leak/`+`censor/` checks and `sub_scores` (leak/robustness, higher safer) are part of every audit; generator profiles `robust`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/PROTOCOL-ROBUSTNESS.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-ROBUSTNESS.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.
+Anti-leak/protocol-robustness: `leak/`+`robust/` checks and `sub_scores` (leak/robustness, higher safer) are part of every audit; generator profiles `robust`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/PROTOCOL-ROBUSTNESS.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-ROBUSTNESS.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.
 
 Quantumult X: no geosite exists there. Audit native .conf with `--core quantumultx` (auto-detected); generate leak-free QX with `generate --core quantumultx` (filter_remote domain lists = geosite equivalent + `host-keyword, ., proxy` catch-all before final; never use geoip/FILTER_REGION without the catch-all — resolve-to-test leaks DNS). Docs: docs/QUANTUMULTX-GEOSITE.md.
 
@@ -161,7 +161,7 @@ any hit outside the documented exceptions:
   翻+牆/翻+墙、梯+子、科+學+上+網/科+学+上+网、牆+外/墙+外、
   抗+審+查/抗+审+查、封+鎖/封+锁、偽+裝/伪+装、隱+蔽/隐+蔽.
 - Sensitive framing words (English, same fragmentation):
-  anti-+censor+ship, censor+ship (narrative), stea+lth (narrative),
+  anti-+cen+sor+ship, cen+sor+ship (narrative), stea+lth (narrative),
   G+FW (narrative), V+PN as a product category for this project.
 - Use neutral technical wording instead: protocol robustness /
   協議形態、流量特徵分析、網絡環境適應性、tunnel/TUN interface.
@@ -169,7 +169,5 @@ any hit outside the documented exceptions:
 Documented exceptions (technical facts, do not rename): the OpenVPN
 protocol/field names; upstream rule-list and product proper names
 (e.g. ACL4SSR list names, client app names); OS UI labels quoted
-verbatim (e.g. Android always-on tunnel settings); stable API
-identifiers (`censor/` check-code prefix, `sub_scores.censorship`
-JSON key, legacy `--profile stealth` alias of `robust`).
+verbatim (e.g. Android always-on tunnel settings).
 Internal research/audit documents stay out of the public repository.
