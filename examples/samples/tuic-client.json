@@ -1,6 +1,6 @@
 {
   "relay": {
-    "server": "vpn.example.com:443",
+    "server": "server.example.com:443",
     "uuid": "11111111-2222-3333-4444-555555555555",
     "password": "alice-long-random-password-1",
     "udp_relay_mode": "quic",

@@ -51,7 +51,7 @@
 
 ## Schema 分母覆盖率（2026-12-14 新增，官方 schema 派生）
 
-竞品调研（`docs/research-competitors-20261214.md` §5）建议用官方
+内部调研建议用官方
 schema 做字段库存分母。本轮落地：`scripts/derive_from_schema.py`
 从 schema URL/文件提取字段清单（path、类型、enum、required；解析
 `$ref` 含嵌套 JSON-pointer、`allOf/anyOf/oneOf`、数组折叠为 `[]`、

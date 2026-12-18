@@ -428,7 +428,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Hiddify 5.9.15, NekoBox 1.4.2, Quantumult X 1.9.1,
   Surge 6.12.0 Mac line, Loon 3.5.4). Renames applied: Hiddify
   Connection sharing, FlClash App access control, NekoBox Apps
-  VPN mode, v2rayN Allow connections from the LAN. FlClash repo
+  TUN mode, v2rayN Allow connections from the LAN. FlClash repo
   moved chen08209 -> concord-net (links updated); NekoBox repo
   archived. Shadowrocket stays unversioned (no official manual;
   App Store 2.2.93 text does not name the recorded toggles).
@@ -616,7 +616,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Plan-doc status headers and stability policy**
-  EVOLUTION/MULTI-CORE/ROADMAP-STEALTH get dated status headers
+  EVOLUTION/MULTI-CORE/ROADMAP-ROBUSTNESS get dated status headers
   (audit drift); docs/STABILITY.md defines code/severity/exit-code
   stability and deprecation policy.
 
@@ -636,7 +636,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **MCP amplification caps, keyed fingerprints, community files**
   explain_check code capped, unknown-method echo truncated, MCP
-  profiles include stealth/anti-leak and full platform list.
+  profiles include robust/anti-leak and full platform list.
   explain/diff credential fingerprints are per-process keyed HMAC
   instead of unsalted SHA-256. pytest pythonpath=src for
   clone-and-run. SECURITY.md + issue template added.
@@ -884,15 +884,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Anti-leak + anti-censorship semantic checks**: 85 new `leak/` +
+- **Anti-leak + protocol-robustness semantic checks**: 85 new `leak/` +
   `censor/` checks across all cores (DNS/IPv6/UDP leak paths, ECS,
   FakeIP gaps, over-broad direct rules, protocol fingerprintability,
   Reality/masquerade quality, TLS shape, weak ciphers/passwords).
   Total check codes: **2,833**. Docs: docs/ANTI-LEAK.md,
-  docs/ANTI-CENSORSHIP.md, docs/ROADMAP-STEALTH.md （简体中文）.
+  docs/PROTOCOL-ROBUSTNESS.md, docs/ROADMAP-ROBUSTNESS.md （简体中文）.
 - **Sub-scores**: `sub_scores.leak` / `sub_scores.censorship`
   (0-100, higher safer) in agent/JSON output and text summary.
-- **Hardened generator profiles**: `--profile stealth` (global +
+- **Hardened generator profiles**: `--profile robust` (global +
   QUIC/STUN reject + strict DNS) and `--profile anti-leak` (split +
   same hardening), self-verified 0 errors across cores/platforms.
 - **Live privacy endpoints**: default egress is now Cloudflare

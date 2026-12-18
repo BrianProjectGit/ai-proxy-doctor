@@ -89,7 +89,7 @@ class GuideAtomicTest(unittest.TestCase):
         target = self.root / "server.json"
         guide = self.root / "guide.md"
         code, _, _ = self.run_quiet(generate_server_main, [
-            "--core", "sing-box", "--server-address", "vpn.example.com",
+            "--core", "sing-box", "--server-address", "server.example.com",
             "-o", str(target), "--guide-output", str(guide)])
         self.assertEqual(code, 0)
         self.assertTrue(target.exists())

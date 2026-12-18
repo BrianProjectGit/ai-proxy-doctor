@@ -41,11 +41,11 @@ ai-proxy-doctor 的防泄漏检查回答一个问题：**这个配置的形态�
 输出含 `sub_scores.leak`（0–100，越高越安全）：与健康分同权重
 （error −15 / warn −5 / info −1），但同一代码只扣一次，避免同一
 错误重复出现把分数打零。它衡量的是**配置形态**，不是网络实测结果；
-校准方法见 [ROADMAP-STEALTH.md](ROADMAP-STEALTH.md)。
+校准方法见 [ROADMAP-ROBUSTNESS.md](ROADMAP-ROBUSTNESS.md)。
 
 ## 生成器加固档案
 
 - `--profile anti-leak`：分流 + 严格 DNS（FakeIP、HTTPS/SVCB 拒绝、
   mihomo disable-qtype-65）+ 拒绝 UDP 443/3478。
-- `--profile stealth`：全局代理 + 同上加固。
+- `--profile robust`：全局代理 + 同上加固。
 生成后自验证 0 error 才输出，子评分随报告给出。

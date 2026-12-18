@@ -53,4 +53,4 @@ location /ip { return 200 "ip=$remote_addr\n"; }
 live 报告含 `feedback_suggestions`：每条 live 发现映射到
 「本应拦住它的静态检查代码 + 生成器档案修复 + 应补的回归样本」。
 实测发现静态漏检 → 新增/校准静态检查；实测通过而静态报警 →
-校准严重度。方法与节奏见 [ROADMAP-STEALTH.md](ROADMAP-STEALTH.md)。
+校准严重度。方法与节奏见 [ROADMAP-ROBUSTNESS.md](ROADMAP-ROBUSTNESS.md)。

@@ -6,6 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
+> **定位：本项目仅供技术研究与网络配置正确性验证。** 它审计配置文件的正确性、一致性与防泄漏安全性；它不是网络服务，也不提供任何连接能力。
+
 **给 AI 生成的代理配置做确定性验证——sing-box、mihomo（Clash.Meta）、Xray、Hysteria2、TUIC、WireGuard、Shadowsocks、V2Ray、Quantumult X、Surge、Loon、Shadowrocket、Stash、Egern，共 14 个核心。**
 
 现在写配置的是 AI。一句普通人的 prompt，好模型就能给出 80 分的骨架——结构没错，栽在最后一段：跨字段不变量（`allow-lan: false` 旁边绑着 `0.0.0.0` 的 DNS 监听）、环境地雷（geodata 要靠代理下载、代理又等 geodata 才能分流）、协议长尾（HTTPS/SVCB 的 qtype 65 提示、REALITY 的 MLKEM 密钥份额）。靠用户写越来越长的 prompt 去补这一段既反人性又不稳定；确定性检查把这一段锁死。核心自己的检查（`sing-box check`、`xray run -test`、`mihomo -t`）只能告诉你配置能不能解析。ai-proxy-doctor 是循环里那个"不是 AI"的检查：同一份配置，永远同一个结论——DNS 泄漏、FakeIP 冲突、分流错误、Clash 模式不一致、危险的默认设置。
@@ -16,7 +18,7 @@
 - 👤 **人也能看懂**：带颜色的新手向说明，英文和简体中文，附可直接抄的修改示例
 - 🧪 **适合 CI**：退出码 0 通过 / 1 有错误 / 2 读不了或参数不对
 - 📱 **懂客户端与平台**：42 个客户端、99 个客户端×平台指南组合，带证据等级（见下方诚实说明），`--platform/--client/--client-version` 检查与配套设置指南（`ai-proxy-doctor guide`）。文档：[docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md)
-- 🛡️ **防泄漏 + 抗审查**：92 条语义检查（`leak/`+`censor/`）、独立的防泄漏/抗审查子评分、生成器加固档案（`--profile stealth|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md)
+- 🛡️ **防泄漏 + 协议形态**：92 条语义检查（`leak/`+`censor/`）、独立的防泄漏/协议形态子评分、生成器加固档案（`--profile robust|anti-leak`）、面向 Xray ≥ 26.9.8 服务器的 REALITY MLKEM 检查。文档：[docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/PROTOCOL-ROBUSTNESS.md](docs/PROTOCOL-ROBUSTNESS.md)
 - ⛏️ **检查来自真实故障**：新检查源于实地反馈与公开 issue/论坛挖掘，先在本机制造故障、用官方核心二进制复现，复现不了的外部说法不进检查（v0.32.3 就有一条被本地复现推翻后撤下）。发现结果带证据等级
 
 ## 安装
@@ -78,7 +80,7 @@ ai-proxy-doctor --platform ios --client sing-box-mt config.json
 ai-proxy-doctor check --fix config.json          # 安全机械修复的 dry-run diff
 ai-proxy-doctor check --fix=apply config.json    # 应用修复（保留 .bak，先复审）
 ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
-ai-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ai-proxy-doctor convert config.json --to mihomo -o config.yaml
 ai-proxy-doctor explain config.json              # 白话说明，不显示密钥
 ai-proxy-doctor diff old.json new.json           # 语义 diff（0 相同 / 1 不同 / 2 读不了）
@@ -88,7 +90,7 @@ ai-proxy-doctor mcp                              # stdio MCP 服务器
 cat config.json | ai-proxy-doctor --format agent -
 ```
 
-**生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray/Quantumult X/Surge/Loon/Shadowrocket/Stash/Egern 配置，目标平台含 iOS/Android/Windows/macOS/Linux/路由器（Windows/macOS TUN 模板已含）；档案 `split|global|minimal|acl4ssr|stealth|anti-leak`。只有通过 ai-proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
+**生成器**（`generate`/`generate-server`/`convert`）：从分享链接、订阅、Surge/Quantumult X/Loon 节点行或 Clash YAML 生成 sing-box/mihomo/Xray/Quantumult X/Surge/Loon/Shadowrocket/Stash/Egern 配置，目标平台含 iOS/Android/Windows/macOS/Linux/路由器（Windows/macOS TUN 模板已含）；档案 `split|global|minimal|acl4ssr|robust|anti-leak`。只有通过 ai-proxy-doctor 自身审计 0 错误才输出——这是按本工具规则的自检，不是核心二进制的验证（那要用 `live` 或核心自己的检查）。写入是原子的（临时文件 + fsync + 重命名，0600，保留 `.bak`）；指南输出拒绝覆盖配置文件。服务端生成会产生新的私钥，不要引用它们。
 
 **Quantumult X geosite 等价**：QX 没有 geosite；`--core quantumultx` 审计原生 .conf（geoip/FILTER_REGION 解析判断 DNS 泄漏、含 IP 规则的远程清单、DoH 语法、dns_exclusion_list），`generate --core quantumultx` 只引用内容审计为 0 条 IP 规则的 filter_remote 清单（ChinaMaxNoIP；Global/Apple 含 IP 规则不引用）加官方 `host-keyword, ., proxy` 兜底生成防泄漏配置。映射表与取舍：[docs/QUANTUMULTX-GEOSITE.md](docs/QUANTUMULTX-GEOSITE.md)。
 
@@ -96,7 +98,7 @@ cat config.json | ai-proxy-doctor --format agent -
 
 **MCP**（`mcp`）：stdio 服务器，工具包括 `check_config`、`generate_config`、`convert_config`、`explain_config`、`diff_configs`、`list_checks`、`explain_check`。MCP 工具不访问文件/网络，拒绝拉取 URL。文档：[docs/mcp-server.md](docs/mcp-server.md)。
 
-退出码：`0` 干净（警告允许，除非 `--strict`），`1` 有错误，`2` 配置读不了/参数不对/未同意。健康评分 0–100（错误 −15、警告 −5、提示 −1），另有防泄漏/抗审查子评分。容忍 JSONC 注释。
+退出码：`0` 干净（警告允许，除非 `--strict`），`1` 有错误，`2` 配置读不了/参数不对/未同意。健康评分 0–100（错误 −15、警告 −5、提示 −1），另有防泄漏/协议形态子评分。容忍 JSONC 注释。
 
 在 CI 里把关：
 
@@ -109,7 +111,7 @@ cat config.json | ai-proxy-doctor --format agent -
 
 注册表里有 **3,278 个发现代码**（mihomo 1,440，含 clash/*；Xray 729；sing-box 461；跨核心 leak/censor/client/live 153；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
-这个数字需要分母：**3,278 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/抗审查、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
+这个数字需要分母：**3,278 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 客户端矩阵诚实说明
 
@@ -121,7 +123,7 @@ cat config.json | ai-proxy-doctor --format agent -
 不能，两个都跑。核心验证格式，ai-proxy-doctor 验证*意图*。配置可以解析得完美无缺，同时泄漏 DNS。生成器自检也不能替代官方验证：`generate --official-check` 在官方二进制存在时运行其只验证命令，不存在时报告**跳过**（绝不报通过）。
 
 **审计干净能证明真实网络不泄漏吗？**
-不能。静态审计证明不了：操作系统 DNS 行为、NetworkManager/systemd-resolved、VPN kill-switch 缺口、App 绕过隧道、IPv6 运行时行为都在配置文件之外。`live` 是有限探测，不是端到端证明；只有在真实网络真机测试才能定论。权限三阶段（只读审计 → 工作区编辑 → 人工授权部署/live，不需要 root）：[docs/PERMISSIONS.md](docs/PERMISSIONS.md)。
+不能。静态审计证明不了：操作系统 DNS 行为、NetworkManager/systemd-resolved、tunnel kill-switch 缺口、App 绕过隧道、IPv6 运行时行为都在配置文件之外。`live` 是有限探测，不是端到端证明；只有在真实网络真机测试才能定论。权限三阶段（只读审计 → 工作区编辑 → 人工授权部署/live，不需要 root）：[docs/PERMISSIONS.md](docs/PERMISSIONS.md)。
 
 **会把我的配置上传到哪里吗？**
 静态审计不联网。`generate --from https://…` 会拉你给的订阅地址，`live` 只发送披露过且经同意的探测。任何模式都不发送配置内容、UUID、密码和密钥。
@@ -142,7 +144,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.32.3（782 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/抗审查 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现。未交付：intent 层（把普通人的一句话需求翻译成专业规格再生成——已设计，未实现）、GitHub Action/SARIF 输出、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.32.3（782 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现。未交付：intent 层（把普通人的一句话需求翻译成专业规格再生成——已设计，未实现）、GitHub Action/SARIF 输出、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

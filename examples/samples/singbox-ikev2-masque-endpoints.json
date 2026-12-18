@@ -20,7 +20,7 @@
       "certificate_path": "/etc/sing-box/ca.pem",
       "mtu": 1400,
       "password": "dummy-ikev2-password-123",
-      "server": "vpn.example.com",
+      "server": "server.example.com",
       "server_port": 500,
       "tag": "ike-out",
       "type": "ikev2-client",

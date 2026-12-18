@@ -36,7 +36,7 @@ them.
 ## What static audit cannot prove
 
 A clean static audit cannot prove there is no real-network leak.
-OS DNS behaviour, NetworkManager/systemd-resolved, VPN
+OS DNS behaviour, NetworkManager/systemd-resolved, tunnel
 kill-switch gaps, apps bypassing the tunnel, captive portals and
 IPv6 runtime behaviour live outside the config file. Live probes
 narrow the uncertainty; only on-device testing on the real

@@ -1,5 +1,5 @@
-"""Anti-leak + anti-censorship semantic checks (docs/ANTI-LEAK.md,
-docs/ANTI-CENSORSHIP.md).
+"""Anti-leak + protocol-robustness semantic checks (docs/ANTI-LEAK.md,
+docs/PROTOCOL-ROBUSTNESS.md).
 
 These checks look at *combinations* the field-level checks cannot see:
 whether DNS/IPv6/UDP paths can escape the intended route, and whether
@@ -831,7 +831,7 @@ _def("leak/tuic-udp-relay-quic", "info",
      "udp_relay_mode 为 quic 时 UDP 装在 QUIC 流里。能用，但包大小/"
      "时机和原生 UDP 中继不同，还可能队头阻塞；通常选 native。",
      "Prefer udp_relay_mode native unless your network blocks it.",
-     "除非网络封锁，否则优先 udp_relay_mode native。",
+     "除非网络阻断，否则优先 udp_relay_mode native。",
      '"udp_relay_mode": "native"')
 _def("leak/wireguard-dns-public-plaintext", "info",
      "WireGuard DNS is a public plaintext resolver",
@@ -873,7 +873,7 @@ _def("leak/shadowsocks-tcp-only-udp-leak", "info",
 
 
 # --------------------------------------------------------------------------- #
-# Anti-censorship: protocol detectability (all cores)
+# Protocol-robustness: protocol detectability (all cores)
 # --------------------------------------------------------------------------- #
 _def("censor/plain-vless-vmess-no-tls", "warn",
      "VLESS/VMess without TLS or Reality (easy to fingerprint)",
@@ -883,7 +883,7 @@ _def("censor/plain-vless-vmess-no-tls", "warn",
      "fingerprint and block; VMess AEAD hides content, not the "
      "protocol's existence.",
      "这个节点用 VLESS/VMess 且没有 TLS/Reality 层。协议握手形态"
-     "独特，DPI 系统能指纹识别并封锁；VMess AEAD 隐藏内容，不隐藏"
+     "独特，流量分类系统能指纹识别并阻断；VMess AEAD 隐藏内容，不隐藏"
      "协议的存在。",
      "Put the node behind TLS/Reality (or a CDN-friendly transport "
      "like ws/grpc/xhttp over TLS).",
@@ -937,7 +937,7 @@ _def("censor/ss-no-plugin-obfs", "info",
      "identify it. A TLS-shaped plugin or a different protocol "
      "raises the bar.",
      "没有插件（obfs/v2ray-plugin）的 Shadowsocks 是裸端口上的随机"
-     "字节。现代 DPI 不需要解密：熵+包大小模式+主动探测就能识别。"
+     "字节。现代流量分类 不需要解密：熵+包大小模式+主动探测就能识别。"
      "TLS 形态的插件或换协议能提高门槛。",
      "Consider v2ray-plugin/obfs with TLS, or migrate to "
      "Reality/Hysteria2.",
@@ -961,7 +961,7 @@ _def("censor/unusual-port-tls", "info",
      "HTTPS. Censors and ISPs score 'TLS on a weird port to a "
      "residential/datacenter IP' as suspicious; 443 (and common "
      "alt-HTTPS ports) blend in best.",
-     "这个 TLS/Reality 节点监听的端口很少跑 HTTPS。审查者和运营商会"
+     "这个 TLS/Reality 节点监听的端口很少跑 HTTPS。网络中间设备和运营商会"
      "把「怪端口上的 TLS 连到机房 IP」打高嫌疑分；443（及常见备用 "
      "HTTPS 端口）最能混入正常流量。",
      "Prefer port 443 for TLS/Reality nodes where possible.",
@@ -974,8 +974,8 @@ _def("censor/reality-dest-ip", "warn",
      "handshake. A dest given as a bare IP (or a name that does not "
      "match serverNames/SNI) breaks the camouflage and is easy to "
      "probe.",
-     "Reality 伪装靠借用真实站点的 TLS 握手。dest 写成裸 IP（或与 "
-     "serverNames/SNI 不匹配的名字）会破坏伪装，且易被探测。",
+     "Reality 靠借用真实站点的 TLS 握手。dest 写成裸 IP（或与 "
+     "serverNames/SNI 不匹配的名字）会破坏形态借用，且易被探测。",
      "Use a real, reachable site name as dest/handshake server, "
      "matching serverNames, on port 443.",
      "dest/handshake 用真实可达的站点名，与 serverNames 匹配，端口 "
@@ -1007,7 +1007,7 @@ _def("censor/reality-short-id-empty", "info",
      '"short_id": "0123456789abcdef"')
 _def("censor/reality-sni-mismatch", "warn",
      "Reality SNI does not match the camouflage site",
-     "Reality SNI 与伪装站点不匹配",
+     "Reality SNI 与回落站点不匹配",
      "The client's TLS server_name/SNI is not the Reality dest site "
      "name. The handshake then asks for one site while borrowing "
      "another's certificate shape -- visible to DPI and active "
@@ -1074,7 +1074,7 @@ _def("censor/ws-path-root", "info",
      "The ws path is the root '/'. Scanners and censors probe "
      "default paths first; a random-looking path is one more thing "
      "an active prober must guess.",
-     "ws 路径是根 '/'。扫描器和审查者先探测默认路径；随机-looking "
+     "ws 路径是根 '/'。扫描器和流量分类设备先探测默认路径；随机-looking "
      "的路径让主动探测多猜一层。",
      "Use a long random ws path on server and clients.",
      "服务端和客户端都用长随机 ws 路径。",
@@ -1131,7 +1131,7 @@ _def("censor/shadowtls-old-version", "warn",
      "fixed the handshake authentication. Old versions are both "
      "blockable and identifiable.",
      "ShadowTLS v1/v2 有已知主动探测弱点；v3 修复了握手认证。旧版本"
-     "既可封锁也可识别。",
+     "既可阻断也可识别。",
      "Use ShadowTLS version 3 on both ends.",
      "两端都用 ShadowTLS 版本 3。",
      '"version": 3')
@@ -1142,7 +1142,7 @@ _def("censor/hysteria2-no-obfs", "info",
      "a non-HTTP/3 endpoint. Networks that throttle or block "
      "unknown QUIC will catch it; obfs scrambles the packet shape.",
      "没有 obfs（salamander/gecko）的 Hysteria2 看起来像连到非 "
-     "HTTP/3 端点的 QUIC。限速或封锁未知 QUIC 的网络会抓到它；obfs "
+     "HTTP/3 端点的 QUIC。限速或阻断未知 QUIC 的网络会抓到它；obfs "
      "会打乱包形态。",
      "Enable obfs salamander with a strong password on both ends "
      "if your network targets QUIC.",
@@ -1151,7 +1151,7 @@ _def("censor/hysteria2-no-obfs", "info",
      "    password: <strong-password>")
 _def("censor/hysteria2-no-masquerade", "info",
      "Hysteria2 server has no masquerade (probes see a dead end)",
-     "Hysteria2 服务端没有伪装（探测看到死胡同）",
+     "Hysteria2 服务端没有回落响应（探测看到死胡同）",
      "Without masquerade, unauthenticated probes to this Hysteria2 "
      "server get nothing that looks like a real HTTPS site, which "
      "is itself a signal. Masquerade serves a plausible site to "
@@ -1166,11 +1166,11 @@ _def("censor/hysteria2-no-masquerade", "info",
      "    url: https://www.example.com\n    rewriteHost: true")
 _def("censor/hysteria2-masquerade-weak", "info",
      "Hysteria2 masquerade is a static string/file (thin cover)",
-     "Hysteria2 伪装是静态字符串/文件（掩护单薄）",
+     "Hysteria2 回落响应是静态字符串/文件（掩护单薄）",
      "A string/file masquerade answers every probe with the same "
      "static content. Real sites have headers, TLS behavior and "
      "varied responses; a thin cover is easy to confirm as fake.",
-     "string/file 伪装对每次探测都回同一份静态内容。真实站点有响应头、"
+     "string/file 回落对每次探测都回同一份静态内容。真实站点有响应头、"
      "TLS 行为和多变响应；单薄掩护很容易被确认是假的。",
      "Prefer masquerade type proxy to a real site you control or a "
      "plausible public site.",
@@ -1183,7 +1183,7 @@ _def("censor/hysteria2-no-port-hopping", "info",
      "The client targets a single UDP port. Networks that throttle "
      "or block individual UDP flows can kill it; port hopping "
      "(server listen range + client ports) spreads the flow.",
-     "客户端只连单个 UDP 端口。限速或封锁单个 UDP 流的网络能杀掉它；"
+     "客户端只连单个 UDP 端口。限速或阻断单个 UDP 流的网络能杀掉它；"
      "端口跳跃（服务端监听范围+客户端 ports）能分散流量。",
      "Configure a listen port range on the server and ports/"
      "hop-interval on the client.",
@@ -1219,8 +1219,8 @@ _def("censor/wireguard-plain-fingerprint", "info",
      "decryption needed. This is a protocol property, not a "
      "misconfiguration -- but know it before relying on WG in a "
      "censored network.",
-     "WireGuard 握手有固定、广为人知的包形态；审查者仅凭签名就能"
-     "识别封锁，无需解密。这是协议属性，不是配置错误——但在受审查"
+     "WireGuard 握手有固定、广为人知的包形态；流量分类设备仅凭签名就能"
+     "识别阻断，无需解密。这是协议属性，不是配置错误——但在受限"
      "网络依赖 WG 前要知道。",
      "Wrap WireGuard (udp2raw/wstunnel/AmneziaWG-style obfuscation) "
      "or use Reality/Hysteria2 where fingerprinting matters.",
@@ -1233,8 +1233,8 @@ _def("censor/wireguard-default-port", "info",
      "Port 51820 is WireGuard's default and a first place scanners "
      "and censors look. Changing it does not hide the handshake, "
      "but avoids the cheapest blocklists.",
-     "51820 是 WireGuard 默认端口，扫描器和审查者先看这里。换端口"
-     "藏不住握手，但能避开最廉价的封锁名单。",
+     "51820 是 WireGuard 默认端口，扫描器和流量分类设备先看这里。换端口"
+     "藏不住握手，但能避开最廉价的阻断名单。",
      "Use a non-default UDP port (e.g. 443/udp where allowed).",
      "用非默认 UDP 端口（如允许时 443/udp）。",
      "Endpoint = example.com:443")
@@ -1308,7 +1308,7 @@ _def("censor/http-proxy-plaintext-node", "warn",
      "and destinations cross the network in clear text and are "
      "trivially blocked.",
      "这个节点是连到远程服务器的明文 http/socks：凭证和去向明文过"
-     "网络，极易封锁。",
+     "网络，极易被阻断。",
      "Use an encrypted protocol (Reality/Hysteria2/Trojan) for "
      "remote nodes; keep plain socks/http for localhost only.",
      "远程节点用加密协议（Reality/Hysteria2/Trojan）；明文 socks/"
@@ -2498,7 +2498,7 @@ def ss_extra(cfg: dict) -> list[tuple[str, str, str]]:
 
 
 # --------------------------------------------------------------------------- #
-# Sub-scores: leak resistance + censorship resistance (additive)
+# Sub-scores: leak resistance + robustness (additive)
 # --------------------------------------------------------------------------- #
 _LEAK_KEYWORDS = (
     "leak", "dns/", "fakeip", "ecs", "client-subnet", "hijack",
@@ -2535,7 +2535,7 @@ def classify(code: str) -> set[str]:
 
 
 def sub_scores(findings) -> dict[str, int]:
-    """Leak-resistance and censorship-resistance scores, 0-100 each.
+    """Leak-resistance and robustness scores, 0-100 each.
 
     Same penalty weights as the health score (-15 error / -5 warn /
     -1 info) but counted once per code per category, so twenty
@@ -2557,15 +2557,15 @@ def sub_scores(findings) -> dict[str, int]:
     return {cat: max(0, 100 - p) for cat, p in penalty.items()}
 
 # --------------------------------------------------------------------------- #
-# Evidence grades (docs/ROADMAP-STEALTH.md): A measurement literature,
+# Evidence grades (docs/ROADMAP-ROBUSTNESS.md): A measurement literature,
 # B official documentation / documented core semantics, C community
 # consensus or device observation, D inference.  Every hardening
 # code carries a grade so output wording can be weighed against its
 # evidence instead of treating all findings as equally proven
 # (audit 2026-12-15: "evidence grades dropped").  Defaults: leak/*
 # checks follow documented routing/DNS semantics (B); censor/*
-# fingerprint claims are inference unless the anti-censorship
-# research (docs/research-anti-censorship-20261214.md) graded them
+# fingerprint claims are inference unless the protocol-robustness
+# research (docs/internal research notes (not published)) graded them
 # higher.  Overrides below are the exceptions; Apple split-routing
 # guidance is observational (C), never official.
 # --------------------------------------------------------------------------- #

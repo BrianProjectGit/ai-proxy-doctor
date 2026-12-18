@@ -59,7 +59,7 @@ _GENERATE_CORES = ("sing-box", "mihomo", "xray", "quantumultx",
                    "surge", "loon", "shadowrocket", "stash",
                    "egern")
 _PROFILES = ("split", "global", "minimal", "acl4ssr",
-             "stealth", "anti-leak")
+             "robust", "anti-leak", "stealth")
 _PLATFORMS = ("ios", "android", "desktop", "windows", "macos",
               "linux", "router")
 

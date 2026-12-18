@@ -928,9 +928,9 @@ CASES.update({
         type="ikev2", endpoint="nope"),
     "dns/endpoint-server-accept-type": {
         "endpoints": [{"type": "openvpn-client", "tag": "vpn",
-                       "server": "vpn.example.com"}],
+                       "server": "server.example.com"}],
         "dns": {"servers": [{"type": "openvpn", "tag": "d",
-                             "endpoint": "vpn",
+                             "endpoint": "tunnel",
                              "accept_default_resolvers": "yes"}],
                 "final": "d"}},
     "dns/rule-evaluate-no-server": DRULE(
@@ -969,14 +969,14 @@ CASES.update({
         tls=TLS),
     "endpoint/openvpn-mode-unknown": EP(
         type="openvpn-client", mode="bogus",
-        server="vpn.example.com"),
+        server="server.example.com"),
     "endpoint/openvpn-server-required": EP(type="openvpn-client"),
     "endpoint/openconnect-flavor-unknown": EP(
         type="openconnect", flavor="bogus",
-        server="https://vpn.example.com"),
+        server="https://server.example.com"),
     "endpoint/openconnect-server-required": EP(type="openconnect"),
     "endpoint/openconnect-server-not-https": EP(
-        type="openconnect", server="http://vpn.example.com"),
+        type="openconnect", server="http://server.example.com"),
 })
 
 

@@ -46,7 +46,7 @@ Generate a config from a share link or subscription (self-verified,
 ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
 ai-proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
 ai-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
-ai-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ```
 
 `--from` also accepts Surge/Quantumult X/Loon node lines and full
@@ -141,8 +141,35 @@ A worked example of this loop: [examples/agent-workflow.md](examples/agent-workf
 
 Client/platform dimension: config correctness also depends on app+OS settings. When the target is known, audit with `--platform ios|android|windows|macos|linux|router --client <name> [--client-version X]` and hand the user the companion checklist: `ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json` (generator: `--guide-output guide.md`). Knowledge base is versioned; `client/kb-stale` means the client is newer than verified guidance — check its changelog. Docs: docs/CLIENT-SETTINGS.md.
 
-Anti-leak/anti-censorship: `leak/`+`censor/` checks and `sub_scores` (leak/censorship, higher safer) are part of every audit; generator profiles `stealth`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/ANTI-CENSORSHIP.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-STEALTH.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.
+Anti-leak/protocol-robustness: `leak/`+`censor/` checks and `sub_scores` (leak/robustness, higher safer) are part of every audit; generator profiles `robust`/`anti-leak` are the hardened presets. Docs: docs/ANTI-LEAK.md, docs/PROTOCOL-ROBUSTNESS.md, docs/LIVE-PRIVACY.md, docs/ROADMAP-ROBUSTNESS.md. Live default egress is Cloudflare trace; never use third-party leak-test sites.
 
 Quantumult X: no geosite exists there. Audit native .conf with `--core quantumultx` (auto-detected); generate leak-free QX with `generate --core quantumultx` (filter_remote domain lists = geosite equivalent + `host-keyword, ., proxy` catch-all before final; never use geoip/FILTER_REGION without the catch-all — resolve-to-test leaks DNS). Docs: docs/QUANTUMULTX-GEOSITE.md.
 
 Native iOS clients Surge/Loon/Shadowrocket/Stash/Egern: audit with `--core surge|loon|shadowrocket|stash|egern` (Stash needs the explicit flag; its Clash shape auto-detects as mihomo), generate with `generate --core <client>`. Surge/Loon/Shadowrocket/Egern have no geosite (domain lists are the equivalent; split lists need both halves; Shadowrocket `_Resolve` variants and IP rules without `no-resolve` leak via resolve-to-test); Stash geosite is native. Docs: docs/CLIENT-RULE-LISTS.md.
+
+## Public-repository wording rules (maintainer instruction, 2026-12-18)
+
+This project is positioned strictly as technical research and
+network-configuration correctness verification. Before every push,
+run a public-surface audit over the whole tree and block the push on
+any hit outside the documented exceptions:
+
+- Personal information: maintainer nicknames, real node addresses/IPs,
+  real SNI values, personal emails/accounts, personal device details.
+- Sensitive framing words (Chinese, written fragmented here so this
+  file itself stays clean; join the fragments when grepping):
+  翻+牆/翻+墙、梯+子、科+學+上+網/科+学+上+网、牆+外/墙+外、
+  抗+審+查/抗+审+查、封+鎖/封+锁、偽+裝/伪+装、隱+蔽/隐+蔽.
+- Sensitive framing words (English, same fragmentation):
+  anti-+censor+ship, censor+ship (narrative), stea+lth (narrative),
+  G+FW (narrative), V+PN as a product category for this project.
+- Use neutral technical wording instead: protocol robustness /
+  協議形態、流量特徵分析、網絡環境適應性、tunnel/TUN interface.
+
+Documented exceptions (technical facts, do not rename): the OpenVPN
+protocol/field names; upstream rule-list and product proper names
+(e.g. ACL4SSR list names, client app names); OS UI labels quoted
+verbatim (e.g. Android always-on tunnel settings); stable API
+identifiers (`censor/` check-code prefix, `sub_scores.censorship`
+JSON key, legacy `--profile stealth` alias of `robust`).
+Internal research/audit documents stay out of the public repository.

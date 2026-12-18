@@ -476,12 +476,12 @@ class ServerGenerateTest(unittest.TestCase):
             dict(core="sing-box", users=3, flow=""),
             dict(core="xray", port=8443),
             dict(core="xray", users=2, listen="127.0.0.1"),
-            dict(core="hysteria2", domain="vpn.example.com",
+            dict(core="hysteria2", domain="server.example.com",
                  email="admin@example.com"),
             dict(core="hysteria2", cert="/etc/hy2/cert.pem",
                  key="/etc/hy2/key.pem", users=2, obfs="gecko",
                  up_mbps=100, down_mbps=200),
-            dict(core="hysteria2", domain="vpn.example.com",
+            dict(core="hysteria2", domain="server.example.com",
                  email="admin@example.com", obfs="salamander",
                  masquerade_url="https://example.com"),
         ]
@@ -495,14 +495,14 @@ class ServerGenerateTest(unittest.TestCase):
     def test_client_link_round_trips_into_client_config(self):
         for kwargs in (
                 dict(core="sing-box",
-                     server_address="vpn.example.com"),
+                     server_address="server.example.com"),
                 dict(core="xray", server_address="203.0.113.7"),
-                dict(core="hysteria2", domain="vpn.example.com",
+                dict(core="hysteria2", domain="server.example.com",
                      email="admin@example.com", obfs="salamander",
-                     server_address="vpn.example.com"),
+                     server_address="server.example.com"),
                 dict(core="hysteria2", cert="/etc/c.pem",
                      key="/etc/k.pem", users=2,
-                     server_address="vpn.example.com")):
+                     server_address="server.example.com")):
             with self.subTest(core=kwargs["core"]):
                 result = generate_server(**kwargs)
                 node = parse_link(result.client_link)
@@ -523,7 +523,7 @@ class ServerGenerateTest(unittest.TestCase):
 
     def test_repr_and_warnings_never_leak_secrets(self):
         result = generate_server(core="sing-box",
-                                 server_address="vpn.example.com")
+                                 server_address="server.example.com")
         config = json.loads(result.text)
         private = config["inbounds"][0]["tls"]["reality"]["private_key"]
         uuid = config["inbounds"][0]["users"][0]["uuid"]
@@ -533,9 +533,9 @@ class ServerGenerateTest(unittest.TestCase):
         node = parse_link(result.client_link)
         self.assertNotIn(uuid, repr(node))
         hy2 = generate_server(core="hysteria2",
-                              domain="vpn.example.com",
+                              domain="server.example.com",
                               email="a@example.com",
-                              server_address="vpn.example.com")
+                              server_address="server.example.com")
         password = parse_yaml_subset(hy2.text)["auth"]["password"]
         self.assertNotIn(password, repr(hy2))
         self.assertNotIn(password, " ".join(hy2.warnings))
@@ -545,19 +545,19 @@ class ServerGenerateTest(unittest.TestCase):
                 dict(core="mihomo"),
                 dict(core="sing-box", protocol="hysteria2"),
                 dict(core="hysteria2", protocol="reality",
-                     domain="vpn.example.com", email="a@example.com"),
+                     domain="server.example.com", email="a@example.com"),
                 dict(core="sing-box", dest="not a host"),
                 dict(core="sing-box", users=0),
                 dict(core="sing-box", port=70000),
                 dict(core="hysteria2"),
-                dict(core="hysteria2", domain="vpn.example.com"),
+                dict(core="hysteria2", domain="server.example.com"),
                 dict(core="hysteria2", cert="/etc/c.pem"),
-                dict(core="hysteria2", domain="vpn.example.com",
+                dict(core="hysteria2", domain="server.example.com",
                      email="a@example.com", cert="/etc/c.pem",
                      key="/etc/k.pem"),
-                dict(core="hysteria2", domain="vpn.example.com",
+                dict(core="hysteria2", domain="server.example.com",
                      email="not-an-email"),
-                dict(core="hysteria2", domain="vpn.example.com",
+                dict(core="hysteria2", domain="server.example.com",
                      email="a@example.com", obfs="xor")):
             with self.subTest(**kwargs):
                 with self.assertRaises(GenerateError):
@@ -569,7 +569,7 @@ class ServerGenerateTest(unittest.TestCase):
             target.write_text("previous\n")
             code, out, err = run_cli(
                 "generate-server", "--core", "sing-box",
-                "--server-address", "vpn.example.com",
+                "--server-address", "server.example.com",
                 "--client-link", "-o", str(target))
             self.assertEqual(code, 0, err)
             config = json.loads(target.read_text())
@@ -590,9 +590,9 @@ class ServerGenerateTest(unittest.TestCase):
             client = Path(tmp) / "client.txt"
             code, out, err = run_cli(
                 "generate-server", "--core", "hysteria2",
-                "--domain", "vpn.example.com",
+                "--domain", "server.example.com",
                 "--email", "admin@example.com",
-                "--server-address", "vpn.example.com",
+                "--server-address", "server.example.com",
                 "--client-output", str(client), "-o", str(target))
             self.assertEqual(code, 0, err)
             self.assertEqual(out, "")

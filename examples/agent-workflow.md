@@ -200,7 +200,7 @@ ai-proxy-doctor --format agent examples/surge-good.conf
 ## 5. The agent reports to the user
 
 > Config written and verified with ai-proxy-doctor v0.20.0:
-> **95/100, 0 errors** (leak 96, censorship 99; the first draft
+> **95/100, 0 errors** (leak 96, robustness 99; the first draft
 > scored 0/100 with 25 errors — plaintext DNS leak, FakeIP range
 > colliding with your LAN, Clash Mode rules pointing the wrong way —
 > all fixed and re-verified). Five info notes remain, all deliberate

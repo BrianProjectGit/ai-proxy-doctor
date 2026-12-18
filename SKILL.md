@@ -86,7 +86,7 @@ Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)
 
 `ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
 
-Anti-leak/anti-censorship checks (`leak/`/`censor/`) and sub-scores are included; use `--profile stealth|anti-leak` for hardened generation. See docs/ANTI-LEAK.md and docs/ANTI-CENSORSHIP.md.
+Anti-leak/protocol-robustness checks (`leak/`/`censor/`) and sub-scores are included; use `--profile robust|anti-leak` for hardened generation. See docs/ANTI-LEAK.md and docs/PROTOCOL-ROBUSTNESS.md.
 
 Quantumult X has no geosite: audit with `--core quantumultx`, generate with `generate --core quantumultx` (filter_remote domain lists + `host-keyword, ., proxy` catch-all; geoip/FILTER_REGION without catch-all leaks DNS). See docs/QUANTUMULTX-GEOSITE.md.
 

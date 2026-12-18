@@ -6,6 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
+> **Scope: technical research and network-configuration correctness verification only.** This project audits configuration files for correctness, consistency and leak-safety; it is not a network service and provides no connectivity.
+
 **The deterministic verifier for AI-generated proxy configs — sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X, Surge, Loon, Shadowrocket, Stash and Egern (14 engines).**
 
 AI agents write configs now. A good model gets you an 80-point skeleton from a one-line prompt — the structure is right, and the last stretch is where it fails: cross-field invariants (`allow-lan: false` next to a DNS listener bound to `0.0.0.0`), environment landmines (geodata that must download through the proxy that needs the geodata), and protocol long-tail (HTTPS/SVCB qtype 65 hints, REALITY MLKEM key shares). Asking users to write ever-longer prompts to cover that stretch is fragile; a deterministic checker locks it down. The core's own check (`sing-box check`, `xray run -test`, `mihomo -t`) only tells you the config *parses*. ai-proxy-doctor is the non-AI check in the loop: same config in, same verdict out, every time — DNS leaks, FakeIP collisions, split-routing mistakes, Clash Mode inconsistency, dangerous defaults.
@@ -16,7 +18,7 @@ AI agents write configs now. A good model gets you an 80-point skeleton from a o
 - 👤 **Readable by humans too** — colored, beginner-friendly explanations in English and 简体中文， with copy-paste fix examples
 - 🧪 **CI-friendly** — exit codes 0 pass / 1 errors / 2 unreadable or bad options
 - 📱 **Client/platform-aware** — 42 clients, 99 client×platform guide combinations, evidence-graded (see honesty note below), `--platform/--client/--client-version` checks, companion setup guide (`ai-proxy-doctor guide`). Docs: [docs/CLIENT-SETTINGS.md](docs/CLIENT-SETTINGS.md) （简体中文）
-- 🛡️ **Anti-leak + anti-censorship** — 92 semantic `leak/`+`censor/` checks, separate leak/censorship sub-scores, hardened generator profiles (`--profile stealth|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/ANTI-CENSORSHIP.md](docs/ANTI-CENSORSHIP.md) （简体中文）
+- 🛡️ **Anti-leak + protocol-robustness** — 92 semantic `leak/`+`censor/` checks, separate leak/robustness sub-scores, hardened generator profiles (`--profile robust|anti-leak`), REALITY MLKEM checks for Xray ≥ 26.9.8 servers. Docs: [docs/ANTI-LEAK.md](docs/ANTI-LEAK.md) · [docs/PROTOCOL-ROBUSTNESS.md](docs/PROTOCOL-ROBUSTNESS.md) （简体中文）
 - ⛏️ **Checks mined from real failures** — new checks come from field reports and public issue/forum mining, manufactured locally and reproduced against official core binaries before they ship; external claims that fail local reproduction are not shipped (one was disproven and withdrawn in v0.32.3). Evidence grades travel with findings
 
 ## Install — For humans
@@ -80,7 +82,7 @@ ai-proxy-doctor --platform ios --client sing-box-mt config.json
 ai-proxy-doctor check --fix config.json          # dry-run diff of safe mechanical fixes
 ai-proxy-doctor check --fix=apply config.json    # apply them (.bak kept, re-audited first)
 ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
-ai-proxy-doctor generate-server --core sing-box --server-address vpn.example.com --client-link -o server.json
+ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ai-proxy-doctor convert config.json --to mihomo -o config.yaml
 ai-proxy-doctor explain config.json              # plain-language summary, no secrets
 ai-proxy-doctor diff old.json new.json           # semantic diff (exit 0 same / 1 diff / 2 bad)
@@ -90,7 +92,7 @@ ai-proxy-doctor mcp                              # MCP server on stdio
 cat config.json | ai-proxy-doctor --format agent -
 ```
 
-**Generator** (`generate`/`generate-server`/`convert`): builds sing-box/mihomo/Xray/Quantumult X/Surge/Loon/Shadowrocket/Stash/Egern configs from share links, subscriptions, Surge/Quantumult X/Loon node lines, or Clash YAML, for iOS/Android/Windows/macOS/Linux/router targets (Windows/macOS TUN templates included); profiles `split|global|minimal|acl4ssr|stealth|anti-leak`. Output is emitted only if it passes ai-proxy-doctor's own audit with 0 errors — that is a self-check against this tool's rules, not validation by the core binary (run `live` or the core's own check for that). Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept); guide output refuses to overwrite a config. Server generation creates fresh private keys — never quote them.
+**Generator** (`generate`/`generate-server`/`convert`): builds sing-box/mihomo/Xray/Quantumult X/Surge/Loon/Shadowrocket/Stash/Egern configs from share links, subscriptions, Surge/Quantumult X/Loon node lines, or Clash YAML, for iOS/Android/Windows/macOS/Linux/router targets (Windows/macOS TUN templates included); profiles `split|global|minimal|acl4ssr|robust|anti-leak`. Output is emitted only if it passes ai-proxy-doctor's own audit with 0 errors — that is a self-check against this tool's rules, not validation by the core binary (run `live` or the core's own check for that). Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept); guide output refuses to overwrite a config. Server generation creates fresh private keys — never quote them.
 
 **Quantumult X geosite equivalence**: QX has no geosite; `--core quantumultx` audits native .conf files (geoip/FILTER_REGION resolve-to-test DNS leak, IP-bearing remote lists, DoH syntax, dns_exclusion_list) and `generate --core quantumultx` emits a leak-free config using only content-audited 0-IP-rule filter_remote lists (ChinaMaxNoIP; Global/Apple carry IP rules and are not referenced) plus the official `host-keyword, ., proxy` catch-all. Mapping table and trade-offs: [docs/QUANTUMULTX-GEOSITE.md](docs/QUANTUMULTX-GEOSITE.md).
 
@@ -98,7 +100,7 @@ cat config.json | ai-proxy-doctor --format agent -
 
 **MCP** (`mcp`): stdio server with `check_config`, `generate_config`, `convert_config`, `explain_config`, `diff_configs`, `list_checks`, `explain_check`. No file/network access from MCP tools; URL fetch is refused. Docs: [docs/mcp-server.md](docs/mcp-server.md).
 
-Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2` config unreadable / bad options / consent not given. Health score 0–100 (−15/error, −5/warning, −1/info) plus leak/censorship sub-scores. JSONC comments in configs are tolerated.
+Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2` config unreadable / bad options / consent not given. Health score 0–100 (−15/error, −5/warning, −1/info) plus leak/robustness sub-scores. JSONC comments in configs are tolerated.
 
 Gate your dotfiles repo in CI:
 
@@ -111,7 +113,7 @@ Gate your dotfiles repo in CI:
 
 **3,278 finding codes** in the registry (mihomo 1,440 incl. clash/*; Xray 729; sing-box 461; cross-core leak/censor/client/live 153; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
 
-That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
+That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/protocol-robustness, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
 ## Client matrix honesty note
 
@@ -123,7 +125,7 @@ That headline needs its denominator: **roughly a quarter of the codes are genera
 No — run both. The core validates schema; ai-proxy-doctor validates *intent*. A config can parse perfectly and still leak DNS. Generator self-check does not replace official validation either: `generate --official-check` runs the official binary's validate-only command when present and reports **skipped** (never passed) when absent.
 
 **Does a clean audit prove no leak on the real network?**
-No. Static audit cannot prove that: OS DNS behaviour, NetworkManager/systemd-resolved, VPN kill-switch gaps, apps bypassing the tunnel and IPv6 runtime behaviour live outside the config file. `live` is limited probing, not end-to-end proof; only on-device testing on the real network settles it. Permission stages (read-only audit → workspace edits → human-authorized deploy/live, no root): [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+No. Static audit cannot prove that: OS DNS behaviour, NetworkManager/systemd-resolved, tunnel kill-switch gaps, apps bypassing the tunnel and IPv6 runtime behaviour live outside the config file. `live` is limited probing, not end-to-end proof; only on-device testing on the real network settles it. Permission stages (read-only audit → workspace edits → human-authorized deploy/live, no root): [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 **Will it upload my config anywhere?**
 The static audit never touches the network. `generate --from https://…` fetches the subscription URL you give it, and `live` sends only its disclosed probes after consent. Config contents, UUIDs, passwords and keys are never sent by any mode.
@@ -144,7 +146,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap / status
 
-Current release v0.32.3 (782 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/anti-censorship + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction. Not shipped: intent layer (translating a plain-language request into a professional spec before generation — designed, not implemented), GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
+Current release v0.32.3 (782 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction. Not shipped: intent layer (translating a plain-language request into a professional spec before generation — designed, not implemented), GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
 
 ## Contributing
 

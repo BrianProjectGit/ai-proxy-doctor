@@ -3,7 +3,7 @@
 A config file is only half of a working setup. The other half lives in
 the client app and the OS: iOS Network Extension tunnel toggles
 (enforceRoutes, include-all-networks, exclude-APNs), Android per-app
-VPN and always-on settings, Windows TUN service mode, macOS system
+Tunnel and always-on settings, Windows TUN service mode, macOS system
 proxy vs TUN, router transparent-proxy plumbing, and each client's own
 DNS / IPv6 / MitM switches. The same config can be leak-proof in one
 client and broken in another.
@@ -325,10 +325,10 @@ _reg(Client(
     "hiddify", "Hiddify",
     ("ios", "android", "windows", "macos", "linux"), ("sing-box",),
     (
-        _s("hiddify-mode", "Service mode (VPN/TUN vs system proxy)",
-           "服务模式（VPN/TUN 还是系统代理）",
-           "VPN/TUN mode for leak protection",
-           "要防泄漏用 VPN/TUN 模式",
+        _s("hiddify-mode", "Service mode (TUN vs system proxy)",
+           "服务模式（TUN 还是系统代理）",
+           "TUN mode for leak protection",
+           "要防泄漏用 TUN 模式",
            "System-proxy mode misses apps that ignore proxy settings "
            "and most UDP.",
            "系统代理模式漏不理代理设置的应用和大部分 UDP。",
@@ -380,7 +380,7 @@ _reg(Client(
     "flclash", "FlClash",
     ("android", "windows", "macos", "linux"), ("mihomo",),
     (
-        _s("flclash-tun", "TUN / VPN mode", "TUN / VPN 模式",
+        _s("flclash-tun", "TUN mode", "TUN 模式",
            "ON for full capture", "要全接管就开",
            "Same capture gap as other GUI clients in system-proxy "
            "mode.", "系统代理模式下和其他 GUI 客户端一样的接管缺口。",
@@ -497,8 +497,8 @@ _ANDROID_CAPTURE = (
        "分应用代理选择",
        "All apps unless deliberately excluded",
        "全部应用，除非有意排除",
-       "Excluded apps bypass the VPN and every rule.",
-       "被排除的应用绕过 VPN 和全部规则。", "leaks", "inferred"),
+       "Excluded apps bypass the tunnel and every rule.",
+       "被排除的应用绕过隧道 和全部规则。", "leaks", "inferred"),
 )
 _ROUTER_CAPTURE = (
     _s("router-transparent-mode", "Transparent proxy mode",
@@ -615,10 +615,10 @@ _reg2("clash-meta-android", "ClashMetaForAndroid", ("android",),
       _ANDROID_CAPTURE + (
           _s("cmfa-private-bypass", "Bypass Private Network",
              "绕过私有网络",
-             "Know its state; interacts with VPN hotspot routing",
-             "搞清它的状态；与 VPN 热点路由互相影响",
-             "Private ranges bypass the VPN when on.",
-             "开着时私有网段绕过 VPN。", "leaks", "community"),
+             "Know its state; interacts with tunnel hotspot routing",
+             "搞清它的状态；与隧道热点路由互相影响",
+             "Private ranges bypass the tunnel when on.",
+             "开着时私有网段绕过隧道。", "leaks", "community"),
           _s("cmfa-age-key", "Age Secret Key",
              "Age 密钥",
              "Never share the secret key", "绝不分享密钥",
@@ -1196,9 +1196,9 @@ _def("client/ios-system-http-proxy", "warn",
 _def("client/android-package-rules", "info",
      "Package rules need per-app capture on Android",
      "Android 包名规则需要分应用接管配合",
-     "package_name rules only see traffic the VPN captures; "
+     "package_name rules only see traffic the tunnel captures; "
      "per-app exclusions in the client bypass them entirely.",
-     "package_name 规则只看得到 VPN 接管的流量；客户端分应用排除"
+     "package_name 规则只看得到 隧道接管的流量；客户端分应用排除"
      "会完全绕过。",
      "Keep per-app mode on all-apps, or align exclusions with rules.",
      "分应用保持全部应用，或让排除名单和规则一致。")
@@ -1612,9 +1612,9 @@ _TROUBLESHOOTING = (
      "强制路由 + TUN 没有 route_address。"),
     ("All networking dies after enabling the tunnel",
      "开隧道后全部断网",
-     "TUN without service/admin rights, or a conflicting VPN/"
+     "TUN without service/admin rights, or a conflicting tunnel/"
      "antivirus network filter.",
-     "TUN 没服务/管理员权限，或与其它 VPN/杀毒网络过滤冲突。"),
+     "TUN 没服务/管理员权限，或与其它隧道/杀毒网络过滤冲突。"),
     ("Push notifications / passkey prompts delayed",
      "推送 / passkey 弹窗延迟",
      "APNs or Apple domains going through the proxy; exclude APNs "

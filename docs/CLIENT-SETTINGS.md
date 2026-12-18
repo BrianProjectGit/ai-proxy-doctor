@@ -43,7 +43,7 @@ IPv6、嗅探等行为全部写进生成的配置，客户端改默认值也不�
 | 捕获方式 | 覆盖 | 盲区 |
 |---|---|---|
 | 系统代理 | 认系统代理的应用，基本只有 TCP | 终端工具、游戏、UDP、忽略代理的应用、自带 DoH |
-| TUN/虚拟网卡 | 几乎全部 TCP/UDP | 被排除路由、IPv6 未纳入、其他 VPN 抢路由、加密 DNS |
+| TUN/虚拟网卡 | 几乎全部 TCP/UDP | 被排除路由、IPv6 未纳入、其他隧道抢路由、加密 DNS |
 | Android 分应用 | 选中的应用 | 列表外应用完全直连 |
 | 路由器透明代理 | 整个局域网 | 路由器自身流量、DoH/DoT、IPv6、fwmark 回环 |
 
@@ -60,7 +60,7 @@ IPv6、嗅探等行为全部写进生成的配置，客户端改默认值也不�
 | Loon | iOS | 自有 .conf | 插件合并注入、ip-mode × ipv6-vif 双开关、MitM CA 随配置分享 |
 | Hiddify | 全平台 | sing-box | enable-full-config（不开只取 outbounds）、服务模式、Connection sharing |
 | Clash Verge Rev | Windows/macOS/Linux | mihomo | TUN 与系统代理双开关、Service Mode、Merge/Script 覆盖订阅 |
-| FlClash | Android/桌面 | mihomo | TUN/VPN 模式、Android App access control |
+| FlClash | Android/桌面 | mihomo | TUN 模式、Android App access control |
 | v2rayN | Windows/Linux | Xray/sing-box | Enable Tun（管理员）、路由预设重写配置、Allow connections from the LAN |
 | NekoBox | Android | sing-box/Xray | Apps VPN mode 分应用、常开 VPN + 无 VPN 阻断（仓库已 archived，1.4.2 最后一版） |
 | OpenWrt | 路由器 | sing-box/mihomo/Xray | dnsmasq/53 重定向、IPv6 RA/NAT66、TPROXY 防火墙顺序 |

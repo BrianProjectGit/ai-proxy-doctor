@@ -382,11 +382,11 @@ ai-proxy-doctor 的静态检测。收集日期：2026-12-14。本文不收录任
 - 候选检测：obfs 密码等于任一 auth 密码 → 警告（不回显密码本身）。
 - 状态：✅ `hysteria2/obfs-password-reuses-auth`
 
-### 37. 伪装站反向代理回自己的监听端口
+### 37. 回落站反向代理回自己的监听端口
 - 来源：https://github.com/minlaxz/nekohasekai/blob/HEAD/docs/research/hysteria2.md
   （masquerade 行为说明）
 - 核心：Hysteria2
-- 症状：未认证探测看到的不是伪装网站，而是循环/异常响应。
+- 症状：未认证探测看到的不是形态借用网站，而是循环/异常响应。
 - 根因：masquerade.proxy.url 指向本机回环的同一端口，即 Hysteria 自己。
 - 候选检测：masquerade 代理 URL 为回环地址且端口等于 listen 端口 → 警告。
 - 状态：✅ `hysteria2/masquerade-proxy-loop`
@@ -418,10 +418,10 @@ ai-proxy-doctor 的静态检测。收集日期：2026-12-14。本文不收录任
 - 候选检测：带宽数值合理性、单向设置、被忽略等。
 - 状态：☑ 已有覆盖（`hysteria2/bandwidth-*` 系列）
 
-### 41. obfs 与 masquerade 同时开，伪装失效
+### 41. obfs 与 masquerade 同时开，形态借用失效
 - 来源：https://github.com/minlaxz/nekohasekai/blob/HEAD/docs/research/hysteria2.md
 - 核心：Hysteria2
-- 症状：探测者看到的是沉默而不是网站，伪装白配。
+- 症状：探测者看到的是沉默而不是网站，形态借用白配。
 - 根因：混淆后端口不再说真 QUIC，无法装成 HTTP/3 网站。
 - 候选检测：obfs 与 masquerade 并存。
 - 状态：☑ 已有覆盖（`hysteria2/obfs-masquerade-conflict`）

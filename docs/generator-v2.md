@@ -121,14 +121,14 @@ one node to a share link; do not expect silent guessing.
 ```bash
 # sing-box or Xray VLESS+Reality server
 ai-proxy-doctor generate-server --core sing-box --dest www.microsoft.com \
-    --server-address vpn.example.com --client-link -o server.json
+    --server-address server.example.com --client-link -o server.json
 ai-proxy-doctor generate-server --core xray --users 3 -o server.json
 
 # Hysteria2 server (ACME or cert files)
 ai-proxy-doctor generate-server --core hysteria2 \
-    --domain vpn.example.com --email admin@example.com \
+    --domain server.example.com --email admin@example.com \
     --masquerade-url https://example.com \
-    --server-address vpn.example.com --client-output client.txt \
+    --server-address server.example.com --client-output client.txt \
     -o hy2.yaml
 ```
 

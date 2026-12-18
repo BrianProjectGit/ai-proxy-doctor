@@ -337,16 +337,16 @@ DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
         "    password: \"<random-2>\""),
     "hysteria2/masquerade-proxy-loop": (
         "warn", "Masquerade proxies back to its own listen port",
-        "伪装站反向代理回自己的监听端口",
+        "回落站反向代理回自己的监听端口",
         "The masquerade reverse-proxies to a loopback address on the "
         "same port Hysteria listens on. Unauthenticated probes loop "
         "back into Hysteria itself instead of seeing a decoy website.",
-        "伪装站反向代理到本机回环地址的同一个端口，也就是 Hysteria "
+        "回落站反向代理到本机回环地址的同一个端口，也就是 Hysteria "
         "自己监听的端口。未认证的探测会绕回 Hysteria 本身，看不到"
-        "伪装网站。",
+        "形态借用网站。",
         "Point masquerade.proxy.url at a real decoy site or a "
         "different local web server port.",
-        "把 masquerade.proxy.url 指向真实的伪装网站，或本机另一个"
+        "把 masquerade.proxy.url 指向真实的形态借用网站，或本机另一个"
         " Web 服务端口。",
         "masquerade:\n  type: proxy\n  proxy:\n"
         "    url: https://example.com\n    rewriteHost: true"),

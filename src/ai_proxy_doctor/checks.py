@@ -4048,7 +4048,7 @@ def _check_community(ctx: _Context, cfg: dict[str, Any]) -> None:
 
 
 def _check_hardening(ctx: _Context, cfg: dict[str, Any]) -> None:
-    """Anti-leak / anti-censorship checks (hardening.py)."""
+    """Anti-leak / protocol-robustness checks (hardening.py)."""
     from .hardening import DEFS, singbox_extra
 
     sev = {"error": Severity.ERROR, "warn": Severity.WARN,

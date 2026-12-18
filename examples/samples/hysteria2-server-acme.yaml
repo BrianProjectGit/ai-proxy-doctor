@@ -5,7 +5,7 @@ listen: :443
 
 acme:
   domains:
-    - vpn.example.com
+    - server.example.com
   email: admin@example.com
   ca: letsencrypt
   type: http

@@ -435,7 +435,7 @@ WG_TRIGGERS = {
         f"[Interface]\nPrivateKey = {KEY1}\n"
         f"Address = 10.0.0.2/32, fd00::2/128\n"
         f"[Peer]\nPublicKey = {KEY2}\nAllowedIPs = 0.0.0.0/0, ::/0\n"
-        f"Endpoint = vpn.example.com:51820\nPersistentKeepalive = 25\n"),
+        f"Endpoint = server.example.com:51820\nPersistentKeepalive = 25\n"),
     "wireguard/endpoint-private-ip": parse_wireguard_ini(
         f"[Interface]\nPrivateKey = {KEY1}\nAddress = 10.0.0.2/32\n"
         f"[Peer]\nPublicKey = {KEY2}\nAllowedIPs = 10.0.0.0/24\n"

@@ -300,7 +300,7 @@ class LiveReport:
         }
 
 
-#: Feedback loop (docs/ROADMAP-STEALTH.md): each live finding maps to
+#: Feedback loop (docs/ROADMAP-ROBUSTNESS.md): each live finding maps to
 #: the static check(s) that should have caught it, the generator
 #: preset fix, and the regression sample to add.  Live evidence that
 #: static analysis missed becomes a new/calibrated static check; a
@@ -311,7 +311,7 @@ FEEDBACK_MAP: dict[str, dict[str, Any]] = {
                           "leak/singbox-direct-catchall-rule",
                           "leak/mihomo-rule-direct-catchall",
                           "leak/xray-rule-direct-catchall"],
-        "generator_fix": "stealth/anti-leak profiles route MATCH/final "
+        "generator_fix": "robust/anti-leak profiles route MATCH/final "
                          "to proxy; verify generated split rules",
         "regression_sample": "config whose final/MATCH is direct",
     },
@@ -355,7 +355,7 @@ FEEDBACK_MAP: dict[str, dict[str, Any]] = {
         "static_checks": ["censor/unusual-port-tls",
                           "censor/plain-vless-vmess-no-tls",
                           "censor/wireguard-plain-fingerprint"],
-        "generator_fix": "stealth profile prefers 443/TLS-shaped nodes",
+        "generator_fix": "robust profile prefers 443/TLS-shaped nodes",
         "regression_sample": "plain protocol node on unusual port",
     },
     "live/dns-doh-failed": {

@@ -1,4 +1,4 @@
-"""Anti-leak / anti-censorship checks, sub-scores, hardened profiles."""
+"""Anti-leak / protocol-robustness checks, sub-scores, hardened profiles."""
 
 import copy
 import io

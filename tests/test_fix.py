@@ -421,14 +421,14 @@ class OtherCoresFixTest(FixInvariant, unittest.TestCase):
                          "192.168.0.0/16")
 
     def test_hysteria2_yaml(self):
-        text = ("server: vpn.example.com:443\n"
+        text = ("server: server.example.com:443\n"
                 "auth: \"alice-long-random-password-1\"\n"
-                "tls:\n  sni: vpn.example.com\n  insecure: true\n"
+                "tls:\n  sni: server.example.com\n  insecure: true\n"
                 "socks5:\n  listen: 127.0.0.1:1080\n")
         result = fix_text(text)
         self.assert_fix_invariants(result, text)
         self.assertNotIn("insecure", result.text)
-        no_sni = text.replace("  sni: vpn.example.com\n", "")
+        no_sni = text.replace("  sni: server.example.com\n", "")
         result = fix_text(no_sni)
         self.assertIn("insecure: true", result.text)
         self.assertTrue(result.skipped)

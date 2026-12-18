@@ -502,12 +502,12 @@ _LABELS = {
            "example": "Example", "summary": "Summary", "score": "score",
            "errors": "error(s)", "warnings": "warning(s)", "info": "info",
            "none": "no issues found", "no_errors": "no errors",
-           "leak_score": "leak-resistance", "censor_score": "censorship-resistance"},
+           "leak_score": "leak-resistance", "censor_score": "robustness"},
     "zh": {"where": "位置", "problem": "问题", "fix": "怎么改",
            "example": "示例", "summary": "总结", "score": "评分",
            "errors": "个错误", "warnings": "个警告", "info": "个提示",
            "none": "没有发现问题", "no_errors": "没有错误",
-           "leak_score": "防泄漏", "censor_score": "抗审查"},
+           "leak_score": "防泄漏", "censor_score": "协议形态"},
 }
 
 

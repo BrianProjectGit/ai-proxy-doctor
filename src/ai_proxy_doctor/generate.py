@@ -53,10 +53,11 @@ from .checks import Finding, Severity, audit_config, score_findings
 CORES = ("sing-box", "mihomo", "xray", "quantumultx", "surge",
          "loon", "shadowrocket", "stash", "egern")
 PROFILES = ("split", "global", "minimal", "acl4ssr",
-            "stealth", "anti-leak")
-# Hardened presets: stealth = global proxy + QUIC/STUN reject +
+            "robust", "anti-leak", "stealth")
+# Hardened presets: robust = global proxy + QUIC/STUN reject +
 # strict DNS; anti-leak = split routing with the same hardening.
-HARDENED_PROFILES = ("stealth", "anti-leak")
+# "stealth" is a legacy alias of "robust" (stable API, kept working).
+HARDENED_PROFILES = ("robust", "stealth", "anti-leak")
 SERVER_CORES = ("sing-box", "xray", "hysteria2")
 PLATFORMS = ("ios", "android", "desktop", "windows", "macos",
              "linux", "router")
@@ -2030,7 +2031,7 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
                     platform: str) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
-    fakeip = profile in ("split", "global", "stealth", "anti-leak")
+    fakeip = profile in ("split", "global", "robust", "stealth", "anti-leak")
     inbounds: list[dict[str, Any]] = []
     if profile == "minimal" or platform == "desktop":
         inbounds.append({"type": "mixed", "tag": "mixed-in",
@@ -2240,7 +2241,7 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
                    platform: str) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
-    fakeip = profile in ("split", "global", "stealth", "anti-leak")
+    fakeip = profile in ("split", "global", "robust", "stealth", "anti-leak")
     dns: dict[str, Any] = {
         "enable": True,
         "ipv6": True,
@@ -2287,7 +2288,7 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         "mixed-port": 7890,
         "bind-address": "127.0.0.1",
         "allow-lan": False,
-        "mode": "global" if profile == "global" else "rule",  # stealth: rule+MATCH
+        "mode": "global" if profile == "global" else "rule",  # robust: rule+MATCH
         "log-level": "info",
         "ipv6": True,
         "unified-delay": True,
@@ -2587,7 +2588,7 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
                  platform: str) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
-    fakeip = profile in ("split", "global", "stealth", "anti-leak")
+    fakeip = profile in ("split", "global", "robust", "stealth", "anti-leak")
     dest_override = ["http", "tls", "quic"] + (["fakedns"] if fakeip else [])
     inbounds = [{
         "tag": "socks-in", "protocol": "socks", "listen": "127.0.0.1",
@@ -2603,7 +2604,7 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
                          "routeOnly": True},
         })
     # Xray has no TUN inbound of its own; mobile embeds use the socks
-    # inbound behind the platform VPN tunnel.
+    # inbound behind the platform tunnel interface.
     # Keep the node's own name as its tag (conversion round-trips
     # names); _unique_names already kept it clear of direct/block.
     outbounds = [_xray_outbound(n, t) for n, t in zip(nodes, names)]

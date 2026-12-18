@@ -233,7 +233,7 @@ ZH: dict[str, tuple[str, str, str]] = {
     "outbound/tls-insecure": ("证书验证被你关掉了", "insecure: true 就是不验证对方身份，中间人可以冒充你的服务器偷看流量。", "删掉 insecure 这一行；连不上就去修证书或域名，不要关验证。"),
     "outbound/tls-insecure-pinned": ("证书验证关了但固定了公钥", "insecure: true，但 certificate_public_key_sha256 固定了服务器公钥，中间人仍然过不了这一关。", "保持固定值准确；或删掉 insecure，改用可验证的证书。"),
     "inbound/tls-insecure": ("入站 TLS 的 insecure 开关开着", "这是服务端一侧的 insecure，语义和客户端关验证不同，但通常没有必要开着。", "删掉 insecure 这一行，除非你明确知道它在这里的作用。"),
-    "outbound/reality-no-server-name": ("Reality 没有伪装域名", "Reality 靠伪装成一个正常网站，server_name 是空的就没有办法伪装，握手会失败，或者很容易被识破。", "填上服务器那边 dest 用的域名，看示例。"),
+    "outbound/reality-no-server-name": ("Reality 没有借用域名", "Reality 靠借用一个正常网站的握手形态，server_name 是空的就没有可借用的握手形态，握手会失败，或者很容易被识破。", "填上服务器那边 dest 用的域名，看示例。"),
     "outbound/tls-no-server-name": ("TLS 没有写要验证的域名", "服务器用 IP 连接，没有 server_name 就不知道证书应该是什么名字。", "填上证书上的域名。"),
     "outbound/uuid-malformed": ("UUID 格式写错了", "UUID 是你的身份证号码，格式不对服务器会直接拒绝。", "从服务器配置原封不动复制过来，不要手打。"),
     "outbound/uuid-missing": ("没有填 UUID", "VLESS/VMess 没有 UUID 就没有办法登录服务器。", "填上服务器给你的 UUID。"),
@@ -395,8 +395,8 @@ ZH.update({
     "xray/inbound-port-invalid": ("入站端口写错了", "端口不在 1 到 65535 之间，Xray 启动会失败。", "改成 1 到 65535 之间的端口。"),
     "xray/log-debug": ("日志开着 debug", "debug 日志会记录连接细节，文件涨得快。排查问题时可以开，长期开着有隐私和磁盘风险。", "日常使用把 loglevel 改成 warning 或 none。"),
     "xray/open-proxy-inbound": ("开放代理，谁都能用", "这个入站监听所有网卡又没有密码，能连上的人都能借你的网络出去，可能被滥用。", "listen 改成 127.0.0.1，或者设账号密码。"),
-    "xray/reality-no-dest": ("REALITY 没有伪装站点 dest", "服务端没写 dest，就没有真实网站可以借握手伪装，伪装会失败。", "把 dest 设成真实 TLS 网站，比如 www.microsoft.com:443。"),
-    "xray/reality-no-server-name": ("REALITY 客户端没写 serverName", "握手时没有伪装用的 SNI 域名，服务端可能拒绝或露馅。", "把 serverName 设成服务端 serverNames 里的一个。"),
+    "xray/reality-no-dest": ("REALITY 没有回落站点 dest", "服务端没写 dest，就没有真实网站可以借用握手形态，借用会失败。", "把 dest 设成真实 TLS 网站，比如 www.microsoft.com:443。"),
+    "xray/reality-no-server-name": ("REALITY 客户端没写 serverName", "握手时没有借用的 SNI 域名，服务端可能拒绝或露馅。", "把 serverName 设成服务端 serverNames 里的一个。"),
     "xray/reality-no-server-names": ("REALITY 没有 serverNames", "服务端没写 serverNames，客户端拿不出匹配的 SNI，会被拒绝或直接落到 dest 站点。", "把 serverNames 设成 dest 网站的域名列表。"),
     "xray/reality-no-short-ids": ("REALITY 没有 shortIds", "没有 shortId 时，知道公钥的人都能连进来，少了一层门禁。", "生成至少一个随机 shortId，只发给自己的客户端。"),
     "xray/routing-balancer-undefined": ("路由用了不存在的负载均衡器", "规则里的 balancerTag 在 routing.balancers 里找不到，这条规则会失效。", "定义这个 balancer，或者把名字改对。"),
@@ -527,11 +527,11 @@ ZH.update({
     "hysteria2/congestion-type-unknown": ("拥塞控制类型不认识", "congestion.type 不是 bbr 或 reno，Hysteria2 会启动失败。", "改成 bbr（推荐）或 reno。"),
     "hysteria2/listen-port-invalid": ("监听端口不对", "listen 的端口不是 1-65535 的数字，服务起不来。", "写成 :443 这样的形式，端口在 1-65535 之间。"),
     "hysteria2/local-listen-exposed": ("本地代理开给了局域网", "socks5/http 入口监听所有网卡又没设账号密码，局域网里任何人都能借你的代理上网。", "改成监听 127.0.0.1，或者设上 username/password。"),
-    "hysteria2/masquerade-incomplete": ("伪装站缺内容", "masquerade 选了这种类型却没给它需要的东西（目录/网址/内容），伪装站打不开，反而显眼。", "补上对应字段：file 要 dir，proxy 要 url，string 要 content。"),
-    "hysteria2/masquerade-proxy-insecure": ("伪装站代理不验证证书", "masquerade proxy 开了 insecure，反代目标可能被冒充。", "删掉 insecure: true。"),
-    "hysteria2/masquerade-type-unknown": ("伪装站类型不认识", "masquerade.type 不是 file、proxy、string 之一。", "改成三种之一，proxy 最省事。"),
+    "hysteria2/masquerade-incomplete": ("回落站缺内容", "masquerade 选了这种类型却没给它需要的东西（目录/网址/内容），回落站打不开，反而显眼。", "补上对应字段：file 要 dir，proxy 要 url，string 要 content。"),
+    "hysteria2/masquerade-proxy-insecure": ("回落站代理不验证证书", "masquerade proxy 开了 insecure，反代目标可能被冒充。", "删掉 insecure: true。"),
+    "hysteria2/masquerade-type-unknown": ("回落站类型不认识", "masquerade.type 不是 file、proxy、string 之一。", "改成三种之一，proxy 最省事。"),
     "hysteria2/obfs-gecko-packet-size": ("Gecko 包大小超出范围", "gecko 的 min/maxPacketSize 不合法（最小要小于最大，最大不超过 2048），可能启动失败或特征明显。", "用默认值：minPacketSize: 512，maxPacketSize: 1200。"),
-    "hysteria2/obfs-masquerade-conflict": ("混淆会弄坏伪装站", "开了 obfs 之后，流量不再是标准 HTTP/3，masquerade 伪装站对浏览器就打不开了，二选一。", "要伪装站就关 obfs；要混淆就删 masquerade。"),
+    "hysteria2/obfs-masquerade-conflict": ("混淆会弄坏回落站", "开了 obfs 之后，流量不再是标准 HTTP/3，masquerade 回落站对浏览器就打不开了，二选一。", "要回落站就关 obfs；要混淆就删 masquerade。"),
     "hysteria2/obfs-no-password": ("混淆没设密码", "obfs 开了却没给 password，混淆等于没开，还可能启动失败。", "给 obfs 设一个强密码，客户端填一样的。"),
     "hysteria2/obfs-type-unknown": ("混淆类型不认识", "obfs.type 不是 salamander 或 gecko。", "改成 salamander（最常用）。"),
     "hysteria2/quic-window-absurd": ("QUIC 窗口数值像写错了", "QUIC 接收窗口超过 1 GB，多半多写了几个零，会白白吃内存。", "一般不用写，用默认值（8 MB / 20 MB）即可。"),
@@ -1114,10 +1114,10 @@ ZH.update({
     'xray/grpc-idle-timeout-invalid': ('gRPC idle_timeout 不能是负数', 'idle_timeout 的值不合法，这一段配置会被拒绝或行为异常。', '把 idle_timeout 改对（示例：0）。'),
     'xray/grpc-initial-windows-size-invalid': ('initial_windows_size 不能是负数', 'initial_windows_size 的值不合法，这一段配置会被拒绝或行为异常。', '把 initial_windows_size 改对（示例：0）。'),
     'xray/grpc-multi-mode-type': ('gRPC multiMode 必须是 true 或 false', 'multiMode 必须是 true 或 false（不带引号），其他写法会被拒绝或读错。', '写成 "multiMode": false。'),
-    'xray/grpc-no-service-name': ('gRPC 传输没有 serviceName', 'serviceName 为空时用默认路径；两边必须一致，而且一个不显眼的 serviceName 本身也是伪装的一部分。', '客户端和服务端写同一个 serviceName。'),
+    'xray/grpc-no-service-name': ('gRPC 传输没有 serviceName', 'serviceName 为空时用默认路径；两边必须一致，而且一个不显眼的 serviceName 本身也是形态借用的一部分。', '客户端和服务端写同一个 serviceName。'),
     'xray/grpc-permit-without-stream-type': ('permit_without_stream 必须是 true 或 false', 'permit_without_stream 必须是 true 或 false（不带引号），其他写法会被拒绝或读错。', '写成 "permit_without_stream": false。'),
     'xray/grpc-service-name-type': ('gRPC serviceName 必须是字符串', 'serviceName 的值不合法，这一段配置会被拒绝或行为异常。', '把 serviceName 改对（示例："grpc"）。'),
-    'xray/header-type-http-legacy': ('旧版 HTTP 头伪装', 'tcp/kcp 的 header type http 是旧版伪装，现代 DPI 很容易看穿。', '改用 TLS/REALITY 或 XHTTP，不要靠包头伪装。'),
+    'xray/header-type-http-legacy': ('旧版 HTTP 头形态', 'tcp/kcp 的 header type http 是旧版形态借用，现代流量分类 很容易看穿。', '改用 TLS/REALITY 或 XHTTP，不要靠包头形态。'),
     'xray/http-accounts-empty-public': ('HTTP 入站没有 accounts 还能被访问', '没有 accounts 的 HTTP 代理入站，谁能连上谁就能用，等于开放代理。', '加上 accounts，或把 listen 改成 127.0.0.1。'),
     'xray/http-allow-transparent-type': ('allowTransparent 必须是 true 或 false', 'allowTransparent 必须是 true 或 false（不带引号），其他写法会被拒绝或读错。', '写成 "allowTransparent": false。'),
     'xray/http-transport-health-check-invalid': ('health_check_timeout 不能是负数', 'health_check_timeout 的值不合法，这一段配置会被拒绝或行为异常。', '把 health_check_timeout 改对（示例：0）。'),
@@ -1194,7 +1194,7 @@ ZH.update({
     'xray/proxy-settings-tag-undefined': ('proxySettings tag 不存在', 'proxySettings.tag（链式代理）必须指向存在的出站。', '把 tag 改对，或补上这个出站。'),
     'xray/proxy-settings-transport-layer-type': ('transportLayer 必须是 true 或 false', 'transportLayer 必须是 true 或 false（不带引号），其他写法会被拒绝或读错。', '写成 "transportLayer": true。'),
     'xray/reality-client-no-key': ('REALITY 客户端没有公钥', 'REALITY 客户端需要 password（旧名 publicKey），即和服务端 privateKey 配对的公钥；没有就无法鉴权。', '填上 `xray x25519` 生成的服务端公钥。'),
-    'xray/reality-dest-no-port': ('REALITY dest/target 没写端口', 'dest/target 一般写 主机:443；不写端口可能连不到预期的伪装站点。', '把 dest 写成 "www.example.com:443"。'),
+    'xray/reality-dest-no-port': ('REALITY dest/target 没写端口', 'dest/target 一般写 主机:443；不写端口可能连不到预期的回落站点。', '把 dest 写成 "www.example.com:443"。'),
     'xray/reality-dest-not-in-server-names': ('REALITY dest 主机不在 serverNames 里', 'serverNames 一般应包含 dest 站点的域名（证书 SAN）；对不上会让客户端 SNI 选择混乱，还可能被 dest 拒绝。', '把 dest 的主机名加进 serverNames。'),
     'xray/reality-empty-short-id-allowed': ('REALITY 允许空 shortId', 'shortIds 里有 "" 时客户端可以不带 shortId 连接，少了一层门禁。', '除非故意支持空 shortId 客户端，从 shortIds 里删掉 ""。'),
     'xray/reality-fingerprint-unknown': ('REALITY fingerprint 不认识', 'fingerprint 的值不合法，这一段配置会被拒绝或行为异常。', '把 fingerprint 改对（示例："chrome"）。'),
@@ -2397,7 +2397,7 @@ for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
 del _code, _sev, _title, _ztitle, _prob, _zprob, _fix, _zfix, _example
 
 
-# --- Anti-leak / anti-censorship checks (hardening.py) --------------------- #
+# --- Anti-leak / protocol-robustness checks (hardening.py) --------------------- #
 from .hardening import DEFS as _HARDENING_DEFS  # noqa: E402
 
 for _code, (_sev, _title, _ztitle, _prob, _zprob, _fix, _zfix,
@@ -2425,7 +2425,7 @@ ZH.update({
         "上游 sing-box 里没有配置字段能修这个问题；请使用会发送 X25519MLKEM768 的构建、开启 MLKEM 的 Xray/mihomo 客户端，或让服务器保持在 26.9.8 以下。"),
     "xray/reality-mlkem-fingerprint": (
         "REALITY 指纹不带 MLKEM 密钥份额",
-        "这个 REALITY fingerprint 不带 X25519MLKEM768 密钥份额：Xray REALITY 服务器 >= 26.9.8 会拒绝没有这个份额（且位于 X25519 之前）的 ClientHello 并转发到伪装站点。Xray 自家的 chrome/firefox/safari 预设自 26.3.27 起带这个份额，ios/edge/qq 等不带。",
+        "这个 REALITY fingerprint 不带 X25519MLKEM768 密钥份额：Xray REALITY 服务器 >= 26.9.8 会拒绝没有这个份额（且位于 X25519 之前）的 ClientHello 并转发到回落站点。Xray 自家的 chrome/firefox/safari 预设自 26.3.27 起带这个份额，ios/edge/qq 等不带。",
         "使用 fingerprint: chrome（或在新版 Xray 客户端上用 firefox/safari）。"),
 })
 FIXES.update({
@@ -5699,7 +5699,7 @@ DOCS_URL_BY_PREFIX: dict[str, str] = {
     "wireguard": "https://www.wireguard.com/quickstart/",
     "xray": _XRAY,
     # ai-proxy-doctor semantic layer: this repo's docs
-    "censor": _REPO_DOCS + "/docs/ANTI-CENSORSHIP.md",
+    "censor": _REPO_DOCS + "/docs/PROTOCOL-ROBUSTNESS.md",
     "client": _REPO_DOCS + "/docs/CLIENT-SETTINGS.md",
     "leak": _REPO_DOCS + "/docs/ANTI-LEAK.md",
     "live": _REPO_DOCS + "/docs/live-verification.md",
@@ -5732,7 +5732,7 @@ for _code, _def in _HARDENING_DEFS.items():
 
 # Evidence grades for hardening findings (additive agent-JSON field;
 # A measurement literature, B official docs, C community/observational,
-# D inference -- docs/ROADMAP-STEALTH.md).  Only leak/censor codes are
+# D inference -- docs/ROADMAP-ROBUSTNESS.md).  Only leak/censor codes are
 # graded; everything else surfaces as "" (not graded).
 from .hardening import EVIDENCE_GRADES as _HARDENING_EVIDENCE  # noqa: E402
 

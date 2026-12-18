@@ -27,7 +27,7 @@
 | 4 | V2Ray (v2fly/v2ray-core) | 34,854 | 历史存量大，新部署多已转 Xray/sing-box |
 | 5 | Hysteria2 (apernet/hysteria) | 23,393 | 机场/自建热门协议 |
 | 6 | Shadowsocks (libev 16,183 + rust 11,048) | ~27k 合计 | 存量巨大，协议本身变化慢 |
-| 7 | WireGuard (wireguard-go 4,720) | — | star 低估：内核级部署、路由器/VPN 标配 |
+| 7 | WireGuard (wireguard-go 4,720) | — | star 低估：内核级部署、路由器标配 |
 | 8 | TUIC (EAimTY/tuic) | 3,296 | 参考实现更新慢（2025-05 后未推），生态转 fork |
 | 9 | Quantumult X 引擎（原生 .conf） | sample 仓 3,222 | 闭源；iOS 中文圈实际使用面远大于 star |
 
@@ -94,7 +94,7 @@ star 表面排名。
 ## 执行规则
 
 1. 每日进化选題：先看 Tier 1 有无上游新版/新字段/误报报告，
-   有则优先；没有再往 Tier 2/3 或横向轨道（防泄漏、抗审查、
+   有则优先；没有再往 Tier 2/3 或横向轨道（防泄漏、协议形态、
    live）走。
 2. 新核心/新客户端加入前先过使用量门槛：star 或社区使用面
    达到 Tier 2 水平才加，不为凑数扩面。

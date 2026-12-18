@@ -14,7 +14,7 @@ from ai_proxy_doctor.quantumultx import (GEOSITE_QX_MAP,
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VLESS = ("vless://123e4567-e89b-12d3-a456-426614174000"
-         "@vpn.example.com:443?security=reality&sni=www.example.com"
+         "@server.example.com:443?security=reality&sni=www.example.com"
          "&pbk=k4Uxez0sjl8bKaZH2Vgi8-WDFshML51QkxKFLWFIONk"
          "&sid=0123456789abcdef&flow=xtls-rprx-vision#Example")
 
@@ -134,7 +134,7 @@ class TestGenerate(unittest.TestCase):
 
     def test_generate_rejects_hysteria2(self):
         node = parse_link(
-            "hysteria2://pass@vpn.example.com:443?sni=vpn.example.com#H")
+            "hysteria2://pass@server.example.com:443?sni=server.example.com#H")
         with self.assertRaises(GenerateError):
             generate_and_verify([node], core="quantumultx")
 
