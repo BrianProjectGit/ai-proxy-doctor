@@ -108,7 +108,7 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**3,271 finding codes** in the registry (mihomo 1,436 incl. clash/*; Xray 729; sing-box 456; cross-core leak/censor/client/live 150; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
+**3,273 finding codes** in the registry (mihomo 1,436 incl. clash/*; Xray 729; sing-box 456; cross-core leak/censor/client/live 152; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
 
 That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/anti-censorship, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 

@@ -64,18 +64,12 @@ ACL4SSR_FLAGGED = {
 # SagerNet binary rule-sets referenced by sing-box profiles.
 # .srs is binary; counts cannot be verified by text counting.
 SRS_FLAGGED = (
-    "https://raw.githubusercontent.com/SagerNet/sing-geosite/"
-    "rule-set/geosite-cn.srs",
-    "https://raw.githubusercontent.com/SagerNet/sing-geoip/"
-    "rule-set/geoip-cn.srs",
-    "https://raw.githubusercontent.com/SagerNet/sing-geosite/"
-    "rule-set/geosite-category-ads-all.srs",
-    "https://raw.githubusercontent.com/SagerNet/sing-geosite/"
-    "rule-set/geosite-apple.srs",
-    "https://raw.githubusercontent.com/SagerNet/sing-geosite/"
-    "rule-set/geosite-microsoft.srs",
-    "https://raw.githubusercontent.com/SagerNet/sing-geosite/"
-    "rule-set/geosite-telegram.srs",
+    "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-cn.srs",
+    "https://cdn.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-cn.srs",
+    "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-category-ads-all.srs",
+    "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-apple.srs",
+    "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-microsoft.srs",
+    "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-telegram.srs",
 )
 
 

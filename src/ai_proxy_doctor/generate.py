@@ -62,8 +62,7 @@ PLATFORMS = ("ios", "android", "desktop", "windows", "macos",
              "linux", "router")
 # Builder-internal platform classes: desktop GUIs share the mixed
 # inbound template; router shares the TUN template (dns-hijack).
-_PLATFORM_CLASS = {"windows": "desktop", "macos": "desktop",
-                   "linux": "desktop", "router": "android"}
+_PLATFORM_CLASS = {"linux": "desktop", "router": "android"}
 LINK_SCHEMES = ("vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "tuic")
 
 _MAX_LINK_LEN = 8192
@@ -1925,11 +1924,9 @@ _APPLE_SUFFIXES = ["apple.com", "icloud.com", "me.com", "mzstatic.com",
                    "apple-dns.net", "cdn-apple.com"]
 _CN_RULE_SETS = [
     {"tag": "geosite-cn", "type": "remote", "format": "binary",
-     "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/"
-            "rule-set/geosite-cn.srs", "download_detour": "direct"},
+     "url": "https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-cn.srs", "download_detour": "direct"},
     {"tag": "geoip-cn", "type": "remote", "format": "binary",
-     "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/"
-            "rule-set/geoip-cn.srs", "download_detour": "direct"},
+     "url": "https://cdn.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-cn.srs", "download_detour": "direct"},
 ]
 
 
@@ -2044,8 +2041,15 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
             "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
             "auto_route": True, "stack": "mixed",
         }
-        if platform == "android":
+        if platform in ("android", "windows"):
+            # Windows: strict_route adds WFP rules blocking DNS leaks
+            # from multihomed resolution (official sing-box TUN docs).
             tun["strict_route"] = True
+        if platform in ("windows", "macos"):
+            # Full capture plus a loopback mixed inbound for apps that
+            # need an explicit proxy; TUN does the real work.
+            inbounds.append({"type": "mixed", "tag": "mixed-in",
+                             "listen": "127.0.0.1", "listen_port": 2080})
         # iOS: no enforceRoutes (breaks tuned split/FakeIP setups),
         # no strict_route (not an Apple platform option).
         inbounds.append(tun)
@@ -2246,10 +2250,15 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         "proxy-server-nameserver": ["https://223.5.5.5/dns-query"],
         "direct-nameserver": ["https://223.5.5.5/dns-query"],
         "nameserver": ["https://1.1.1.1/dns-query#PROXY"
-                       + ("&disable-qtype-65=true" if hardened else "")],
+                       "&disable-qtype-65=true",
+                       "https://8.8.8.8/dns-query#PROXY"
+                       "&disable-qtype-65=true"],
     }
     if fakeip:
         dns["fake-ip-range"] = "198.18.0.1/16"
+        # Benchmarking prefix, not fc00::/7: browsers treat ULA as
+        # local and prompt/block (field finding 2026-12-18).
+        dns["fake-ip-range6"] = "2001:2::1/64"
         dns["fake-ip-filter"] = ["*.lan", "*.local", "*.home",
                                  "geosite:private"]
         if split:
@@ -2270,6 +2279,19 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         "unified-delay": True,
         "tcp-concurrent": True,
         "find-process-mode": "off",
+        # First run must fetch geo data before rules work; GitHub
+        # release downloads are unreliable on mainland networks, so
+        # use the jsDelivr mirror from the official mihomo docs.
+        "geo-auto-update": True,
+        "geo-update-interval": 24,
+        "geox-url": {
+            "geoip": "https://testingcf.jsdelivr.net/gh/"
+                     "MetaCubeX/meta-rules-dat@release/geoip.dat",
+            "geosite": "https://testingcf.jsdelivr.net/gh/"
+                       "MetaCubeX/meta-rules-dat@release/geosite.dat",
+            "mmdb": "https://testingcf.jsdelivr.net/gh/"
+                    "MetaCubeX/meta-rules-dat@release/country.mmdb",
+        },
         "profile": {"store-selected": True, "store-fake-ip": True},
         "sniffer": {"enable": True,
                     "sniff": {"HTTP": {"ports": [80, 8080]},
@@ -2281,10 +2303,17 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
     if profile != "minimal" and platform != "desktop":
         tun: dict[str, Any] = {
             "enable": True, "stack": "mixed", "auto-route": True,
-            "auto-detect-interface": True, "dns-hijack": ["any:53"],
+            "auto-detect-interface": True,
+            "dns-hijack": ["any:53", "tcp://any:53"],
+            "inet6-address": ["2001:2:0:1::1/126"],
         }
-        if platform == "android":
+        if platform in ("android", "windows"):
+            # Windows: strict-route adds firewall rules against
+            # multihomed DNS leaks (official mihomo TUN docs).
             tun["strict-route"] = True
+        if platform == "macos":
+            # macOS TUN devices must be named utun*.
+            tun["device"] = "utun123"
         # iOS: no strict-route, no external-controller exposure.
         config["tun"] = tun
     config["proxies"] = [_mihomo_proxy(n, t) for n, t in zip(nodes, names)]
@@ -2388,8 +2417,8 @@ def _singbox_acl4ssr_config(nodes: list[Node], names: list[str],
                         ("geosite-telegram", "节点选择")):
         extra_sets.append({
             "tag": tag, "type": "remote", "format": "binary",
-            "url": "https://raw.githubusercontent.com/SagerNet/"
-                   f"sing-geosite/rule-set/{tag}.srs",
+            "url": "https://cdn.jsdelivr.net/gh/SagerNet/"
+                   f"sing-geosite@rule-set/{tag}.srs",
             "download_detour": detour, "update_interval": "24h"})
     config["route"]["rule_set"] = \
         [dict(rs) for rs in _CN_RULE_SETS] + extra_sets
@@ -2400,7 +2429,8 @@ def _mihomo_acl4ssr_config(nodes: list[Node], names: list[str],
                            platform: str) -> dict[str, Any]:
     config = _mihomo_config(nodes, names, "split", platform)
     config["dns"]["nameserver"] = [
-        "https://1.1.1.1/dns-query#节点选择"]
+        "https://1.1.1.1/dns-query#节点选择&disable-qtype-65=true",
+        "https://8.8.8.8/dns-query#节点选择&disable-qtype-65=true"]
     config["proxy-groups"] = [
         {"name": "节点选择", "type": "select",
          "proxies": ["自动选择", "故障转移"] + list(names) + ["DIRECT"]},

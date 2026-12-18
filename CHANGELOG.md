@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-18
+
+### Fixed: Windows/macOS generation now does TUN full capture
+
+- Field finding (Chief, 2026-12-18): `--platform windows|macos`
+  collapsed into the desktop mixed-inbound template, so generated
+  split configs had no TUN (UDP/QUIC/STUN uncaptured) and the Win/mac
+  outputs were byte-identical. Both cores now generate TUN +
+  loopback mixed on Windows/macOS, with real platform fields:
+  Windows `strict-route`/`strict_route` (WFP multihomed-DNS guard,
+  official mihomo/sing-box TUN docs), macOS mihomo `device: utun123`
+  (utun* names only). mihomo gains `fake-ip-range6: 2001:2::1/64` +
+  TUN `inet6-address` (benchmarking prefix, never fc00::/7),
+  `disable-qtype-65=true` on all split nameservers plus an 8.8.8.8
+  DoH backup, and `geox-url` jsDelivr mirrors + geo auto-update so
+  first-run geo data does not depend on GitHub release downloads;
+  sing-box rule-set URLs move to the jsDelivr mirror for the same
+  reason. Verified with official binaries on Linux: sing-box 1.14.9
+  `check` and mihomo 1.19.35 `-t` pass all four Win/mac configs
+  (mihomo with geo data present; mirror URLs verified HTTP 200).
+- New platform checks (en+zh, positive/negative fixtures):
+  `client/windows-tun-no-strict-route` (warn: Windows TUN without
+  strict route leaks DNS via multihomed resolution) and
+  `client/macos-tun-device-name` (warn: macOS TUN device must start
+  with utun). Registry 3,271 -> 3,273.
+
+
 ## [0.31.0] - 2026-12-18
 
 ### Added: field findings from real-device use (Tier 1 semantic gaps)

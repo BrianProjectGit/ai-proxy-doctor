@@ -2578,6 +2578,8 @@ SEVERITIES: dict[str, str] = {
     "client/deprecated-setting": "warn",
     "client/desktop-listen-lan": "warn",
     "client/desktop-no-tun": "info",
+    "client/macos-tun-device-name": "warn",
+    "client/windows-tun-no-strict-route": "warn",
     "client/implicit-defaults": "info",
     "client/ios-clash-api": "warn",
     "client/ios-process-rules": "warn",

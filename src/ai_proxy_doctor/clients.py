@@ -1212,6 +1212,32 @@ _def("client/desktop-no-tun", "info",
      "Enable TUN mode in the client (service/admin) for full "
      "capture, or accept the gap deliberately.",
      "在客户端开 TUN 模式（服务/管理员）全接管，或有意接受缺口。")
+_def("client/windows-tun-no-strict-route", "warn",
+     "Windows TUN without strict_route: multihomed DNS can leak",
+     "Windows TUN 未开 strict_route：多宿主 DNS 可能泄漏",
+     "On Windows, strict_route/strict-route adds WFP/firewall rules "
+     "blocking DNS leaks from Windows multihomed resolution; without "
+     "it, queries can leave via the physical interface despite TUN.",
+     "Windows 上 strict_route/strict-route 会加 WFP/防火墙规则，"
+     "堵多宿主解析的 DNS 泄漏；不开，查询可能绕过 TUN 从物理"
+     "网卡出去。",
+     "Set strict_route (sing-box) / strict-route (mihomo) true with "
+     "auto_route/auto-route on Windows.",
+     "Windows 上 auto_route/auto-route 开启时把 strict_route"
+     "（sing-box）/ strict-route（mihomo）设为 true。",
+     '"strict_route": true')
+_def("client/macos-tun-device-name", "warn",
+     "macOS TUN device name must start with utun",
+     "macOS TUN 设备名必须以 utun 开头",
+     "macOS only allows TUN interface names starting with utun; a "
+     "custom device/interface_name like tun0 or Mihomo fails to "
+     "start or is ignored on macOS.",
+     "macOS 只允许 utun 开头的 TUN 接口名；tun0、Mihomo 这类"
+     "自定义 device/interface_name 在 macOS 上起不来或被忽略。",
+     "Rename the TUN device to utunNN, or omit the name and let the "
+     "core pick.",
+     "把 TUN 设备名改成 utunNN，或不写名字让核心自动选。",
+     "tun:\n  device: utun123")
 _def("client/desktop-listen-lan", "warn",
      "Local proxy listens on LAN on desktop",
      "桌面本地代理监听局域网",
@@ -1419,6 +1445,25 @@ def audit_client(config: Any, core: str,
                     and ib.get("listen") in ("0.0.0.0", "::"):
                 add("client/desktop-listen-lan", "inbounds")
                 break
+    if plat == "windows":
+        mtun = config.get("tun") if isinstance(config, dict) else None
+        if core == "sing-box" and tun is not None \
+                and tun.get("auto_route") \
+                and not tun.get("strict_route"):
+            add("client/windows-tun-no-strict-route", "inbounds.tun")
+        if core == "mihomo" and isinstance(mtun, dict) \
+                and mtun.get("enable") and mtun.get("auto-route") \
+                and not mtun.get("strict-route"):
+            add("client/windows-tun-no-strict-route", "tun")
+    if plat == "macos":
+        mtun = config.get("tun") if isinstance(config, dict) else None
+        dev = None
+        if core == "mihomo" and isinstance(mtun, dict):
+            dev = mtun.get("device")
+        elif core == "sing-box" and tun is not None:
+            dev = tun.get("interface_name")
+        if dev and not str(dev).startswith("utun"):
+            add("client/macos-tun-device-name", "tun.device")
     if plat == "router":
         has_hijack = any(r.get("action") == "hijack-dns" for r in rules)
         if core == "sing-box" and not has_hijack:
