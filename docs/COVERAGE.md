@@ -525,3 +525,17 @@ quicParams 无效）。入站 address 与出站 port 在 settings 存在
 709 -> 729）。样本 `xray-masque-warp.json` 零 findings。
 剩余 Xray 缺口：sockopt happyEyeballs/customSockopt 内部、
 freedom fragment/noise/firewall 内部、xdriveSettings 内部。
+
+
+### 2026-12-18 真实发现语义检查（v0.31.0）
+
+按 EVOLUTION 优先级（Tier 1 真漏报优先于字段建模队列），落地
+真机发现 8 条新检查（FakeIP6 ULA 池 mihomo/sing-box、TUN inet6
+系统检查提示、AAAA FakeIP 无捕获、log-level 压启动诊断、Vision
+不拦 QUIC、Reality 跨核心兼容、respect-rules 隐式分流），并修复
+`xray/routing-asis-ip-rules` 在 domainStrategy 未设（默认 AsIs）
+时不触发的漏报。注册表 3,263 -> 3,271（mihomo 1,429 -> 1,436，
+sing-box 455 -> 456）。STUN 解析循环与 fail-open 属运行时路径，
+静态不可判定，只写指南不加检查。剩余字段建模缺口不变：Xray
+sockopt happyEyeballs/customSockopt、freedom fragment/noise/
+firewall、xdriveSettings 内部；mihomo listener 完整字段等。

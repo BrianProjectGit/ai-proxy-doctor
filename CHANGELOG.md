@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-18
+
+### Added: field findings from real-device use (Tier 1 semantic gaps)
+
+- Per the evolution plan's priority rule (Tier 1 cores first;
+  real false negatives ahead of the COVERAGE field-modelling
+  queue), this version lands the 2026-12-18 real-device findings
+  as checks with en+zh text and positive/negative fixtures:
+  FakeIP IPv6 pool in ULA fc00::/7 warns for mihomo
+  (`mihomo/fakeip6-ula-pool`) and sing-box (`dns/fakeip6-ula-pool`)
+  — Chrome Local Network Access prompts, suggest 2001:2::/48-type
+  pools with TUN address kept in sync; TUN inet6-address present
+  gets `mihomo/tun-inet6-system-check` (info: system IPv6 check
+  can silently disable capture on ULA-only hosts,
+  SKIP_SYSTEM_IPV6_CHECK=1 guidance); AAAA FakeIPs without TUN
+  inet6 warns (`mihomo/fakeip6-without-tun-inet6`);
+  log-level warning/error with TUN gets
+  `mihomo/log-level-hides-startup` (info); Vision flow without a
+  UDP 443 reject gets `mihomo/vision-quic-not-blocked` (info:
+  mihomo Vision carries QUIC, does not block it); Reality proxies
+  get `mihomo/reality-xray-compat` (info: compatibility with
+  xray-core v26.7.11+ is empirical, verify before upgrading);
+  all-tagged nameservers with respect-rules unset gets
+  `mihomo/respect-rules-implicit` (info). Registry 3,263 ->
+  3,271 (mihomo 1,429 -> 1,436, sing-box 455 -> 456).
+- Fixed a false negative: `xray/routing-asis-ip-rules` only fired
+  on explicit `domainStrategy: "AsIs"`; unset also defaults to
+  AsIs, so geoip:private blackhole rules were bypassed by domain
+  targets resolving to private/metadata addresses. Unset now
+  fires; IPIfNonMatch stays quiet (regression tests both ways).
+- `mihomo/allow-lan-no-auth` wording now states the firewall
+  context static checks cannot see (single-LAN-IP firewall rules
+  shrink exposure but are a single layer).
+- docs/live-verification.md field notes: leak-test interpretation
+  under DoH+FakeIP+hijack (resolver-count rotation, expected
+  IPv6-test failures), DoH latency must be measured with POST
+  wireformat not the JSON API (8.8.8.8 ~1.02 s JSON vs ~21 ms
+  POST, measured 2026-12-18), STUN hostname resolution loops
+  (runtime path, not statically decidable — documented, no check),
+  fail-open on proxy death (offer monitoring, respect silent
+  deployments).
+
 ## [0.30.0] - 2026-12-17
 
 ### Added: Xray MASQUE/WARP internals

@@ -95,3 +95,34 @@ dns_udp/doh_query/system_resolve/token) so tests and embedders can
 inject fakes; the test suite runs with no network.
 
 Not exposed via the MCP server: live probes need a human consent step, so MCP tools stay static-only.
+
+## Field notes (real-device, 2026-12-18)
+
+- **Leak-test result interpretation.** Under a DoH + FakeIP + DNS-hijack
+  architecture, two common third-party results are expected, not
+  failures: an "IPv6-capable resolver" test failing (it grades the
+  transport path, while AAAA resolution itself works — verify with an
+  IPv6 exit check instead), and an "ISP DNS server uses IPv6" test
+  timing out (the query was hijacked/FakeIP-answered and never reached
+  the ISP resolver; a pass there would mean leakage). Judge DNS leak
+  tests by resolver identity/organisation, never by count: anycast
+  DoH pools rotate egress nodes between runs.
+- **Measuring DoH latency: use POST wireformat.** Cores speak
+  `application/dns-message` POST, not the JSON API. Measured
+  2026-12-18 from a Singapore VPS: 8.8.8.8 GET JSON API ~1.02 s vs
+  POST wireformat ~21 ms (1.1.1.1 POST ~17-22 ms). Benchmarking a
+  resolver with the JSON API can mislead by ~50x and trigger a
+  pointless resolver swap.
+- **STUN hostname resolution loops.** Repeated "can't resolve
+  stun.services.mozilla.com" UDP dial warnings under FakeIP were
+  observed in mihomo logs (2026-12-18). This is a runtime resolution
+  path issue, not statically decidable from config alone; check
+  nameserver-policy/FakeIP-filter handling of STUN hostnames and
+  whether only AAAA answers come back before changing rules.
+- **Fail-open on proxy death.** A clean stop or failed start of a TUN
+  core removes capture and traffic silently falls back to direct
+  (real IP/DNS exposed); a crash may instead blackhole. Static audit
+  cannot detect this. If the user wants detection, an exit-location
+  probe is the signal — but respect a deliberate silent/minimal
+  deployment choice: monitoring is a trade-off to offer, not a
+  default to impose.

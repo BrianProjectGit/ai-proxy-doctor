@@ -437,6 +437,157 @@ DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
         "Generate a separate PresharedKey per peer (wg genpsk).",
         "每个 peer 生成独立的 PresharedKey（wg genpsk）。",
         "PresharedKey = <unique per peer>"),
+    # --- Field findings (real-device, 2026-12-18) ----------------------- #
+    "mihomo/fakeip6-ula-pool": (
+        "warn", "FakeIP IPv6 pool is in ULA space (fc00::/7)",
+        "FakeIP IPv6 地址池在 ULA 空间（fc00::/7）",
+        "The fake-ip-range6 pool sits inside fc00::/7 unique-local "
+        "space. Browsers classify ULA as local network, so Chrome's "
+        "Local Network Access checks fire permission prompts for "
+        "ordinary sites whose AAAA answer is a FakeIP (real-device "
+        "report, 2026-12-18). The IPv4 198.18.0.0/15 pool did not "
+        "prompt in the same setup, but that is empirical, not a spec "
+        "guarantee.",
+        "fake-ip-range6 地址池在 fc00::/7 唯一本地地址空间里。浏览器把 "
+        "ULA 归为本地网络，Chrome 的本地网络访问检查会对 AAAA 答案是 "
+        "FakeIP 的普通网站弹出权限提示（2026-12-18 真机报告）。同一"
+        "环境下 IPv4 的 198.18.0.0/15 池没有弹窗，但那是实测现象，"
+        "不是规范保证。",
+        "Move the pool to a reserved benchmarking range such as "
+        "2001:2::1/64, and change tun.inet6-address to match in the "
+        "same edit.",
+        "把地址池移到保留的基准测试段，如 2001:2::1/64，并同步修改 "
+        "tun.inet6-address，两处必须一起改。",
+        "dns:\n  fake-ip-range6: 2001:2::1/64\ntun:\n"
+        "  inet6-address: [2001:2:0:1::1/126]"),
+    "dns/fakeip6-ula-pool": (
+        "warn", "FakeIP IPv6 pool is in ULA space (fc00::/7)",
+        "FakeIP IPv6 地址池在 ULA 空间（fc00::/7）",
+        "The FakeIP inet6_range sits inside fc00::/7 unique-local "
+        "space. Browsers classify ULA as local network, so Chrome's "
+        "Local Network Access checks can fire permission prompts for "
+        "ordinary sites whose AAAA answer is a FakeIP (real-device "
+        "report, 2026-12-18).",
+        "FakeIP 的 inet6_range 在 fc00::/7 唯一本地地址空间里。浏览器"
+        "把 ULA 归为本地网络，Chrome 的本地网络访问检查会对 AAAA "
+        "答案是 FakeIP 的普通网站弹出权限提示（2026-12-18 真机报告）。",
+        "Move the pool to a reserved benchmarking range such as "
+        "2001:2::/48 and keep the TUN IPv6 address in sync.",
+        "把地址池移到保留的基准测试段，如 2001:2::/48，并让 TUN 的 "
+        "IPv6 地址保持同步。",
+        '"inet6_range": "2001:2::/48"'),
+    "mihomo/tun-inet6-system-check": (
+        "info", "TUN IPv6 can be silently disabled by the system check",
+        "TUN IPv6 可能被系统检查静默停用",
+        "tun.inet6-address is set. At startup mihomo checks whether "
+        "the host has usable IPv6; on hosts with only ULA/link-local "
+        "addresses (e.g. a NAT66 LAN without prefix delegation) the "
+        "check can fail and TUN IPv6 is silently disabled while AAAA "
+        "FakeIPs are still issued (real-device report, 2026-12-18). "
+        "Config presence is not proof of capture: verify the TUN "
+        "interface actually holds the inet6 address and IPv6 routes "
+        "point into the TUN table.",
+        "已设置 tun.inet6-address。mihomo 启动时会检查主机是否有可用 "
+        "IPv6；在只有 ULA/链路本地地址的主机上（例如无前缀委派的 "
+        "NAT66 局域网），检查可能不通过，TUN IPv6 被静默停用，但 "
+        "AAAA FakeIP 照常派发（2026-12-18 真机报告）。配置齐全不等于"
+        "捕获成立：要确认 TUN 接口真的拿到了 inet6 地址、IPv6 路由"
+        "指向 TUN 路由表。",
+        "If the TUN interface has no IPv6 address at runtime, set "
+        "environment SKIP_SYSTEM_IPV6_CHECK=1 for the mihomo process "
+        "(systemd: Environment= in the unit or a drop-in; mihomo "
+        ">= 1.19.11), restart, and re-verify the interface address "
+        "and an IPv6 exit check.",
+        "如果运行时 TUN 接口没有 IPv6 地址，给 mihomo 进程设置环境变量 "
+        "SKIP_SYSTEM_IPV6_CHECK=1（systemd：在 unit 或 drop-in 里写 "
+        "Environment=；mihomo >= 1.19.11），重启后重新确认接口地址和 "
+        "IPv6 出口。",
+        "# systemd unit / drop-in\n[Service]\n"
+        "Environment=SKIP_SYSTEM_IPV6_CHECK=1"),
+    "mihomo/fakeip6-without-tun-inet6": (
+        "warn", "AAAA FakeIPs issued but TUN has no IPv6 address",
+        "派发 AAAA FakeIP 但 TUN 没有 IPv6 地址",
+        "dns.ipv6 is on and fake-ip-range6 is set, so AAAA queries "
+        "return FakeIP addresses, but tun.inet6-address is missing: "
+        "nothing captures IPv6 traffic into the TUN, so those "
+        "addresses are unconnectable or bypass the tunnel "
+        "(real-device report, 2026-12-18).",
+        "dns.ipv6 已开启且设置了 fake-ip-range6，AAAA 查询会返回 "
+        "FakeIP 地址，但 tun.inet6-address 缺失：没有东西把 IPv6 "
+        "流量捕获进 TUN，这些地址要么连不上，要么绕过隧道"
+        "（2026-12-18 真机报告）。",
+        "Add tun.inet6-address inside the fake-ip-range6 pool, or "
+        "turn dns.ipv6 off if IPv6 is intentionally sealed.",
+        "在 fake-ip-range6 池内补上 tun.inet6-address；如果 IPv6 是"
+        "有意封死的，就关掉 dns.ipv6。",
+        "tun:\n  inet6-address: [2001:2:0:1::1/126]"),
+    "mihomo/log-level-hides-startup": (
+        "info", "log-level hides TUN startup diagnostics",
+        "log-level 会压掉 TUN 启动诊断信息",
+        "log-level is warning/error while TUN is enabled. Startup "
+        "messages that explain disabled features (the system IPv6 "
+        "check, interface monitoring) are emitted below warning, so "
+        "a silently degraded TUN leaves no trace in the journal "
+        "(real-device report, 2026-12-18).",
+        "TUN 已启用但 log-level 是 warning/error。解释功能被停用的"
+        "启动信息（系统 IPv6 检查、接口监控）级别低于 warning，TUN "
+        "静默降级时日志里什么都看不到（2026-12-18 真机报告）。",
+        "Keep warning for daily use if you prefer; when diagnosing "
+        "TUN behaviour, temporarily set log-level: info and restart.",
+        "日常保持 warning 没问题；排查 TUN 行为时临时改成 "
+        "log-level: info 并重启。",
+        "log-level: info  # temporarily, while diagnosing"),
+    "mihomo/vision-quic-not-blocked": (
+        "info", "Vision flow does not block QUIC in mihomo",
+        "mihomo 的 Vision flow 不会拦截 QUIC",
+        "A proxy uses flow xtls-rprx-vision and no rule rejects UDP "
+        "443. In mihomo the Vision flow behaves like the Xray "
+        "udp443 variant: QUIC/STUN UDP is carried through (XUDP), "
+        "not blocked, unlike Xray server-side Vision. That is fine "
+        "if intended; it is not QUIC blocking.",
+        "有节点使用 flow xtls-rprx-vision，且没有规则拒绝 UDP 443。"
+        "在 mihomo 里 Vision flow 等同 Xray 的 udp443 变体：QUIC/STUN "
+        "的 UDP 会被透传（XUDP），不会被拦截，和 Xray 服务端 Vision "
+        "不同。有意如此没问题，但这不等于拦截了 QUIC。",
+        "If you want QUIC blocked, add an explicit UDP 443 REJECT "
+        "rule; otherwise ignore this note.",
+        "想拦截 QUIC 就显式加一条 UDP 443 的 REJECT 规则；否则忽略"
+        "这条提示。",
+        "rules:\n  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT"),
+    "mihomo/reality-xray-compat": (
+        "info", "mihomo Reality vs xray-core compatibility is empirical",
+        "mihomo Reality 与 xray-core 的兼容是实测结论",
+        "A proxy uses reality-opts. mihomo documentation does not "
+        "guarantee Reality compatibility with newer xray-core "
+        "behaviour (v26.7.11+); a working client/server pair is an "
+        "empirical result, not a contract.",
+        "有节点使用 reality-opts。mihomo 文档不保证与较新 xray-core"
+        "（v26.7.11+）Reality 行为的兼容；当前组合能通是实测结果，"
+        "不是契约保证。",
+        "Before upgrading either end, verify the Reality handshake "
+        "with the new pairing, and never upgrade both ends at once.",
+        "升级任一端之前，先验证新组合的 Reality 握手；不要两端同时"
+        "升级。",
+        "# upgrade one end -> verify handshake -> upgrade the other"),
+    "mihomo/respect-rules-implicit": (
+        "info", "respect-rules unset; nameserver tags carry the split",
+        "未设 respect-rules，分流靠 nameserver 标签",
+        "dns.respect-rules is unset while every nameserver entry "
+        "carries an explicit #PROXY/#DIRECT-style tag. The split "
+        "currently comes from the tags, which is equivalent today, "
+        "but a future untagged nameserver would silently change "
+        "behaviour (field audit, 2026-12-18).",
+        "dns.respect-rules 未设置，而每个 nameserver 条目都带显式 "
+        "#PROXY/#DIRECT 类标签。现在的分流靠标签实现，今天等价；但"
+        "以后新增一个无标签 nameserver 会静默改变行为"
+        "（2026-12-18 现场审计）。",
+        "Set dns.respect-rules explicitly (with "
+        "proxy-server-nameserver) so the intent survives edits, or "
+        "keep tagging every nameserver deliberately.",
+        "显式设置 dns.respect-rules（配合 proxy-server-nameserver），"
+        "让意图在后续编辑中不丢失；或者坚持每个 nameserver 都带标签。",
+        "dns:\n  respect-rules: true"),
+
 }
 
 _SEV = {"error": "error", "warn": "warn", "info": "info"}
@@ -540,6 +691,11 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
                     if _is_public_net(net):
                         out.add("fakeip/range-public",
                                 f"dns.servers.{key}", f"{key}={net}.")
+                    if key == "inet6_range" and net.version == 6 and \
+                            net.subnet_of(ipaddress.ip_network("fc00::/7")):
+                        out.add("dns/fakeip6-ula-pool",
+                                "dns.servers.inet6_range",
+                                f"inet6_range={net}.")
     # TUN address vs FakeIP, controller port collision
     for i, ib in enumerate(inbounds):
         if str(ib.get("type", "")).lower() == "tun":
@@ -694,6 +850,47 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
                 and proxy.get("plugin") and proxy.get("udp") is True:
             out.add("mihomo/proxy-ss-plugin-udp", f"{path}.udp",
                     f"plugin {proxy.get('plugin')}.")
+    # Field findings (real-device, 2026-12-18)
+    fake6 = _net(dns.get("fake-ip-range6")) \
+        if dns.get("fake-ip-range6") else None
+    if fake6 is not None and fake6.version == 6 and \
+            fake6.subnet_of(ipaddress.ip_network("fc00::/7")):
+        out.add("mihomo/fakeip6-ula-pool", "dns.fake-ip-range6",
+                f"fake-ip-range6={fake6}.")
+    tun_on = tun.get("enable") is True
+    inet6 = tun.get("inet6-address")
+    if tun_on and inet6:
+        out.add("mihomo/tun-inet6-system-check", "tun.inet6-address")
+    if tun_on and dns.get("ipv6") is True and fake6 is not None \
+            and not inet6:
+        out.add("mihomo/fakeip6-without-tun-inet6", "tun.inet6-address")
+    if tun_on and str(cfg.get("log-level", "")).lower() in \
+            ("warning", "error"):
+        out.add("mihomo/log-level-hides-startup", "log-level")
+    rules = [str(r) for r in _as_list(cfg.get("rules"))]
+    udp443_reject = any(
+        "443" in r and "REJECT" in r.upper() and
+        ("UDP" in r.upper() or "DST-PORT" in r.upper())
+        for r in rules)
+    for i, proxy in enumerate(_dicts(cfg.get("proxies"))):
+        if str(proxy.get("flow", "")).lower() == "xtls-rprx-vision" \
+                and not udp443_reject:
+            out.add("mihomo/vision-quic-not-blocked", f"proxies[{i}].flow",
+                    f"proxy '{proxy.get('name', i)}'.")
+            break
+    for i, proxy in enumerate(_dicts(cfg.get("proxies"))):
+        if isinstance(proxy.get("reality-opts"), dict):
+            out.add("mihomo/reality-xray-compat",
+                    f"proxies[{i}].reality-opts",
+                    f"proxy '{proxy.get('name', i)}'.")
+            break
+    if "respect-rules" not in dns:
+        entries = []
+        for key in ("nameserver", "fallback"):
+            entries += _as_list(dns.get(key))
+        entries = [e for e in entries if isinstance(e, str)]
+        if entries and all("#" in e for e in entries):
+            out.add("mihomo/respect-rules-implicit", "dns.respect-rules")
     for section in ("proxy-providers", "rule-providers"):
         providers = cfg.get(section) \
             if isinstance(cfg.get(section), dict) else {}
@@ -730,7 +927,7 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
     routing = cfg.get("routing") if isinstance(cfg.get("routing"), dict) \
         else {}
     rules = _dicts(routing.get("rules"))
-    if str(routing.get("domainStrategy", "")).lower() == "asis":
+    if str(routing.get("domainStrategy", "asis")).lower() == "asis":
         for i, rule in enumerate(rules):
             ips = [str(v).lower() for v in _as_list(rule.get("ip"))]
             if any(v.startswith("geoip:") for v in ips):

@@ -1980,9 +1980,13 @@ def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
     if cfg.get("allow-lan") is True and not has_auth:
         sink.add(Severity.WARN, "mihomo/allow-lan-no-auth",
                  "allow-lan is on with no authentication: anyone on your "
-                 "local network can use this proxy.", "allow-lan",
+                 "local network can use this proxy. Static checks cannot "
+                 "see the host firewall: if it already restricts the port "
+                 "to one LAN address, exposure is smaller but single-layer.",
+                 "allow-lan",
                  "Add authentication: [\"user:password\"], or turn "
-                 "allow-lan off.")
+                 "allow-lan off; if you rely on the firewall, confirm it "
+                 "only allows the devices that need it.")
     host = _controller_host(cfg)
     if host is not None and _host_is_public(host):
         if not cfg.get("secret"):

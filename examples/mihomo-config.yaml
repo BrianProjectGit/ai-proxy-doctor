@@ -7,8 +7,11 @@ dns:
   enable: true
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
+  respect-rules: true
   nameserver:
     - https://1.1.1.1/dns-query#PROXY&disable-qtype-65=true
+  proxy-server-nameserver:
+    - https://dns.alidns.com/dns-query
   default-nameserver:
     - 223.5.5.5
 tun:

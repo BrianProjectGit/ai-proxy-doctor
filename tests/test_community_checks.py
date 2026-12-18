@@ -153,6 +153,62 @@ TRIGGERS = {
                 "fake-ip-range": "28.0.0.1/8",
                 "nameserver": ["https://1.1.1.1/dns-query"]},
         "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/fakeip6-ula-pool": ({
+        "mixed-port": 7890,
+        "dns": {"enable": True, "ipv6": True, "enhanced-mode": "fake-ip",
+                "fake-ip-range": "198.18.0.1/16",
+                "fake-ip-range6": "fdfe:dcba:9876::1/64",
+                "nameserver": ["https://1.1.1.1/dns-query"]},
+        "tun": {"enable": True, "inet6-address": ["fdfe:dcba:9876::2/126"]},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "dns/fakeip6-ula-pool": (sb(dns={"servers": [
+        {"type": "https", "tag": "dns-remote", "server": "1.1.1.1",
+         "detour": "proxy"},
+        {"type": "fakeip", "tag": "dns-fakeip",
+         "inet4_range": "198.18.0.0/15",
+         "inet6_range": "fdfe:dcba:9876::/64"}],
+        "final": "dns-remote"}), "sing-box"),
+    "mihomo/tun-inet6-system-check": ({
+        "mixed-port": 7890,
+        "dns": {"enable": True, "ipv6": True, "enhanced-mode": "fake-ip",
+                "fake-ip-range6": "2001:2::1/64",
+                "nameserver": ["https://1.1.1.1/dns-query"]},
+        "tun": {"enable": True, "inet6-address": ["2001:2:0:1::1/126"]},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/fakeip6-without-tun-inet6": ({
+        "mixed-port": 7890,
+        "dns": {"enable": True, "ipv6": True, "enhanced-mode": "fake-ip",
+                "fake-ip-range6": "2001:2::1/64",
+                "nameserver": ["https://1.1.1.1/dns-query"]},
+        "tun": {"enable": True},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/log-level-hides-startup": ({
+        "mixed-port": 7890, "log-level": "warning",
+        "tun": {"enable": True},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/vision-quic-not-blocked": ({
+        "mixed-port": 7890,
+        "proxies": [{"name": "node", "type": "vless",
+                     "server": "203.0.113.10", "port": 443,
+                     "uuid": UUID1, "tls": True,
+                     "flow": "xtls-rprx-vision",
+                     "client-fingerprint": "chrome"}],
+        "rules": ["MATCH,node"]}, "mihomo"),
+    "mihomo/reality-xray-compat": ({
+        "mixed-port": 7890,
+        "proxies": [{"name": "node", "type": "vless",
+                     "server": "203.0.113.10", "port": 443,
+                     "uuid": UUID1, "tls": True,
+                     "client-fingerprint": "chrome",
+                     "reality-opts": {"public-key": KEY1,
+                                      "short-id": "abcd1234"}}],
+        "rules": ["MATCH,node"]}, "mihomo"),
+    "mihomo/respect-rules-implicit": ({
+        "mixed-port": 7890,
+        "dns": {"enable": True,
+                "nameserver": ["https://1.1.1.1/dns-query#PROXY",
+                               "https://dns.alidns.com/dns-query#DIRECT"]},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
     "xray/routing-asis-ip-rules": ({
         "outbounds": [{"tag": "proxy", "protocol": "vless",
                        "settings": {"vnext": [{
@@ -328,6 +384,43 @@ class CommunityChecksTest(unittest.TestCase):
                "proxies": [], "rules": ["MATCH,DIRECT"]}
         self.assertNotIn("mihomo/fake-ip-filter-all-blacklist",
                          codes(audit_config(cfg, "mihomo")))
+        # Field findings negative cases (2026-12-18): reserved pool,
+        # explicit respect-rules, UDP443 reject, info log level.
+        cfg3 = {"mixed-port": 7890, "log-level": "info",
+                "dns": {"enable": True, "ipv6": True,
+                        "enhanced-mode": "fake-ip",
+                        "fake-ip-range6": "2001:2::1/64",
+                        "respect-rules": True,
+                        "nameserver": ["https://1.1.1.1/dns-query#PROXY"]},
+                "tun": {"enable": True,
+                        "inet6-address": ["2001:2:0:1::1/126"]},
+                "proxies": [{"name": "node", "type": "vless",
+                             "server": "203.0.113.10", "port": 443,
+                             "uuid": UUID1, "tls": True,
+                             "flow": "xtls-rprx-vision",
+                             "client-fingerprint": "chrome"}],
+                "rules": ["AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
+                          "MATCH,node"]}
+        got = codes(audit_config(cfg3, "mihomo"))
+        for code in ("mihomo/fakeip6-ula-pool",
+                     "mihomo/fakeip6-without-tun-inet6",
+                     "mihomo/log-level-hides-startup",
+                     "mihomo/vision-quic-not-blocked",
+                     "mihomo/respect-rules-implicit"):
+            self.assertNotIn(code, got)
+        # Xray: unset domainStrategy defaults to AsIs and must fire;
+        # IPIfNonMatch stays quiet.
+        xray_cfg = {"outbounds": [{"tag": "direct", "protocol": "freedom"},
+                                  {"tag": "block",
+                                   "protocol": "blackhole"}],
+                    "routing": {"rules": [
+                        {"type": "field", "ip": ["geoip:private"],
+                         "outboundTag": "block"}]}}
+        self.assertIn("xray/routing-asis-ip-rules",
+                      codes(audit_config(xray_cfg, "xray")))
+        xray_cfg["routing"]["domainStrategy"] = "IPIfNonMatch"
+        self.assertNotIn("xray/routing-asis-ip-rules",
+                         codes(audit_config(xray_cfg, "xray")))
         # GEOIP with no-resolve, SS2022 with a correct 16-byte key.
         cfg["rules"] = ["GEOIP,CN,DIRECT,no-resolve", "MATCH,DIRECT"]
         self.assertNotIn("mihomo/geoip-rule-resolves-dns",

@@ -41,6 +41,7 @@
     { "tag": "block", "protocol": "blackhole" }
   ],
   "routing": {
+    "domainStrategy": "IPIfNonMatch",
     "rules": [
       { "type": "field", "inboundTag": ["api"], "outboundTag": "api" },
       { "type": "field", "ip": ["geoip:private"], "outboundTag": "block" },

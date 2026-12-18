@@ -1,6 +1,6 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-15 元审查）：历史路线图。实际版本已到 v0.27.0，
+> 状态（2026-12-18 更新）：历史路线图。实际版本已到 v0.31.0，
 > 每日一版的排期不再按本文执行；以 CHANGELOG、PRIORITY.md 分层与
 > COVERAGE.md 剩余缺口为准。元审查结论：Tier 1 上游同步已跟上
 > 最新版（sing-box 1.14.9 / mihomo 1.19.35 / Xray 26.11.9 /
@@ -15,6 +15,12 @@
 > （Xray/sing-box/mihomo/Hysteria2/QX 引擎 + 主流客户端）有无
 > 上游新版/新字段/误报，有则优先；Tier 2 维持，Tier 3 只监控。
 > 分层每季度重跑数据复核。
+>
+> **真实发现通道（2026-12-18 Chief 指令）**：使用者亲身遇到/修改过
+> 且与本项目相关的问题，必须变成验证检查+回归测试。排期上它属于
+> Tier 1 语义缺口，优先于 COVERAGE 字段建模队列（真漏报 > 字段
+> 形状补齐）；超出代理配置验证范围的家庭网络基础设施问题不硬塞，
+> 单独积累、必要时另起项目。v0.31.0 即按此落地第一批。
 
 One version per day for 30 days, from v0.4.0 to v1.0.0. Each day has one
 theme covering one area of sing-box, so that by v1.0.0 every part of a
