@@ -118,7 +118,7 @@ TITLES: dict[str, str] = {
     "route/rule-set-update-too-frequent": "Rule-set updates too often",
     "route/unreachable-rule": "Route rule can never be reached",
     "security/plaintext-secret": "Password/secret stored in plain text",
-    "security/private-key-in-config": "Private key inside a client config",
+    "security/private-key-in-config": "Private key inside this config",
     "tags/duplicate": "Two items share the same name (tag)",
     "tun/auto-route-off": "TUN will not take over routing",
     "tun/mtu-absurd": "TUN packet size (MTU) looks wrong",

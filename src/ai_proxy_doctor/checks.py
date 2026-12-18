@@ -470,6 +470,69 @@ def _is_private_host(host: str) -> bool:
     return ip.is_private or ip.is_loopback or ip.is_link_local
 
 
+# --------------------------------------------------------------------------- #
+# Server-context detection (field finding 2026-12-18): a proxy *server*
+# config (Reality inbound + freedom/direct egress) was audited with
+# client-context checks -- "unmatched traffic goes direct", "no TUN
+# inbound", "no DNS servers" -- all correct behaviour on a server.
+# Detection is deliberately conservative: only strong server signals
+# count (authenticated proxy inbound), and any TUN capture inbound
+# means client/hybrid context, so real client warnings never suppress.
+# --------------------------------------------------------------------------- #
+
+_XRAY_SERVER_PROTOCOLS = {"vless", "vmess", "trojan", "shadowsocks"}
+_SINGBOX_SERVER_TYPES = {"vless", "vmess", "trojan", "shadowsocks",
+                         "hysteria", "hysteria2", "tuic", "naive",
+                         "shadowtls", "anytls"}
+
+
+def is_server_config(config: Any, core: str = "auto") -> bool:
+    """True when the config is a proxy server, not a capturing client."""
+    if not isinstance(config, dict):
+        return False
+    inbounds = _dicts(config.get("inbounds"))
+    for ib in inbounds:
+        kind = str(ib.get("type") or ib.get("protocol") or "").lower()
+        if kind == "tun":
+            return False  # traffic capture present: client/hybrid
+    if core in ("auto", "xray", "v2ray"):
+        for ib in inbounds:
+            proto = str(ib.get("protocol", "")).lower()
+            if proto not in _XRAY_SERVER_PROTOCOLS:
+                continue
+            settings = ib.get("settings") \
+                if isinstance(ib.get("settings"), dict) else {}
+            if _dicts(settings.get("clients")):
+                return True
+            if proto == "shadowsocks" and settings.get("method") \
+                    and settings.get("password"):
+                return True
+            stream = ib.get("streamSettings") \
+                if isinstance(ib.get("streamSettings"), dict) else {}
+            reality = stream.get("realitySettings") \
+                if isinstance(stream.get("realitySettings"), dict) else {}
+            if any(k in reality for k in
+                   ("dest", "target", "privateKey", "shortIds")):
+                return True
+            tls = stream.get("tlsSettings") \
+                if isinstance(stream.get("tlsSettings"), dict) else {}
+            if _dicts(tls.get("certificates")):
+                return True
+    if core in ("auto", "sing-box"):
+        for ib in inbounds:
+            kind = str(ib.get("type", "")).lower()
+            if kind not in _SINGBOX_SERVER_TYPES:
+                continue
+            if _dicts(ib.get("users")):
+                return True
+            tls = ib.get("tls") if isinstance(ib.get("tls"), dict) else {}
+            reality = tls.get("reality") \
+                if isinstance(tls.get("reality"), dict) else {}
+            if reality.get("private_key"):
+                return True
+    return False
+
+
 _CN_TOKEN_RE = re.compile(r"(?<![a-z])cn(?![a-z])")
 
 
@@ -489,6 +552,8 @@ def _check_dns_servers(
     inbounds: list[dict[str, Any]] | None = None,
 ) -> None:
     if not servers:
+        if is_server_config(ctx.config, "sing-box"):
+            return  # server egress resolves via system DNS by design
         # A server-side or minimal config legitimately omits DNS; only a
         # client capturing traffic (tun/mixed) risks a silent ISP fallback.
         capturing = any(
@@ -740,8 +805,10 @@ def _check_route(
             f"route.final references undefined outbound '{final}'.",
             path="route.final",
         )
-    elif str(final) == "direct":
-        # Direct-default with a proxy whitelist is a legitimate split.
+    elif str(final) == "direct" and not is_server_config(
+            ctx.config, "sing-box"):
+        # Direct-default with a proxy whitelist is a legitimate split;
+        # on a server, direct egress is the whole point.
         ctx.add(
             Severity.INFO,
             "route/final-direct",

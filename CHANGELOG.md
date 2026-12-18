@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.4] - 2026-12-18
+
+### Fixed: server configs no longer audited as clients
+
+- Field finding: a proxy server config (authenticated Reality
+  inbound, direct/freedom egress) collected client-context info
+  findings for correct server behaviour. New conservative
+  server-context detection (`is_server_config`): an authenticated
+  proxy inbound (Xray `settings.clients` / Reality server fields /
+  TLS certificates; sing-box `users` / Reality private key) with no
+  TUN capture inbound. Client and hybrid (TUN + server inbound)
+  configs keep every warning.
+- Suppressed in server context only: `xray/freedom-first-outbound`,
+  `route/final-direct`, `dns/no-servers`,
+  `client/desktop-no-tun`, `client/implicit-defaults`.
+  `security/private-key-in-config` title no longer says "client
+  config". Registry unchanged at 3,278; no code/severity/schema
+  changes. Regression fixtures cover server, client, hybrid,
+  unauthenticated-inbound and garbage shapes.
+
 ## [0.32.3] - 2026-12-18
 
 ### Added: two checks from external forum/issue mining (batch 1)

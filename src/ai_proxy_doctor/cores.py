@@ -30,7 +30,8 @@ import ipaddress
 import re
 from typing import Any
 
-from .checks import Finding, Severity, _clean, _dicts, _enrich, _scalar_str
+from .checks import (Finding, Severity, _clean, _dicts, _enrich,
+                     _scalar_str, is_server_config)
 from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
                             RULE_TYPES, SPECS, SS_CIPHERS,
                             SS_STREAM_CIPHERS, SSR_CIPHERS, TOP_LEVEL_KEYS)
@@ -1428,7 +1429,8 @@ def _xray_outbounds(sink: _Sink, cfg: dict,
                          f"Duplicate outbound tag '{tag}'.", path,
                          "Tags must be unique; routing refers to them by name.")
             seen_tags[tag] = i
-        if proto == "freedom" and i == 0 and not has_catch_all:
+        if proto == "freedom" and i == 0 and not has_catch_all \
+                and not is_server_config(cfg, "xray"):
             sink.add(Severity.INFO, "xray/freedom-first-outbound",
                      "The first outbound is freedom (direct). Xray sends "
                      "traffic that matches no routing rule to the first "

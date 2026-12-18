@@ -29,7 +29,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .checks import Finding, Severity
+from .checks import Finding, Severity, is_server_config
 
 PLATFORMS_ALL = ("ios", "android", "windows", "macos", "linux", "router")
 # Legacy generator alias: desktop == windows/macos/linux generic.
@@ -1434,8 +1434,10 @@ def audit_client(config: Any, core: str,
             if "package_name" in r:
                 add("client/android-package-rules", "route.rules")
                 break
+    server_ctx = is_server_config(config, core)
     if plat in ("windows", "macos", "linux"):
         if core in ("sing-box", "mihomo", "xray") and tun is None \
+                and not server_ctx \
                 and not (isinstance(config, dict)
                          and isinstance(config.get("tun"), dict)
                          and config["tun"].get("enable")):
@@ -1496,7 +1498,7 @@ def audit_client(config: Any, core: str,
                 add("client/deprecated-setting", dep_field)
     # Explicit-over-defaults principle: flag reliance on client
     # defaults where the config file can state the behaviour.
-    if isinstance(config, dict) and not (
+    if isinstance(config, dict) and not server_ctx and not (
             cli is not None
             and cli.name in NON_NATIVE_FORMAT_CLIENTS):
         missing = []
