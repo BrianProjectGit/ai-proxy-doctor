@@ -2295,6 +2295,10 @@ def _dns_fragment_check(sink: _Sink, ctx: _MihomoCtx, server: str,
     if "#" not in server or ctx.suppress_undefined:
         return
     fragment = server.split("#", 1)[1].split("&")[0].strip()
+    # "#disable-qtype-65=true" is a parameter, not a proxy pin
+    # (field finding 2026-12-18, external Claude config audit).
+    if "=" in fragment:
+        return
     if fragment and fragment.upper() != "RULES" \
             and fragment not in ctx.known:
         _add(sink, "mihomo/dns-fragment-proxy-undefined", path,

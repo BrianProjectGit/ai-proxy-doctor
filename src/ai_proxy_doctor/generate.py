@@ -2261,6 +2261,11 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         dns["fake-ip-range6"] = "2001:2::1/64"
         dns["fake-ip-filter"] = ["*.lan", "*.local", "*.home",
                                  "geosite:private"]
+        if platform == "windows":
+            # Windows NCSI needs real resolution or the tray shows
+            # "no network" (external config audit 2026-12-18).
+            dns["fake-ip-filter"] += ["+.msftconnecttest.com",
+                                      "+.msftncsi.com"]
         if split:
             dns["fake-ip-filter"] += ["geosite:cn"] + \
                 [f"+.{suffix}" for suffix in _APPLE_SUFFIXES]

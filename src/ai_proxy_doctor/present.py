@@ -2936,6 +2936,7 @@ SEVERITIES: dict[str, str] = {
     "leak/mihomo-no-disable-qtype-65": "info",
     "leak/mihomo-ntp-no-dialer-proxy": "info",
     "leak/mihomo-process-direct": "info",
+    "leak/mihomo-qtype-param-bare": "warn",
     "leak/mihomo-proxy-server-nameserver-plaintext": "warn",
     "leak/mihomo-quic-stun-not-blocked": "info",
     "leak/mihomo-respect-rules-off-foreign-dns": "info",

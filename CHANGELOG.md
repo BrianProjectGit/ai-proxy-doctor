@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-18
+
+### Fixed: DNS fragment parameter parsing (external config audit)
+
+- Auditing an external AI-generated mihomo Windows config exposed
+  false positives: `#disable-qtype-65=true` was parsed as a pin to an
+  undefined proxy (6 warnings, score 41 for a sound config). Fragment
+  parameters containing `=` are no longer treated as proxy pins.
+- New check `leak/mihomo-qtype-param-bare` (warn, en+zh): the bare
+  form `#disable-qtype-65` without `=true` is parsed by mihomo as a
+  proxy/interface pin, so type-65 queries are still sent (externally
+  measured: bare form sent 5, `=true` form sent 0).
+- `+.localdomain` no longer triggers `leak/mihomo-fake-ip-filter-broad`
+  (it is a LAN suffix like `.lan`).
+- Generator: Windows mihomo fake-ip-filter now exempts
+  `+.msftconnecttest.com` / `+.msftncsi.com` so Windows NCSI keeps
+  real resolution (tray "no network" otherwise).
+
 ## [0.32.0] - 2026-12-18
 
 ### Fixed: Windows/macOS generation now does TUN full capture

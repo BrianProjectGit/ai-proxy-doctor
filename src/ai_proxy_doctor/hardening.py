@@ -546,6 +546,19 @@ _def("leak/mihomo-no-disable-qtype-65", "info",
      "mode.",
      "fake-ip 模式下给 nameserver URL 加 &disable-qtype-65=true。",
      "- https://1.1.1.1/dns-query#PROXY&disable-qtype-65=true")
+_def("leak/mihomo-qtype-param-bare", "warn",
+     "disable-qtype parameter written without =true (treated as proxy name)",
+     "disable-qtype 参数没写 =true（会被当成代理名）",
+     "A nameserver fragment like #disable-qtype-65 without =true is "
+     "parsed as a proxy/interface pin, not a parameter, so type-65 "
+     "queries are still sent (externally measured 2026-12-18: bare "
+     "form sent 5 type-65 queries, =true form sent 0).",
+     "nameserver 片段写成 #disable-qtype-65 而没带 =true 时会被解析"
+     "为代理/接口指定而非参数，65 型查询照常发出（2026-12-18 外部"
+     "实测：裸写法发出 5 次，=true 写法 0 次）。",
+     "Write #disable-qtype-65=true (or #PROXY&disable-qtype-65=true).",
+     "写成 #disable-qtype-65=true（或 #PROXY&disable-qtype-65=true）。",
+     "- https://1.1.1.1/dns-query#disable-qtype-65=true")
 _def("leak/mihomo-fake-ip-filter-broad", "warn",
      "FakeIP exemption covers a whole TLD-sized suffix",
      "FakeIP 豁免覆盖了整个顶级域量级的后缀",
@@ -2099,6 +2112,12 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
             break
     if _s(dns.get("enhanced-mode")) == "fake-ip":
         for ns in nameservers:
+            if isinstance(ns, str) and re.search(
+                    r"#disable-(qtype-\d+|ipv4|ipv6)(?:&|$)", ns.lower()):
+                out.append(("leak/mihomo-qtype-param-bare",
+                            "dns.nameserver", ""))
+                break
+        for ns in nameservers:
             if isinstance(ns, str) and ns.startswith("https://") and \
                     "disable-qtype-65" not in ns.lower():
                 out.append(("leak/mihomo-no-disable-qtype-65",
@@ -2113,7 +2132,7 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
                 # "+.com".  Compare the bare label only.
                 m = re.fullmatch(r"(?:\+\.|\*\.|\.)?([a-z]{2,})", fs)
                 if m and m.group(1) not in (
-                        "lan", "local", "home",
+                        "lan", "local", "localdomain", "home",
                         "internal", "arpa", "onion"):
                     out.append(("leak/mihomo-fake-ip-filter-broad",
                                 "dns.fake-ip-filter", str(f)))
@@ -2568,6 +2587,7 @@ _EVIDENCE_OVERRIDES: dict[str, str] = {
     "leak/mihomo-direct-nameserver-system": "C",
     "leak/mihomo-fallback-filter-geoip-off": "C",
     "leak/mihomo-no-disable-qtype-65": "C",
+    "leak/mihomo-qtype-param-bare": "B",
     "leak/mihomo-process-direct": "C",
     "leak/mihomo-store-fake-ip-privacy": "C",
     "leak/mihomo-ntp-no-dialer-proxy": "C",
