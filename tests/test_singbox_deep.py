@@ -943,6 +943,33 @@ CASES.update({
     "dns/response-match-without-match-response": DRULE(
         domain=["example.com"], response_rcode="NOERROR",
         action="route", server="d"),
+    "dns/rule-action-field-misplaced": DRULE(
+        domain=["example.com"], action="reject", disable_cache=True),
+    "route/rule-action-field-misplaced": RRULE(
+        port=[853], action="reject", outbound="direct"),
+    "dns/rule-action-in-nested-rule": DRULE(
+        type="logical", mode="and",
+        rules=[{"domain": ["example.com"], "action": "reject"}],
+        action="reject"),
+    "route/rule-action-in-nested-rule": RRULE(
+        type="logical", mode="and",
+        rules=[{"port": [853], "outbound": "direct"}],
+        action="reject"),
+    "service/removed-type": SVC(type="ccm"),
+    "dns/rule-preferred-by-undefined": DRULE(
+        preferred_by="ghost", action="route", server="d"),
+    "dns/strategy-legacy-incompatible": {
+        "dns": {"servers": [{"type": "local", "tag": "d"}],
+                "rules": [
+                    {"domain": ["a.example"], "action": "evaluate",
+                     "server": "d"},
+                    {"domain": ["example.com"], "action": "route",
+                     "server": "d", "strategy": "prefer_ipv4"}],
+                "final": "d"}},
+    "dns/race-invalid": DRULE(
+        domain=["example.com"], action="reject", race=True),
+    "dns/respond-without-evaluate": DRULE(
+        domain=["example.com"], action="respond"),
     "service/hysteria-realm-users-required": SVC(
         type="hysteria-realm"),
     "service/hysteria-realm-user-name-required": SVC(

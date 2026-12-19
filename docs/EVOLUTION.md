@@ -1,13 +1,14 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-18 更新）：历史路线图。实际版本已到 v0.32.0，
-> 每日一版的排期不再按本文执行；以 CHANGELOG、PRIORITY.md 分层与
-> COVERAGE.md 剩余缺口为准。元审查结论：Tier 1 上游同步已跟上
-> 最新版（sing-box 1.14.9 / mihomo 1.19.35 / Xray 26.11.9 /
-> Hysteria2 2.14.0），每日选题改从 COVERAGE 剩余缺口取
-> （v0.27.0 关闭 Xray finalmask 内部缺口；下一候选：mihomo
-> tlsmirror-opts/AmneziaWG 子字段、Xray masque warp/xhttp
-> xmux 内部、sing-box ccm/ocm 字段）。
+> 状态（2026-12-19 元审查更新）：历史路线图。实际版本已到
+> v0.34.0，每日一版的排期不再按本文执行；以 CHANGELOG、
+> PRIORITY.md 分层与 COVERAGE.md 剩余缺口为准。Tier 1 上游：
+> sing-box 1.14.10（ccm/ocm service 已删除，严格解码收緊：
+> action 字段错位直接拒绝启动，v0.34.0 已落地检查，ccm/ocm
+> 深化候选作废）/ mihomo 1.19.35 / Xray 26.11.9 /
+> Hysteria2 2.14.1（2026-12-16，direct outbound UDP 复用，
+> 无配置字段变化）。下一候选：mihomo tlsmirror-opts/AmneziaWG
+> 子字段、Xray masque warp/xhttp xmux 内部、intent 层。
 >
 > **维护顺序（2026-12-15 维护者指令）**：9 个核心、42 个客户端
 > 按使用量分层维护，顺序从最多人使用的开始——见

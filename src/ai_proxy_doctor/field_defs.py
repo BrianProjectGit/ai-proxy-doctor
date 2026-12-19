@@ -1130,10 +1130,25 @@ DEFS += [
          "Fix the outbound tag.",
          "把 outbound tag 改对。",
          '"outbound": ["proxy"]', severity="error"),
-    useless("dns/rule-server-on-reject", "server on a reject DNS rule",
-            "rejected queries never reach a server",
-            "被拒绝的查询根本不会到达服务器",
-            '{ "action": "reject", "query_type": ["HTTPS"] }'),
+    note("dns/rule-server-on-reject",
+         "server on a reject DNS rule stops sing-box starting",
+         "reject DNS 规则带 server 会让 sing-box 起不来",
+         "This DNS rule rejects queries but also sets server. "
+         "Rejected queries never reach a server, and current "
+         "sing-box strict decoding rejects server here as an "
+         "unknown field, so the whole config does not start "
+         "(measured on sing-box 1.14.10).",
+         "这条 DNS 规则是拒绝查询的，却还写了 server。被拒绝的"
+         "查询根本不会到达服务器，而且新版 sing-box 的严格解码"
+         "会把这里的 server 当未知字段拒绝，整个配置起不来"
+         "（已在 sing-box 1.14.10 实测）。",
+         "Remove server from the reject rule (keep action reject), "
+         "or change the action to route if the query should go to "
+         "that server.",
+         "删掉 reject 规则里的 server（保留 action reject）；"
+         "如果本意是把查询送到那个服务器，就把 action 改成 route。",
+         '{ "action": "reject", "query_type": ["HTTPS"] }',
+         severity="error"),
 ]
 
 DEFS += [
@@ -1182,10 +1197,20 @@ DEFS += [
     enum("route/resolve-strategy-unknown", "resolve strategy",
          "prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is",
          '{ "action": "resolve", "strategy": "prefer_ipv4" }'),
-    useless("route/hijack-dns-with-outbound", "outbound on hijack-dns rule",
-            "hijack-dns hands queries to the DNS module, not an outbound",
-            "hijack-dns 是把查询交给 DNS 模块，不走 outbound",
-            '{ "action": "hijack-dns", "protocol": "dns" }'),
+    note("route/hijack-dns-with-outbound",
+         "outbound on a hijack-dns rule stops sing-box starting",
+         "hijack-dns 规则带 outbound 会让 sing-box 起不来",
+         "hijack-dns hands queries to the DNS module, not an "
+         "outbound, and current sing-box strict decoding rejects "
+         "outbound here as an unknown field, so the config does "
+         "not start (measured on sing-box 1.14.10).",
+         "hijack-dns 是把查询交给 DNS 模块，不走 outbound；"
+         "而且新版 sing-box 的严格解码会把这里的 outbound 当"
+         "未知字段拒绝，配置起不来（已在 sing-box 1.14.10 实测）。",
+         "Remove outbound from the hijack-dns rule.",
+         "删掉 hijack-dns 规则里的 outbound。",
+         '{ "action": "hijack-dns", "protocol": "dns" }',
+         severity="error"),
     invalid("route/override-port-invalid", "override_port",
             "a port between 1 and 65535", "1 到 65535 之间的端口",
             '"override_port": 443'),
@@ -1821,14 +1846,20 @@ DEFS += [
          "match_response without a preceding evaluate",
          "match_response 前面没有 evaluate",
          "This rule matches on the DNS response (match_response), but "
-         "no earlier rule evaluates a response, so it can never match.",
-         "这条规则按 DNS 响应匹配（match_response），但前面没有规则先 "
-         "evaluate 出响应，它永远匹配不上。",
+         "no earlier rule evaluates a response with that tag, so "
+         "sing-box refuses to start (measured on sing-box 1.14.10: "
+         "response-based matching requires a preceding evaluate "
+         "action / undefined evaluate tag).",
+         "这条规则按 DNS 响应匹配（match_response），但前面没有规则"
+         "用这个 tag evaluate 出响应，sing-box 会拒绝启动"
+         "（已在 sing-box 1.14.10 实测）。",
          "Add an earlier rule with action evaluate for the same "
-         "domains, or drop match_response.",
-         "在前面加一条同域名的 evaluate 规则，或去掉 match_response。",
+         "domains (with the same tag when match_response names "
+         "one), or drop match_response.",
+         "在前面加一条同域名的 evaluate 规则（match_response 写了 "
+         "tag 时，evaluate 也要用同一个 tag），或去掉 match_response。",
          '"action": "evaluate", "server": "remote"',
-         severity="warn"),
+         severity="error"),
     note("dns/response-match-without-match-response",
          "response_* fields without match_response",
          "response_* 字段没有配 match_response",
@@ -1842,6 +1873,157 @@ DEFS += [
          "或删掉 response_* 字段。",
          '"match_response": true, "response_rcode": "NOERROR"',
          severity="warn"),
+    note("dns/rule-action-field-misplaced",
+         "DNS rule field belongs to a different action",
+         "DNS 规则字段写到了不属于它的 action 上",
+         "{field} does not belong to a DNS rule with action "
+         "{value}. Current sing-box strict decoding rejects it "
+         "as an unknown field, so the config does not start "
+         "(field sets from the official DNS rule-action page, "
+         "measured on sing-box 1.14.10).",
+         "{field} 不属于 action 为 {value} 的 DNS 规则。新版 "
+         "sing-box 的严格解码会把它当未知字段拒绝，配置起不来"
+         "（字段集按官方 DNS rule-action 页，已在 sing-box "
+         "1.14.10 实测）。",
+         "Remove {field} from this rule, or change the action "
+         "to the one that owns {field}.",
+         "删掉这条规则里的 {field}，或把 action 改成拥有 "
+         "{field} 的那个。",
+         '{ "query_type": ["HTTPS"], "action": "reject" }',
+         severity="error"),
+    note("route/rule-action-field-misplaced",
+         "Route rule field belongs to a different action",
+         "路由规则字段写到了不属于它的 action 上",
+         "{field} does not belong to a route rule with action "
+         "{value}. Current sing-box strict decoding rejects it "
+         "as an unknown field, so the config does not start "
+         "(field sets from the official route rule-action page, "
+         "measured on sing-box 1.14.10).",
+         "{field} 不属于 action 为 {value} 的路由规则。新版 "
+         "sing-box 的严格解码会把它当未知字段拒绝，配置起不来"
+         "（字段集按官方 route rule-action 页，已在 sing-box "
+         "1.14.10 实测）。",
+         "Remove {field} from this rule, or change the action "
+         "to the one that owns {field}.",
+         "删掉这条规则里的 {field}，或把 action 改成拥有 "
+         "{field} 的那个。",
+         '{ "port": [853], "action": "reject" }',
+         severity="error"),
+    note("dns/rule-action-in-nested-rule",
+         "Action fields inside a logical DNS sub-rule",
+         "逻辑 DNS 子规则里写了 action 字段",
+         "Logical sub-rules only match; the action and its "
+         "fields belong on the outer rule. sing-box rejects "
+         "action fields in nested DNS rules at startup "
+         "(measured on sing-box 1.14.10).",
+         "逻辑子规则只负责匹配，action 和它的字段要写在外层"
+         "规则上。sing-box 启动时会拒绝嵌套 DNS 规则里的 "
+         "action 字段（已在 sing-box 1.14.10 实测）。",
+         "Move action and its fields to the outer logical rule; "
+         "keep only match fields in sub-rules.",
+         "把 action 和它的字段移到外层逻辑规则上，子规则只留"
+         "匹配字段。",
+         '{ "type": "logical", "mode": "and", "rules": '
+         '[{ "domain": ["example.com"] }], "action": "reject" }',
+         severity="error"),
+    note("route/rule-action-in-nested-rule",
+         "Action fields inside a logical route sub-rule",
+         "逻辑路由子规则里写了 action 字段",
+         "Logical sub-rules only match; the action and its "
+         "fields belong on the outer rule. sing-box rejects "
+         "action fields in nested route rules at startup "
+         "(measured on sing-box 1.14.10).",
+         "逻辑子规则只负责匹配，action 和它的字段要写在外层"
+         "规则上。sing-box 启动时会拒绝嵌套路由规则里的 "
+         "action 字段（已在 sing-box 1.14.10 实测）。",
+         "Move action and its fields to the outer logical rule; "
+         "keep only match fields in sub-rules.",
+         "把 action 和它的字段移到外层逻辑规则上，子规则只留"
+         "匹配字段。",
+         '{ "type": "logical", "mode": "and", "rules": '
+         '[{ "port": [853] }], "action": "reject" }',
+         severity="error"),
+    note("service/removed-type",
+         "Service type removed in sing-box 1.14.10",
+         "该 service 类型已在 sing-box 1.14.10 删除",
+         "Service type {value} was removed in sing-box 1.14.10; "
+         "the kernel rejects the config at startup with an "
+         "explicit removed message (measured locally).",
+         "service 类型 {value} 已在 sing-box 1.14.10 删除；"
+         "内核启动时会明确报 removed 并拒绝配置（已本地实测）。",
+         "Remove this service, or stay on a sing-box version "
+         "before 1.14.10 if you still need it.",
+         "删掉这个 service；如果还要用，就先不要升级到 "
+         "sing-box 1.14.10。",
+         '{ "type": "api", "tag": "api" }',
+         severity="error"),
+    note("dns/rule-preferred-by-undefined",
+         "preferred_by names a missing DNS server",
+         "preferred_by 指向不存在的 DNS 服务器",
+         "preferred_by '{value}' is not a defined DNS server "
+         "tag. sing-box check accepts this, but startup fails "
+         "when the DNS router initialises (external report "
+         "sing-box#4792; check-pass measured on 1.14.10).",
+         "preferred_by「{value}」不是已定义的 DNS 服务器 tag。"
+         "sing-box check 能通过，但 DNS 路由初始化时启动失败"
+         "（外部报告 sing-box#4792；check 通过已在 1.14.10 实测）。",
+         "Point preferred_by at a tag from dns.servers.",
+         "把 preferred_by 改成 dns.servers 里存在的 tag。",
+         '"preferred_by": "remote", "action": "route", '
+         '"server": "remote"',
+         severity="error"),
+    note("dns/strategy-legacy-incompatible",
+         "Legacy strategy combined with new DNS features",
+         "旧 strategy 与新 DNS 功能混用",
+         "The legacy DNS rule strategy option (deprecated in "
+         "sing-box 1.14.0, removed in 1.16.0) cannot be combined "
+         "with evaluate, match_response, ip_version or query_type "
+         "in the same DNS configuration; sing-box rejects the "
+         "config at startup (official migration page; measured "
+         "on sing-box 1.14.10).",
+         "旧的 DNS 规则 strategy 选项（sing-box 1.14.0 起废弃、"
+         "1.16.0 删除）不能与 evaluate、match_response、"
+         "ip_version 或 query_type 出现在同一份 DNS 配置里；"
+         "sing-box 启动时会拒绝（官方迁移页；已在 1.14.10 实测）。",
+         "Remove strategy and migrate address filtering to "
+         "evaluate + match_response.",
+         "删掉 strategy，把地址过滤迁移到 evaluate + "
+         "match_response。",
+         '{ "domain": ["example.com"], "action": "evaluate", '
+         '"server": "remote" }',
+         severity="error"),
+    note("dns/race-invalid",
+         "race needs match_response and a final action",
+         "race 需要 match_response 和最终 action",
+         "race only works on a final DNS action (route, respond, "
+         "reject or predefined) together with match_response; "
+         "otherwise sing-box rejects the config at startup "
+         "(measured on sing-box 1.14.10).",
+         "race 只能用在最终 DNS action（route、respond、reject "
+         "或 predefined）上，并且要配 match_response；否则 "
+         "sing-box 启动时会拒绝配置（已在 1.14.10 实测）。",
+         "Add match_response with a preceding evaluate rule, or "
+         "remove race.",
+         "加上 match_response 并配前置 evaluate 规则，或删掉 race。",
+         '"match_response": true, "race": true, "action": "reject"',
+         severity="error"),
+    note("dns/respond-without-evaluate",
+         "respond without a preceding evaluate",
+         "respond 前面没有 evaluate",
+         "The respond action returns the response saved by an "
+         "earlier evaluate rule, but no earlier rule evaluates "
+         "one, so sing-box refuses to start (measured on "
+         "sing-box 1.14.10).",
+         "respond 动作返回前面 evaluate 规则保存的响应，但前面"
+         "没有规则 evaluate，sing-box 会拒绝启动（已在 "
+         "1.14.10 实测）。",
+         "Add an earlier evaluate rule for the same domains, or "
+         "change this action to route/reject.",
+         "在前面加一条同域名的 evaluate 规则，或把这个 action "
+         "改成 route/reject。",
+         '{ "domain": ["example.com"], "action": "evaluate", '
+         '"server": "remote" }',
+         severity="error"),
     req("service/hysteria-realm-users-required", "Hysteria Realm service",
         "Hysteria Realm 服务", "users", "users（用户列表）",
         '"users": [{ "name": "alice", "token": "secret-token" }]'),

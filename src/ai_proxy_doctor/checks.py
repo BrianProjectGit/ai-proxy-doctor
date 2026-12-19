@@ -2052,22 +2052,27 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
                 ctx.add(Severity.ERROR, "dns/rewrite-ttl-invalid",
                         f"DNS rule rewrite_ttl '{ttl}' is not a non-negative integer.",
                         path=f"{path}.rewrite_ttl")
-            elif ttl == 0:
+            elif ttl == 0 and str(rule.get("action", "")).lower() \
+                    != "reject":
                 ctx.add(Severity.WARN, "dns/rewrite-ttl-zero",
                         "DNS rule rewrite_ttl is 0; clients never cache the "
                         "answer and re-query constantly.",
                         path=f"{path}.rewrite_ttl",
                         hint="Use a small TTL such as 1 for FakeIP rules instead of 0.")
-            elif ttl > 3600:
+            elif ttl > 3600 and str(rule.get("action", "")).lower() \
+                    != "reject":
                 ctx.add(Severity.WARN, "dns/rewrite-ttl-too-large",
                         f"DNS rule rewrite_ttl is {ttl}s (>1h); clients keep "
                         "stale answers across network/mode changes.",
                         path=f"{path}.rewrite_ttl",
                         hint="Keep rewritten TTLs short (seconds to a few minutes).")
-            if _is_reject(rule):
-                ctx.add(Severity.INFO, "dns/rewrite-ttl-on-reject",
-                        "DNS rule sets rewrite_ttl on a reject action; there "
-                        "is no answer whose TTL could be rewritten.",
+            if str(rule.get("action", "")).lower() == "reject":
+                ctx.add(Severity.ERROR, "dns/rewrite-ttl-on-reject",
+                        "DNS rule sets rewrite_ttl on a reject action; "
+                        "rewrite_ttl belongs to route/route-options/"
+                        "evaluate actions, and current sing-box strict "
+                        "decoding rejects it here as an unknown field, "
+                        "so the config does not start. Remove it.",
                         path=f"{path}.rewrite_ttl")
         if str(rule.get("server", "")) in fakeip_tags:
             if ttl is None or (isinstance(ttl, int) and not isinstance(ttl, bool) and ttl > 60):
@@ -3415,18 +3420,114 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
         _deep_add(ctx, "dns/independent-cache-deprecated",
                   "dns.independent_cache")
     S["_dns_seen_evaluate"] = False
+    S["_dns_evaluate_tags"] = set()
+    # Legacy `strategy` (deprecated 1.14.0, removed 1.16.0) is rejected
+    # at startup when combined with 1.14 DNS features (evaluate /
+    # match_response / ip_version / query_type) anywhere in dns.rules
+    # (official migration page; measured on sing-box 1.14.10 check).
+    def _tree(items):
+        for item in items:
+            yield item
+            yield from _tree(_dicts(item.get("rules")))
+
+    has_new_dns = any(
+        str(r.get("action", "")).lower() == "evaluate"
+        or r.get("match_response") or "ip_version" in r
+        or "query_type" in r
+        for r in _tree(rules))
+    if has_new_dns:
+        for i, rule in enumerate(rules):
+            if "strategy" in rule:
+                _deep_add(ctx, "dns/strategy-legacy-incompatible",
+                          f"dns.rules[{i}].strategy")
     for i, rule in enumerate(rules):
         _deep_dns_rule(ctx, rule, f"dns.rules[{i}]", S, 0)
+
+
+# Action-specific field sets (official DNS/route rule-action pages;
+# strict-decoding behaviour measured on sing-box 1.14.10: a field that
+# belongs to another action is an unknown field and the config does
+# not start, e.g. `server` on a reject DNS rule, `outbound` on a
+# reject route rule). Empty lists are exempt: the 1.14.10 decoder
+# accepts e.g. "ns": [] on a reject rule (measured), while "", false,
+# 0 and null values of misplaced fields are still rejected.
+_DNS_ROUTE_OPTION_FIELDS = {
+    "strategy", "disable_cache", "disable_optimistic_cache",
+    "rewrite_ttl", "timeout", "client_subnet", "remove_client_subnet",
+}
+DNS_ACTION_FIELDS = {
+    "route": _DNS_ROUTE_OPTION_FIELDS | {"server", "speculative"},
+    # `strategy` on evaluate is reported as legacy-incompatible
+    # (evaluate itself triggers that check), not as misplaced.
+    "evaluate": _DNS_ROUTE_OPTION_FIELDS | {"server", "tag",
+                                            "speculative"},
+    "respond": set(),
+    "route-options": set(_DNS_ROUTE_OPTION_FIELDS),
+    "reject": {"method", "no_drop"},
+    "predefined": {"rcode", "answer", "ns", "extra"},
+}
+_DNS_ACTION_FIELD_UNIVERSE = set().union(*DNS_ACTION_FIELDS.values())
+
+_ROUTE_OPTION_FIELDS = {
+    "override_address", "override_port", "network_strategy",
+    "fallback_delay", "udp_disable_domain_unmapping", "udp_connect",
+    "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay",
+    "tls_record_fragment", "tls_spoof", "tls_spoof_method",
+}
+ROUTE_ACTION_FIELDS = {
+    "route": _ROUTE_OPTION_FIELDS | {"outbound"},
+    "bypass": _ROUTE_OPTION_FIELDS | {"outbound"},
+    "reject": {"method", "no_drop"},
+    "hijack-dns": set(),
+    "route-options": set(_ROUTE_OPTION_FIELDS),
+    "sniff": {"sniffer", "timeout"},
+    "resolve": {"server", "strategy", "disable_cache",
+                "disable_optimistic_cache", "rewrite_ttl", "timeout",
+                "client_subnet"},
+}
+_ROUTE_ACTION_FIELD_UNIVERSE = set().union(
+    *ROUTE_ACTION_FIELDS.values())
+
+
+def _action_field_present(rule, field_name):
+    return field_name in rule and rule[field_name] != []
 
 
 def _deep_dns_rule(ctx, rule, p, S, depth):
     if depth > 8:
         return
-    action = str(rule.get("action", "")).lower()
-    if action and action not in ("route", "route-options", "reject",
-                                 "predefined", "evaluate", "respond"):
+    nested = depth > 0 and (
+        "action" in rule or any(
+            _action_field_present(rule, f)
+            for f in _DNS_ACTION_FIELD_UNIVERSE))
+    if nested:
+        _deep_add(ctx, "dns/rule-action-in-nested-rule", p)
+    action = "" if nested else str(rule.get("action", "")).lower()
+    for entry in _as_list(rule.get("preferred_by")):
+        if str(entry) not in S["dns_tags"]:
+            _deep_add(ctx, "dns/rule-preferred-by-undefined",
+                      f"{p}.preferred_by", value=entry)
+    if action and action not in DNS_ACTION_FIELDS:
         _deep_add(ctx, "dns/rule-action-unknown", f"{p}.action",
                   value=action)
+    elif not nested:
+        effective = action or "route"
+        for field_name in sorted(
+                _DNS_ACTION_FIELD_UNIVERSE
+                - DNS_ACTION_FIELDS[effective]):
+            if not _action_field_present(rule, field_name):
+                continue
+            # Dedicated codes cover these two pairs; do not double.
+            if effective == "reject" and field_name in (
+                    "server", "rewrite_ttl"):
+                continue
+            _deep_add(ctx, "dns/rule-action-field-misplaced",
+                      f"{p}.{field_name}", value=effective,
+                      field=field_name)
+        if rule.get("race") is True and (
+                effective in ("evaluate", "route-options")
+                or not rule.get("match_response")):
+            _deep_add(ctx, "dns/race-invalid", f"{p}.race")
     if action == "route" and not rule.get("server"):
         _deep_add(ctx, "dns/rule-route-no-server", p)
     if action == "evaluate":
@@ -3438,10 +3539,22 @@ def _deep_dns_rule(ctx, rule, p, S, depth):
                       f"{p}.server", value=server)
         if depth == 0:
             S["_dns_seen_evaluate"] = True
-    if rule.get("match_response") and depth == 0 \
-            and not S.get("_dns_seen_evaluate"):
-        _deep_add(ctx, "dns/match-response-without-evaluate",
-                  f"{p}.match_response")
+            if rule.get("tag"):
+                S.setdefault("_dns_evaluate_tags", set()).add(
+                    str(rule["tag"]))
+    if depth == 0 and rule.get("match_response"):
+        match_tag = rule.get("match_response")
+        if isinstance(match_tag, str):
+            if match_tag not in S.get("_dns_evaluate_tags", set()):
+                _deep_add(ctx, "dns/match-response-without-evaluate",
+                          f"{p}.match_response", value=match_tag)
+        elif not S.get("_dns_seen_evaluate"):
+            _deep_add(ctx, "dns/match-response-without-evaluate",
+                      f"{p}.match_response")
+    if action == "respond" and depth == 0 \
+            and not S.get("_dns_seen_evaluate") \
+            and not rule.get("match_response"):
+        _deep_add(ctx, "dns/respond-without-evaluate", p)
     if any(rule.get(k) is not None for k in (
             "response_rcode", "response_answer", "response_ns",
             "response_extra")) and not rule.get("match_response"):
@@ -3451,7 +3564,7 @@ def _deep_dns_rule(ctx, rule, p, S, depth):
         if method and str(method) not in ("default", "drop"):
             _deep_add(ctx, "dns/reject-method-unknown", f"{p}.method",
                       value=method)
-        if rule.get("server"):
+        if _action_field_present(rule, "server"):
             _deep_add(ctx, "dns/rule-server-on-reject", f"{p}.server")
     for entry in _as_list(rule.get("query_type")):
         if _is_int(entry):
@@ -3492,11 +3605,29 @@ _PROTOCOLS = {"http", "tls", "quic", "dns", "stun", "bittorrent", "dtls",
 def _deep_route_rule(ctx, rule, p, S, depth):
     if depth > 8:
         return
-    action = str(rule.get("action", "")).lower()
-    if action and action not in ("route", "bypass", "reject", "hijack-dns",
-                                 "route-options", "sniff", "resolve"):
+    nested = depth > 0 and (
+        "action" in rule or any(
+            _action_field_present(rule, f)
+            for f in _ROUTE_ACTION_FIELD_UNIVERSE))
+    if nested:
+        _deep_add(ctx, "route/rule-action-in-nested-rule", p)
+    action = "" if nested else str(rule.get("action", "")).lower()
+    if action and action not in ROUTE_ACTION_FIELDS:
         _deep_add(ctx, "route/rule-action-unknown", f"{p}.action",
                   value=action)
+    elif not nested:
+        effective = action or "route"
+        for field_name in sorted(
+                _ROUTE_ACTION_FIELD_UNIVERSE
+                - ROUTE_ACTION_FIELDS[effective]):
+            if not _action_field_present(rule, field_name):
+                continue
+            # Dedicated code covers this pair; do not double-report.
+            if effective == "hijack-dns" and field_name == "outbound":
+                continue
+            _deep_add(ctx, "route/rule-action-field-misplaced",
+                      f"{p}.{field_name}", value=effective,
+                      field=field_name)
     if action == "route" and not rule.get("outbound"):
         _deep_add(ctx, "route/rule-route-no-outbound", p)
     if action == "reject":
@@ -3528,7 +3659,7 @@ def _deep_route_rule(ctx, rule, p, S, depth):
         if strat and str(strat) not in _STRATEGIES:
             _deep_add(ctx, "route/resolve-strategy-unknown", f"{p}.strategy",
                       value=strat)
-    if action == "hijack-dns" and rule.get("outbound"):
+    if action == "hijack-dns" and _action_field_present(rule, "outbound"):
         _deep_add(ctx, "route/hijack-dns-with-outbound", f"{p}.outbound")
     port = rule.get("override_port")
     if port is not None and not _port_ok(port):
@@ -3845,7 +3976,11 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
     for i, svc in enumerate(services):
         p = f"services[{i}]"
         t = str(svc.get("type", "")).lower()
-        if t and t not in _KNOWN_SERVICE:
+        if t in ("ccm", "ocm"):
+            # Removed in sing-box 1.14.10 (release notes; the kernel
+            # rejects the config with an explicit removed message).
+            _deep_add(ctx, "service/removed-type", f"{p}.type", value=t)
+        elif t and t not in _KNOWN_SERVICE:
             _deep_add(ctx, "service/unknown-type", f"{p}.type", value=t)
         if t == "api":
             if _exposed(svc):

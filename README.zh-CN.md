@@ -109,9 +109,9 @@ cat config.json | ai-proxy-doctor --format agent -
 
 ## 到底有多少检查？（诚实计数）
 
-注册表里有 **3,278 个发现代码**（mihomo 1,440，含 clash/*；Xray 729；sing-box 461；跨核心 leak/robust/client/live 153；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
+注册表里有 **3,287 个发现代码**（mihomo 1,440，含 clash/*；Xray 729；sing-box 470；跨核心 leak/robust/client/live 153；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 89；V2Ray 17）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
-这个数字需要分母：**3,278 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
+这个数字需要分母：**3,287 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 客户端矩阵诚实说明
 
@@ -144,7 +144,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.33.0（792 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现。未交付：intent 层（把普通人的一句话需求翻译成专业规格再生成——已设计，未实现）、GitHub Action/SARIF 输出、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.34.0（806 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现。未交付：intent 层（把普通人的一句话需求翻译成专业规格再生成——已设计，未实现）、GitHub Action/SARIF 输出、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

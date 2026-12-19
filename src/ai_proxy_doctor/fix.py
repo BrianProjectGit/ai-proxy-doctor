@@ -42,7 +42,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .atomic_write import atomic_write_bytes
-from .checks import PRIVATE_V4, PRIVATE_V6, Finding, Severity, audit_config
+from .checks import (DNS_ACTION_FIELDS, PRIVATE_V4, PRIVATE_V6,
+                     ROUTE_ACTION_FIELDS, Finding, Severity,
+                     audit_config)
 
 FAKEIP_V4 = "198.18.0.0/15"
 FAKEIP_V6 = "2001:2::/48"
@@ -342,6 +344,38 @@ def _remove_insecure(ctx: _Ctx, code: str, node: dict, key: str,
 def _json_singbox(ctx: _Ctx, cfg: dict) -> None:
     dns = cfg.get("dns") if isinstance(cfg.get("dns"), dict) else {}
     servers = _dicts(dns.get("servers"))
+
+    # Misplaced action fields (strict decoding rejects the config;
+    # the field cannot take effect under the written action, so
+    # removing it restores the action as written). Top-level rules
+    # only; nested logical sub-rules need a human restructure.
+    for section, table, generic, special in (
+            ("dns", DNS_ACTION_FIELDS, "dns/rule-action-field-misplaced",
+             {("reject", "server"): "dns/rule-server-on-reject",
+              ("reject", "rewrite_ttl"): "dns/rewrite-ttl-on-reject"}),
+            ("route", ROUTE_ACTION_FIELDS,
+             "route/rule-action-field-misplaced",
+             {("hijack-dns", "outbound"):
+              "route/hijack-dns-with-outbound"})):
+        container = cfg.get(section) \
+            if isinstance(cfg.get(section), dict) else {}
+        universe = set().union(*table.values())
+        for i, rule in enumerate(_dicts(container.get("rules"))):
+            action = str(rule.get("action", "")).lower() or "route"
+            if action not in table:
+                continue
+            for field_name in sorted(universe - table[action]):
+                if field_name not in rule or rule[field_name] == []:
+                    continue
+                code = special.get((action, field_name), generic)
+                if not ctx.allowed(code):
+                    continue
+                del rule[field_name]
+                ctx.applied(
+                    code, f"{section}.rules[{i}].{field_name}",
+                    f"removed {field_name} from the {action} rule "
+                    "(field belongs to a different action; current "
+                    "sing-box rejects it as an unknown field)")
 
     # dns/fakeip-ttl-long: add rewrite_ttl to a FakeIP rule lacking one.
     if ctx.allowed("dns/fakeip-ttl-long"):

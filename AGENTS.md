@@ -116,6 +116,8 @@ still parses and carries an `error` message — fix the JSON first.
 
 A worked example of this loop: [examples/agent-workflow.md](examples/agent-workflow.md).
 
+Sing-box strict action fields: a field belonging to a different rule action (e.g. `server` on a reject DNS rule, `outbound` on a reject route rule) is rejected by current sing-box strict decoding and the config does not start; the doctor reports these as errors and `--fix` removes them. Before upgrading a client/core, run the new kernel's own check on the current config as well as the doctor audit.
+
 ## Do not
 
 - **Do not silence findings to make the run pass.** No `--ignore` to hide

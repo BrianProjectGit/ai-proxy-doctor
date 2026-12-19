@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-19
+
+### Added: sing-box 1.14.10 strict action-field compatibility
+
+- Field finding (real device, 2026-12-19): a DNS rule with
+  `action: reject` carrying a leftover `server` field was rejected
+  by sing-box 1.14.10 strict decoding (unknown field), so no
+  profile started. The doctor only rated it info. Action field
+  sets for DNS and route rules are now modelled from the official
+  rule-action pages and measured against the official 1.14.10
+  kernel with single-variable configs: a field belonging to a
+  different action is an error (`dns/rule-action-field-misplaced`,
+  `route/rule-action-field-misplaced`; empty lists exempt, as the
+  kernel accepts them). `--fix` removes misplaced fields.
+- Severity upgrades (same evidence): `dns/rule-server-on-reject`,
+  `dns/rewrite-ttl-on-reject`, `route/hijack-dns-with-outbound`
+  and `dns/match-response-without-evaluate` info/warn -> error.
+- More measured startup rejections now caught: action fields in
+  logical sub-rules (`dns/route/rule-action-in-nested-rule`),
+  `ccm`/`ocm` services removed in 1.14.10
+  (`service/removed-type`), legacy DNS `strategy` combined with
+  evaluate/match_response/ip_version/query_type
+  (`dns/strategy-legacy-incompatible`), `race` without
+  match_response or on a non-final action (`dns/race-invalid`),
+  and `respond` with no preceding evaluate
+  (`dns/respond-without-evaluate`). External mining
+  (sing-box#4792) added `dns/rule-preferred-by-undefined`: the
+  kernel `check` accepts a missing preferred_by tag and startup
+  fails later.
+- Registry 3,278 -> 3,287 (sing-box 461 -> 470); 806 tests.
+  Generated sing-box (iOS split, Windows robust) and Xray configs
+  pass the official kernel checks locally; the generated mihomo
+  config passes doctor with 0 errors and the kernel test with
+  geo data present (MMDB download is blocked in the sandbox).
+  Plan meta-review: Hysteria2 2.14.1 changes no config fields;
+  ccm/ocm deepening is dropped from the queue (removed upstream).
+
 ## [0.33.0] - 2026-12-18
 
 ### Changed (breaking): protocol-robustness naming, no aliases kept
