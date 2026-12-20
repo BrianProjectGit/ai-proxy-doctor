@@ -1,0 +1,177 @@
+"""Intent layer: plain-language request -> professional spec -> config.
+
+Design (maintainer-approved 2026-12-18, docs/EVOLUTION.md): users say
+"no leaks, domestic sites direct"; the professional spec (dual-stack
+FakeIP pools, qtype 65 rejection, strict-route, split DNS) is this
+tool's asset and is derived by rules, never asked. Three levels:
+
+1. Intent level (ask the user; they can answer): platform, main use,
+   domestic-direct or not, node information.
+2. Spec level (never ask): FakeIP pools, qtype 65, strict-route, DNS
+   split shape -- derived from intent by the rules below.
+3. Trade-off level (ask, in consequence language, not mechanism):
+   e.g. Apple services via proxy (push more reliable, domestic Apple
+   services slower), WebRTC allowed (video calls work, the real
+   interface address can be exposed to call peers).
+
+Guard rule: anything whose removal leaks (QUIC/STUN rejection, strict
+split DNS) is on by default and is not a free option. Turning it off
+requires an explicit acknowledgement; the plan records the warning.
+Generation and verification stay independent: the derived config still
+goes through the full doctor audit and is emitted only at 0 errors.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+USES = ("general", "browsing", "gaming", "video-call")
+# Uses where STUN/WebRTC is load-bearing: hardened profiles reject
+# STUN ports, which breaks peer discovery for calls and some games.
+_WEBRTC_USES = ("gaming", "video-call")
+INTENT_CORES = ("sing-box", "mihomo", "xray")
+
+
+class IntentError(ValueError):
+    """Bad intent input; message is safe to show (no secrets)."""
+
+
+@dataclass(frozen=True)
+class Intent:
+    """Structured intent. Defaults are the leak-safe choices."""
+
+    use: str = "general"
+    domestic_direct: bool = True
+    apple_via_proxy: bool = False
+    allow_webrtc: bool = False
+    disable_leak_guards: bool = False
+    acknowledge_leak_risk: bool = False
+
+
+@dataclass(frozen=True)
+class TradeOff:
+    """One consequence-language question for the user/agent."""
+
+    key: str
+    question_en: str
+    question_zh: str
+    chosen: str
+
+
+@dataclass(frozen=True)
+class IntentPlan:
+    profile: str
+    apple_direct: bool
+    hardened: bool
+    spec_notes: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    trade_offs: tuple[TradeOff, ...] = field(default_factory=tuple)
+
+    def summary_lines(self, lang: str = "en") -> list[str]:
+        zh = lang == "zh"
+        lines = [
+            (f"意图解析：profile={self.profile}，"
+             f"Apple 服务{'走代理' if not self.apple_direct else '直连'}，"
+             f"防泄漏加固{'开' if self.hardened else '关'}")
+            if zh else
+            (f"intent plan: profile={self.profile} "
+             f"apple={'proxy' if not self.apple_direct else 'direct'} "
+             f"leak-guards={'on' if self.hardened else 'off'}")]
+        lines += [f"  spec: {note}" for note in self.spec_notes]
+        lines += [f"  warning: {w}" for w in self.warnings]
+        for t in self.trade_offs:
+            q = t.question_zh if zh else t.question_en
+            lines.append(f"  trade-off [{t.key}] {q} -> {t.chosen}")
+        return lines
+
+
+def resolve_intent(intent: Intent) -> IntentPlan:
+    """Derive the professional spec from intent by rule (no templates
+    per platform x use; platform stays an explicit generator input)."""
+    if intent.use not in USES:
+        raise IntentError(
+            f"unknown use '{intent.use}' (expected {', '.join(USES)})")
+    if intent.disable_leak_guards and not intent.acknowledge_leak_risk:
+        raise IntentError(
+            "disabling leak guards can expose the real address/DNS "
+            "path; pass acknowledge_leak_risk=True (CLI: "
+            "--intent-acknowledge-leak-risk) to confirm you accept "
+            "that consequence")
+    warnings: list[str] = []
+    trade_offs: list[TradeOff] = []
+    hardened = not intent.disable_leak_guards
+    if intent.disable_leak_guards:
+        warnings.append(
+            "leak guards off by explicit acknowledgement: QUIC/STUN "
+            "are no longer rejected, so WebRTC can expose the real "
+            "interface address and QUIC hides SNI from domain rules")
+    if intent.use in _WEBRTC_USES and hardened and not intent.allow_webrtc:
+        trade_offs.append(TradeOff(
+            key="webrtc",
+            question_en=(
+                f"{intent.use} usually needs WebRTC peer discovery; "
+                "keeping leak guards on rejects it, so calls/games "
+                "may fail to connect. Allow WebRTC (real interface "
+                "address can be exposed to peers)?"),
+            question_zh=(
+                f"{intent.use} 通常需要 WebRTC 打洞；防泄漏加固会拒绝"
+                "它，通话/游戏可能连不上。允许 WebRTC 吗（真实网卡"
+                "地址可能暴露给对方）？"),
+            chosen="kept leak guards on (allow_webrtc not set)"))
+    if intent.allow_webrtc and hardened:
+        hardened = False
+        warnings.append(
+            "WebRTC allowed by trade-off choice: QUIC/STUN rejection "
+            "is off, so the real interface address can be exposed to "
+            "call/game peers; DNS split and FakeIP guards stay on")
+        trade_offs.append(TradeOff(
+            key="webrtc",
+            question_en="Allow WebRTC peer discovery?",
+            question_zh="允许 WebRTC 打洞吗？",
+            chosen="allowed (leak guards reduced, see warning)"))
+    if intent.apple_via_proxy and intent.domestic_direct:
+        trade_offs.append(TradeOff(
+            key="apple",
+            question_en=(
+                "Apple services via proxy: push is usually more "
+                "reliable, domestic Apple services get slower. "
+                "Keep Apple via proxy?"),
+            question_zh=(
+                "Apple 服务走代理：推送通常更稳，国内 Apple 服务"
+                "会变慢。保持走代理吗？"),
+            chosen="apple via proxy"))
+    elif intent.domestic_direct:
+        trade_offs.append(TradeOff(
+            key="apple",
+            question_en=(
+                "Apple services direct (default): domestic Apple "
+                "services stay fast; push can be less reliable on "
+                "some networks. Route Apple via proxy instead?"),
+            question_zh=(
+                "Apple 服务直连（默认）：国内 Apple 服务快；某些"
+                "网络下推送可能不稳。要改走代理吗？"),
+            chosen="apple direct (default)"))
+    if intent.domestic_direct:
+        profile = "anti-leak" if hardened else "split"
+    else:
+        profile = "robust" if hardened else "global"
+    spec_notes = [
+        "dual-stack FakeIP pools 198.18.0.0/15 + 2001:2::/48 "
+        "(never fc00::/7)",
+        "HTTPS/SVCB (qtype 65) rejected so ECH hints cannot bypass "
+        "domain rules",
+        "strict split DNS: remote DoH via proxy, local DoH direct, "
+        "no plaintext fallback",
+        "strict-route on platforms that support it (Windows/Android)",
+    ]
+    if hardened:
+        spec_notes.append(
+            "QUIC (UDP/443) and STUN (UDP/3478,5349) rejected")
+    return IntentPlan(
+        profile=profile,
+        apple_direct=not (intent.apple_via_proxy
+                          and intent.domestic_direct),
+        hardened=hardened,
+        spec_notes=tuple(spec_notes),
+        warnings=tuple(warnings),
+        trade_offs=tuple(trade_offs))

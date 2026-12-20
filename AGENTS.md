@@ -46,6 +46,7 @@ Generate a config from a share link or subscription (self-verified,
 ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
 ai-proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
 ai-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
+ai-proxy-doctor generate --from "vless://..." --core sing-box --platform ios --intent-use video-call --intent-apple-via-proxy -o config.json  # intent layer: profile derived by rule, plan + trade-offs on stderr
 ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ```
 

@@ -1,7 +1,8 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-19 元审查更新）：历史路线图。实际版本已到
-> v0.34.0，每日一版的排期不再按本文执行；以 CHANGELOG、
+> 状态（2026-12-20 元审查更新）：历史路线图。实际版本已到
+> v0.35.0（intent 层 v1 已落地；mihomo tlsmirror/AmneziaWG
+> 子字段语义检查此前已落地，队列项作废），每日一版的排期不再按本文执行；以 CHANGELOG、
 > PRIORITY.md 分层与 COVERAGE.md 剩余缺口为准。Tier 1 上游：
 > sing-box 1.14.10（ccm/ocm service 已删除，严格解码收緊：
 > action 字段错位直接拒绝启动，v0.34.0 已落地检查，ccm/ocm

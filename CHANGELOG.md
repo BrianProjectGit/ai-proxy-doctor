@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-20
+
+### Added: intent layer v1 (plain-language request -> professional spec)
+
+- New `intent` module: structured intent (`use`, `domestic_direct`,
+  `apple_via_proxy`, `allow_webrtc`, leak-guard switches) is mapped
+  by rule -- not per-platform templates -- to a generator profile
+  plus spec notes. The professional spec (dual-stack FakeIP pools,
+  qtype 65 rejection, strict split DNS, strict-route where
+  supported) is derived, never asked.
+- Trade-offs are surfaced in consequence language (EN + 简体中文):
+  Apple via proxy (push reliability vs domestic Apple speed) and
+  WebRTC for gaming/video-call (peer discovery vs real interface
+  address exposure). Leak guards stay on by default; disabling
+  QUIC/STUN rejection requires an explicit acknowledgement and the
+  plan records the warning.
+- CLI: `generate --intent-use general|browsing|gaming|video-call
+  [--no-intent-domestic-direct] [--intent-apple-via-proxy]
+  [--intent-allow-webrtc] [--intent-disable-leak-guards
+  --intent-acknowledge-leak-risk]` for sing-box/mihomo/Xray; the
+  derived plan prints to stderr and the config still must pass the
+  full doctor audit at 0 errors. `apple_direct` is now a generator
+  parameter (default unchanged).
+- Registry unchanged at 3,287 codes; 815 tests. Intent-generated
+  sing-box (iOS, video-call + Apple via proxy), mihomo (Windows,
+  global) and Xray (gaming + WebRTC allowed) configs pass the
+  official kernel checks locally (sing-box 1.14.10, mihomo 1.19.35
+  with geo data present, Xray 26.11.9). Plan meta-review: the
+  mihomo tlsmirror/AmneziaWG queue item is already landed (deep
+  semantic checks exist), so intent was next; external mining found
+  only kernel-internal issues this round (sing-box#4818 Tailscale
+  PTY ownership, not config-checkable).
+
 ## [0.34.0] - 2026-12-19
 
 ### Added: sing-box 1.14.10 strict action-field compatibility

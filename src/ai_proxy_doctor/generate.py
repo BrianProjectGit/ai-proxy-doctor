@@ -2027,7 +2027,7 @@ def _singbox_outbound(node: Node, tag: str) -> dict[str, Any]:
 
 
 def _singbox_config(nodes: list[Node], names: list[str], profile: str,
-                    platform: str) -> dict[str, Any]:
+                    platform: str, apple_direct: bool = True) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
     fakeip = profile in ("split", "global", "robust", "anti-leak")
@@ -2071,8 +2071,9 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
                           "query_type": ["AAAA"], "action": "reject"})
         dns_rules.append({"rule_set": ["geosite-cn"],
                           "server": "dns-local"})
-        dns_rules.append({"domain_suffix": _APPLE_SUFFIXES,
-                          "server": "dns-local"})
+        if apple_direct:
+            dns_rules.append({"domain_suffix": _APPLE_SUFFIXES,
+                              "server": "dns-local"})
         dns_rules.append({"domain_suffix": [".local", ".lan", ".home"],
                           "server": "dns-local"})
     if fakeip:
@@ -2104,8 +2105,9 @@ def _singbox_config(nodes: list[Node], names: list[str], profile: str,
                             "action": "reject"})
     if split:
         route_rules.append({"ip_is_private": True, "outbound": "direct"})
-        route_rules.append({"domain_suffix": _APPLE_SUFFIXES,
-                            "outbound": "direct"})
+        if apple_direct:
+            route_rules.append({"domain_suffix": _APPLE_SUFFIXES,
+                                "outbound": "direct"})
         route_rules.append({"rule_set": ["geosite-cn", "geoip-cn"],
                             "outbound": "direct"})
     route: dict[str, Any] = {
@@ -2237,7 +2239,7 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
 
 
 def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
-                   platform: str) -> dict[str, Any]:
+                   platform: str, apple_direct: bool = True) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
     fakeip = profile in ("split", "global", "robust", "anti-leak")
@@ -2276,8 +2278,9 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
             dns["fake-ip-filter"] += ["+.msftconnecttest.com",
                                       "+.msftncsi.com"]
         if split:
-            dns["fake-ip-filter"] += ["geosite:cn"] + \
+            dns["fake-ip-filter"] += ["geosite:cn"] + (
                 [f"+.{suffix}" for suffix in _APPLE_SUFFIXES]
+                if apple_direct else [])
     if split:
         dns["nameserver-policy"] = {
             "geosite:cn": ["https://223.5.5.5/dns-query"],
@@ -2339,8 +2342,9 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
                     if hardened else [])
     if split:
         rules = reject_rules + ["GEOIP,private,DIRECT,no-resolve"]
-        rules += [f"DOMAIN-SUFFIX,{suffix},DIRECT"
-                  for suffix in _APPLE_SUFFIXES]
+        if apple_direct:
+            rules += [f"DOMAIN-SUFFIX,{suffix},DIRECT"
+                      for suffix in _APPLE_SUFFIXES]
         rules += ["GEOSITE,cn,DIRECT", "GEOIP,CN,DIRECT,no-resolve",
                   "MATCH,PROXY"]
     else:
@@ -2584,7 +2588,7 @@ def _xray_outbound(node: Node, tag: str) -> dict[str, Any]:
 
 
 def _xray_config(nodes: list[Node], names: list[str], profile: str,
-                 platform: str) -> dict[str, Any]:
+                 platform: str, apple_direct: bool = True) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
     fakeip = profile in ("split", "global", "robust", "anti-leak")
@@ -2625,7 +2629,8 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
         rules.append({"type": "field", "ip": ["geoip:private"],
                       "outboundTag": "direct"})
         rules.append({"type": "field",
-                      "domain": ["geosite:cn", "geosite:apple"],
+                      "domain": ["geosite:cn"] + (
+                          ["geosite:apple"] if apple_direct else []),
                       "outboundTag": "direct"})
         rules.append({"type": "field", "ip": ["geoip:cn"],
                       "outboundTag": "direct"})
@@ -2642,7 +2647,8 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
     if split:
         dns_servers.append({
             "address": "https://223.5.5.5/dns-query",
-            "domains": ["geosite:cn", "geosite:apple"],
+            "domains": ["geosite:cn"] + (
+                ["geosite:apple"] if apple_direct else []),
             "skipFallback": True,
         })
     dns_servers.append("https://1.1.1.1/dns-query")
@@ -2663,16 +2669,16 @@ def _xray_config(nodes: list[Node], names: list[str], profile: str,
     return config
 
 
-def _build_singbox(nodes, names, profile, platform):
+def _build_singbox(nodes, names, profile, platform, apple_direct=True):
     if profile == "acl4ssr":
         return _singbox_acl4ssr_config(nodes, names, platform)
-    return _singbox_config(nodes, names, profile, platform)
+    return _singbox_config(nodes, names, profile, platform, apple_direct)
 
 
-def _build_mihomo(nodes, names, profile, platform):
+def _build_mihomo(nodes, names, profile, platform, apple_direct=True):
     if profile == "acl4ssr":
         return _mihomo_acl4ssr_config(nodes, names, platform)
-    return _mihomo_config(nodes, names, profile, platform)
+    return _mihomo_config(nodes, names, profile, platform, apple_direct)
 
 
 
@@ -3236,7 +3242,8 @@ _BUILDERS = {"sing-box": _build_singbox, "mihomo": _build_mihomo,
 
 def generate_config(nodes: list[Node], core: str = "sing-box",
                     profile: str = "split",
-                    platform: str = "desktop") -> dict[str, Any]:
+                    platform: str = "desktop",
+                    apple_direct: bool = True) -> dict[str, Any]:
     """Build the config object for a core/profile/platform combination."""
     if core not in CORES:
         raise GenerateError(f"unknown core '{core}' "
@@ -3276,7 +3283,8 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
         return build_egern_config(nodes, _unique_names(nodes),
                                   profile)
     return _BUILDERS[core](nodes, _unique_names(nodes), profile,
-                           _PLATFORM_CLASS.get(platform, platform))
+                           _PLATFORM_CLASS.get(platform, platform),
+                           apple_direct)
 
 
 def render_config(config: dict[str, Any], core: str) -> str:
@@ -3291,14 +3299,16 @@ def render_config(config: dict[str, Any], core: str) -> str:
 def generate_and_verify(nodes: list[Node], core: str = "sing-box",
                         profile: str = "split",
                         platform: str = "desktop",
-                        client: str | None = None) -> tuple[str, list[Finding]]:
+                        client: str | None = None,
+                        apple_direct: bool = True) -> tuple[str, list[Finding]]:
     """Generate, audit with the doctor, and return (text, findings).
 
     Raises AuditFailed when the audit reports any error: a generated
     config that fails its own doctor is a generator bug and must never
     be emitted.
     """
-    config = generate_config(nodes, core, profile, platform)
+    config = generate_config(nodes, core, profile, platform,
+                             apple_direct)
     if core == "mihomo":
         # Audit the rendered YAML as parsed back, so emitter bugs are
         # caught by the same loop.
@@ -3899,6 +3909,38 @@ def build_generate_parser() -> argparse.ArgumentParser:
                              "mihomo/sing-box only (default split)")
     parser.add_argument("--platform", choices=PLATFORMS, default="desktop",
                         help="target platform (default desktop)")
+    parser.add_argument("--intent-use", default=None,
+                        choices=("general", "browsing", "gaming",
+                                 "video-call"),
+                        help="intent layer: main use; derives the "
+                             "profile by rule (see docs/EVOLUTION.md "
+                             "intent design). Any --intent-* flag "
+                             "switches generation to intent mode and "
+                             "--profile is derived, not taken")
+    parser.add_argument("--intent-domestic-direct",
+                        action=argparse.BooleanOptionalAction,
+                        default=None,
+                        help="intent: domestic sites direct "
+                             "(--no-intent-domestic-direct = "
+                             "everything via proxy)")
+    parser.add_argument("--intent-apple-via-proxy",
+                        action="store_true",
+                        help="intent trade-off: Apple services via "
+                             "proxy (push more reliable, domestic "
+                             "Apple services slower)")
+    parser.add_argument("--intent-allow-webrtc", action="store_true",
+                        help="intent trade-off: allow WebRTC peer "
+                             "discovery (calls/games connect; real "
+                             "interface address can be exposed)")
+    parser.add_argument("--intent-disable-leak-guards",
+                        action="store_true",
+                        help="intent: turn off QUIC/STUN rejection "
+                             "(requires "
+                             "--intent-acknowledge-leak-risk)")
+    parser.add_argument("--intent-acknowledge-leak-risk",
+                        action="store_true",
+                        help="confirm you accept the leak consequence "
+                             "of --intent-disable-leak-guards")
     parser.add_argument("--client", default=None, metavar="NAME",
                         help="client app (sing-box-mt, clash-verge, "
                              "v2rayn, nekobox, hiddify, ...): "
@@ -3938,10 +3980,45 @@ def _write_output(path: str, text: str) -> str | None:
 
 def generate_main(argv: list[str] | None = None) -> int:
     args = build_generate_parser().parse_args(argv)
+    intent_mode = (args.intent_use is not None
+                   or args.intent_domestic_direct is not None
+                   or args.intent_apple_via_proxy
+                   or args.intent_allow_webrtc
+                   or args.intent_disable_leak_guards)
+    apple_direct = True
+    if intent_mode:
+        from .intent import INTENT_CORES, Intent, IntentError, \
+            resolve_intent
+        if args.core not in INTENT_CORES:
+            print("ai-proxy-doctor generate: intent mode supports "
+                  f"{', '.join(INTENT_CORES)} (got {args.core}); "
+                  "use --profile for native clients", file=sys.stderr)
+            return 2
+        try:
+            plan = resolve_intent(Intent(
+                use=args.intent_use or "general",
+                domestic_direct=(True if args.intent_domestic_direct
+                                 is None
+                                 else args.intent_domestic_direct),
+                apple_via_proxy=args.intent_apple_via_proxy,
+                allow_webrtc=args.intent_allow_webrtc,
+                disable_leak_guards=args.intent_disable_leak_guards,
+                acknowledge_leak_risk=(
+                    args.intent_acknowledge_leak_risk)))
+        except IntentError as exc:
+            print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
+            return 2
+        args.profile = plan.profile
+        apple_direct = plan.apple_direct
+        from .cli import resolve_lang
+        for line in plan.summary_lines(resolve_lang(args.lang)):
+            print(f"ai-proxy-doctor generate: {line}",
+                  file=sys.stderr)
     try:
         nodes = load_nodes(args.source)
         text, findings = generate_and_verify(nodes, args.core, args.profile,
-                                             args.platform, args.client)
+                                             args.platform, args.client,
+                                             apple_direct)
     except AuditFailed as exc:
         print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
         for finding in exc.findings:
@@ -3959,7 +4036,7 @@ def generate_main(argv: list[str] | None = None) -> int:
         from .clients import render_guide
         guide = render_guide(
             generate_config(nodes, args.core, args.profile,
-                            args.platform),
+                            args.platform, apple_direct),
             args.core,
             None if args.platform == "desktop" else args.platform,
             args.client, resolve_lang(args.lang),

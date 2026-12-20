@@ -49,6 +49,8 @@ is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
    Still failing: stop, show remaining findings, ask the user.
 5. Report: final score, changes made, anything left and why.
 
+Generate from plain-language intent: `ai-proxy-doctor generate --from <link> --intent-use general|browsing|gaming|video-call [--no-intent-domestic-direct] [--intent-apple-via-proxy] [--intent-allow-webrtc]` derives the profile/spec by rule and prints trade-offs in consequence language; leak guards need `--intent-disable-leak-guards --intent-acknowledge-leak-risk` to turn off.
+
 Also: `ai-proxy-doctor convert config --to sing-box|mihomo|xray` converts
 between cores via the unified node model (nodes preserved, routing/DNS
 regenerated from the verified template; report its skipped/warning
