@@ -55,7 +55,7 @@ _BAD_TYPE = {
     "str": ["x"], "list": "abc", "list_str": "abc", "dict": "abc",
 }
 _BAD_FORMAT = {
-    "cidr": "not-a-cidr", "ip": "999.1.1.1", "ip-or-star": "bad address!",
+    "cidr": "not-a-cidr", "cidr-lazy": "not-a-cidr", "ip": "999.1.1.1", "ip-or-star": "bad address!",
     "url": "not a url", "https-url": "http://example.com/x",
     "hostport": "host:notaport", "hijack": "any",
     "regex": "[unclosed", "uuid": "not-a-uuid", "domain": "bad domain!",
@@ -209,6 +209,21 @@ class SpecReachabilityTest(unittest.TestCase):
                 found = codes(place(spec, bad))
                 self.assertIn(spec.code("out-of-range"), found)
 
+    # Fields whose grammar is owned by a dedicated semantic code
+    # (v0.64.0/v0.65.0 dedupe): the generic code stays registered
+    # but is not emitted alongside the dedicated one.
+    _DEDICATED = {
+        ("general", "lan-allowed-ips"): "mihomo/lan-allowed-ips-invalid",
+        ("general", "lan-disallowed-ips"):
+            "mihomo/lan-disallowed-ips-invalid",
+        ("general", "skip-auth-prefixes"):
+            "mihomo/skip-auth-prefix-invalid",
+        ("dns", "fake-ip-range"): "mihomo/fake-ip-range-invalid",
+        ("dns", "fake-ip-range6"): "mihomo/fake-ip-range6-invalid",
+        ("tun", "route-exclude-address"):
+            "mihomo/tun-route-exclude-invalid",
+    }
+
     def test_format_checks_reachable(self):
         for spec in SPECS:
             if not spec.fmt:
@@ -218,7 +233,13 @@ class SpecReachabilityTest(unittest.TestCase):
                 bad = [bad]
             with self.subTest(spec=f"{spec.section}.{spec.field}"):
                 found = codes(place(spec, bad))
-                self.assertIn(spec.code("invalid"), found)
+                dedicated = self._DEDICATED.get(
+                    (spec.section, spec.field))
+                if dedicated:
+                    self.assertIn(dedicated, found)
+                    self.assertNotIn(spec.code("invalid"), found)
+                else:
+                    self.assertIn(spec.code("invalid"), found)
 
     def test_required_checks_reachable(self):
         for spec in SPECS:
@@ -987,7 +1008,9 @@ class CoveragePassTest(unittest.TestCase):
         found = codes(cfg(dns={"enable": True,
                                "fake-ip-range": "not-a-cidr",
                                "nameserver": ["223.5.5.5"]}))
-        self.assertIn("mihomo/dns-fake-ip-range-invalid", found)
+        # v0.65.0 dedupe: dedicated code only, no generic twin.
+        self.assertIn("mihomo/fake-ip-range-invalid", found)
+        self.assertNotIn("mihomo/dns-fake-ip-range-invalid", found)
 
     def test_rematch_name_rule_type_known(self):
         found = codes(cfg(rules=["REMATCH-NAME,node-1,DIRECT",

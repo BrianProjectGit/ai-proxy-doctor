@@ -1579,14 +1579,19 @@ def _format_ok(fmt: str, value: Any) -> bool:
         return True  # empty means unset; required checks handle absence
     try:
         if fmt == "cidr":
+            # kernel-measured (mihomo 1.19.35, v0.65.0): strict
+            # prefix grammar; netmask form, /08, bare IPs and IPv6
+            # zones fail config load on these surfaces.
+            return parse_prefix_literal(s) is not None
+        if fmt == "cidr-lazy":
+            # Load-lazy surfaces (`-t` accepts even garbage; runtime
+            # unverified): keep the lenient intent check only.
             ipaddress.ip_network(s, strict=False)
             return True
         if fmt == "ip":
-            try:
-                ipaddress.ip_address(s)
-            except ValueError:
-                ipaddress.ip_network(s, strict=False)
-            return True
+            # kernel-measured (mihomo wireguard ip/ipv6): bare IP or
+            # strict prefix; netmask form, /08 and zones rejected.
+            return parse_prefix_literal(s, allow_bare=True) is not None
         if fmt == "ip-or-star":
             return s == "*" or bool(re.match(r"^[A-Za-z0-9_.\-:]+$", s))
         if fmt == "url":
@@ -1667,6 +1672,18 @@ def _format_ok(fmt: str, value: Any) -> bool:
     return True
 
 
+# Fields whose literal grammar is reported by a dedicated semantic
+# code (v0.64.0); the generic format code would double-report.
+_DEDICATED_FMT_FIELDS = frozenset({
+    ("general", "lan-allowed-ips"),
+    ("general", "lan-disallowed-ips"),
+    ("general", "skip-auth-prefixes"),
+    ("dns", "fake-ip-range"),
+    ("dns", "fake-ip-range6"),
+    ("tun", "route-exclude-address"),
+})
+
+
 def _check_spec(sink: _Sink, spec: Any, obj: dict, path: str) -> None:
     field = spec.field
     if field not in obj or obj.get(field) is None:
@@ -1715,7 +1732,8 @@ def _check_spec(sink: _Sink, spec: Any, obj: dict, path: str) -> None:
         if not lo <= value <= hi:
             _add(sink, spec.code("out-of-range"), path,
                  f"Current value: {value}.")
-    if spec.fmt is not None:
+    if spec.fmt is not None and (spec.section, spec.field) \
+            not in _DEDICATED_FMT_FIELDS:
         items = value if isinstance(value, list) else [value]
         for item in items:
             if _is_anchor_ref(item):
@@ -2209,6 +2227,18 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                  "names and rules misfire.", "dns.enhanced-mode",
                  "Use enhanced-mode: fake-ip (typical with TUN) or "
                  "redir-host, and keep fake-ip-range out of your LAN.")
+    # kernel-measured (1.19.35, v0.65.0): an invalid fake-ip-range
+    # fails config load in every enhanced-mode, not just fake-ip.
+    _rng_any = dns.get("fake-ip-range")
+    if mode != "fake-ip" and isinstance(_rng_any, str) and _rng_any \
+            and not _is_anchor_ref(_rng_any):
+        _parsed_any = parse_prefix_literal(_rng_any)
+        if _parsed_any is None or _parsed_any[0].version != 4:
+            sink.add(Severity.ERROR, "mihomo/fake-ip-range-invalid",
+                     f"fake-ip-range '{_rng_any}' is not a valid IPv4 "
+                     "CIDR range.",
+                     "dns.fake-ip-range",
+                     "Write it as network/prefix, e.g. 198.18.0.1/16.")
     if mode == "fake-ip":
         rng = dns.get("fake-ip-range")
         if not rng:

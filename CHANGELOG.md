@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-21
+
+### Fixed: remaining CIDR/IP literal surfaces + double-report dedupe
+
+- Completes the v0.64.0 literal audit on the surfaces it had not
+  measured, against the official kernels with placeholder configs
+  (sing-box 1.14.10 `check`, mihomo 1.19.35 `-t`). The generic
+  mihomo field-format check still used Python `ipaddress`, silently
+  accepting netmask form, leading-zero prefix bits, bare IPs and
+  IPv6 zones on surfaces that reject them at load:
+  `dns.fallback-filter.ipcidr`, tun `route-address`,
+  `inet4/inet6-route-address`, `inet4/inet6-route-exclude-address`
+  (previously unverified), `inet6-address`, sniffer
+  `skip-src-address`/`skip-dst-address`. The generic `cidr` format
+  now uses the strict measured grammar.
+- sing-box WireGuard endpoint `address`/`allowed_ips` and
+  Tailscale `advertise_routes` are strict prefixes in the kernel;
+  the doctor accepted netmask/`/08`/bare/zone forms. mihomo
+  wireguard proxy `ip`/`ipv6` accept bare-or-prefix but reject
+  netmask/`/08`/zone; sing-box `client_subnet` accepts bare,
+  prefix and zone but rejects netmask/`/08` -- both now match.
+- Load-lazy surfaces measured (`-t` accepts even garbage; runtime
+  unverified, lenient intent check kept, no tightening):
+  mihomo tun `inet4-address` (asymmetric with strict
+  `inet6-address`), wireguard `allowed-ips`, `iptables.bypass`,
+  listener `loopback-address`; masque/easytier address fields
+  stay lenient as unmeasured.
+- Double report fixed: a garbage entry on a field with a dedicated
+  v0.64.0 code (lan-allowed/disallowed-ips, skip-auth-prefixes,
+  fake-ip-range/6, tun route-exclude-address) produced both the
+  generic field-format error and the dedicated error; now only
+  the dedicated code is emitted (generic codes stay registered).
+  An invalid `fake-ip-range` also fails load under
+  `redir-host` (measured), so its dedicated error is no longer
+  gated on fake-ip mode. Registry unchanged at 3,425 codes;
+  1,085 tests.
+
 ## [0.64.0] - 2026-12-21
 
 ### Fixed: CIDR/IP literal grammar aligned with the Go core parsers

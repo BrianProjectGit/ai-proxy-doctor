@@ -1917,14 +1917,17 @@ def _check_client_subnet(ctx, value, path) -> None:
     if value is None or value == "":
         return
     text = str(value).strip()
-    try:
-        network = ipaddress.ip_network(text, strict=False)
-    except ValueError:
+    # kernel-measured (sing-box 1.14.10, v0.65.0): bare IP, strict
+    # prefix and IPv6 zone load; netmask form and /08 do not.
+    parsed = parse_prefix_literal(text, allow_bare=True,
+                                  allow_zone=True)
+    if parsed is None:
         ctx.add(Severity.ERROR, "dns/client-subnet-invalid",
                 f"client_subnet '{text}' is not a valid IP address or prefix.",
                 path=path,
                 hint='Use a prefix such as "1.2.3.0/24", or remove client_subnet.')
         return
+    network = parsed[0]
     if network.prefixlen == network.max_prefixlen:
         ctx.add(Severity.WARN, "dns/client-subnet-too-specific",
                 f"client_subnet '{text}' is a single address; EDNS Client "
@@ -2219,11 +2222,10 @@ def _dur(v):
 
 
 def _cidr_ok(v):
-    try:
-        ipaddress.ip_network(str(v), strict=False)
-        return True
-    except ValueError:
-        return False
+    # kernel-measured (sing-box 1.14.10, v0.65.0): WireGuard
+    # endpoint address/allowed_ips and Tailscale advertise_routes
+    # take strict prefixes only.
+    return parse_prefix_literal(v) is not None
 
 
 def _mac_ok(v):

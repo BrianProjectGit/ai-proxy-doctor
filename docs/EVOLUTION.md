@@ -1,7 +1,19 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.64.0 更新）：
-> 实际版本 v0.64.0，1,075 测试，注册表 3,425。v0.64.0 做
+> 状态（2026-12-21 v0.65.0 更新）：
+> 实际版本 v0.65.0，1,085 测试，注册表 3,425。v0.65.0 补完
+> v0.64.0 未测字面量面（官方内核对照实测）：mihomo 通用
+> fmt=cidr 此前仍用 ipaddress，fallback-filter ipcidr、tun
+> route-address/inet*-route(-exclude)/inet6-address、sniffer
+> skip-*-address 的掩码//08/裸 IP/zone 写法静默放行、实际
+> 加载即拒，现接严格文法；sing-box WG endpoint
+> address/allowed_ips、tailscale advertise_routes 同理；
+> mihomo WG ip 与 sing-box client_subnet 为裸 IP 或前缀
+> （后者 zone 亦可）。inet4-address 与 WG allowed-ips 等
+> 加载惰性面（-t 连垃圾值都接受、运行时未验证）维持宽松
+> 意图检查不收紧。专有码字段的通用码双报已去重（通用码
+> 保留注册）。字面量文法审计至此覆盖全部已测表面，后续
+> 只在上游新版/新字段时重跑。v0.64.0 做
 > CIDR/IP 字面量真值审计（防泄漏轨）：官方内核 sing-box
 > 1.14.10 / mihomo 1.19.35 / Xray 26.11.9 占位符配置对照
 > 实测，Python ipaddress 接受而 Go 解析器拒绝的字面量
