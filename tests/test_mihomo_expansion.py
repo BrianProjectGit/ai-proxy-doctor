@@ -339,6 +339,28 @@ EXPLICIT_CASES = {
         "fake-ip-filter-mode": "rule",
         "fake-ip-filter": ["DOMAIN-SUFFIX,qq.com"],
         "nameserver": ["https://1.1.1.1/dns-query"]}),
+    "mihomo/fake-ip-filter-domain-invalid": cfg(dns={
+        "enable": True, "enhanced-mode": "fake-ip",
+        "fake-ip-range": "198.18.0.1/16",
+        "fake-ip-filter": ["*foo.com"],
+        "nameserver": ["https://1.1.1.1/dns-query"]}),
+    "mihomo/nameserver-policy-domain-invalid": cfg(dns={
+        "enable": True, "nameserver": ["https://1.1.1.1/dns-query"],
+        "nameserver-policy": {"a*b.com": "223.5.5.5"}}),
+    "mihomo/proxy-server-nameserver-policy-domain-invalid": cfg(dns={
+        "enable": True, "nameserver": ["https://1.1.1.1/dns-query"],
+        "proxy-server-nameserver": ["223.5.5.5"],
+        "proxy-server-nameserver-policy": {"foo.com.": "223.5.5.5"}}),
+    "mihomo/fallback-filter-domain-invalid": cfg(dns={
+        "enable": True, "nameserver": ["https://1.1.1.1/dns-query"],
+        "fallback": ["https://1.1.1.1/dns-query"],
+        "fallback-filter": {"domain": ["*foo.com"]}}),
+    "mihomo/sniffer-skip-domain-invalid": cfg(sniffer={
+        "enable": True, "sniff": {"TLS": {"ports": [443]}},
+        "skip-domain": ["*foo.com"]}),
+    "mihomo/sniffer-force-domain-invalid": cfg(sniffer={
+        "enable": True, "sniff": {"TLS": {"ports": [443]}},
+        "force-domain": ["foo..com"]}),
     "mihomo/nameserver-policy-value-type": cfg(dns={
         "enable": True, "nameserver": ["https://1.1.1.1/dns-query"],
         "nameserver-policy": {"geosite:cn": 123}}),

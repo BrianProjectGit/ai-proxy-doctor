@@ -31,6 +31,7 @@ import re
 from typing import Any
 
 from .cidr_literal import is_mapped, parse_prefix_literal
+from .domain_pattern_literal import domain_pattern_error
 from .checks import (Finding, Severity, _clean, _dicts, _enrich,
                      _scalar_str, is_server_config)
 from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
@@ -2316,6 +2317,28 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                 _add(sink, "mihomo/default-nameserver-not-ip",
                      f"dns.default-nameserver[{i}]",
                      f"Server '{server}'.")
+    # Domain-pattern grammar (v0.70.0, kernel-measured 1.19.35):
+    # one validator backs fake-ip-filter (non-rule mode), the two
+    # nameserver-policy key sets, fallback-filter.domain and the
+    # sniffer domain lists; a bad entry refuses the whole load.
+    if str(dns.get("fake-ip-filter-mode", "")).lower() != "rule":
+        for i, entry in enumerate(_dns_entries(dns.get("fake-ip-filter"))):
+            if _is_anchor_ref(entry):
+                continue
+            reason = domain_pattern_error(entry)
+            if reason:
+                _add(sink, "mihomo/fake-ip-filter-domain-invalid",
+                     f"dns.fake-ip-filter[{i}]",
+                     f"Entry '{entry}': {reason}.")
+    _ff = _dict_or_none(dns.get("fallback-filter")) or {}
+    for i, entry in enumerate(_dns_entries(_ff.get("domain"))):
+        if _is_anchor_ref(entry):
+            continue
+        reason = domain_pattern_error(entry)
+        if reason:
+            _add(sink, "mihomo/fallback-filter-domain-invalid",
+                 f"dns.fallback-filter.domain[{i}]",
+                 f"Entry '{entry}': {reason}.")
     if dns.get("fake-ip-filter") and mode != "fake-ip":
         _add(sink, "mihomo/fake-ip-filter-without-fake-ip",
              "dns.fake-ip-filter")
@@ -2337,6 +2360,13 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
         if not policy:
             continue
         for name, value in policy.items():
+            if isinstance(name, str) and not _is_anchor_ref(name):
+                reason = domain_pattern_error(name)
+                if reason:
+                    _add(sink,
+                         f"mihomo/{policy_key}-domain-invalid",
+                         f"dns.{policy_key}",
+                         f"Key '{name}': {reason}.")
             if not isinstance(value, (str, list)):
                 _add(sink, "mihomo/nameserver-policy-value-type",
                      f"dns.{policy_key}.{name}",
@@ -2493,6 +2523,15 @@ def _mihomo_tun_sniffer(sink: _Sink, ctx: _MihomoCtx) -> None:
                                  f"sniffer.sniff.{proto}.ports",
                                  f"Port entry {item!r}.")
                             break
+        for _key in ("skip-domain", "force-domain"):
+            for i, entry in enumerate(_dns_entries(sniffer.get(_key))):
+                if _is_anchor_ref(entry):
+                    continue
+                reason = domain_pattern_error(entry)
+                if reason:
+                    _add(sink, f"mihomo/sniffer-{_key}-invalid",
+                         f"sniffer.{_key}[{i}]",
+                         f"Entry '{entry}': {reason}.")
         force = {str(v) for v in _list_or_empty(sniffer.get("force-domain"))}
         skip = {str(v) for v in _list_or_empty(sniffer.get("skip-domain"))}
         for domain in sorted(force & skip):

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-21
+
+### Added: mihomo domain-pattern grammar audit
+
+- External mining surfaced partial-wildcard `fake-ip-filter`
+  entries refusing the whole mihomo start; truth audit measured
+  against the official kernel with placeholder configs (mihomo
+  1.19.35 `-t`). One validator backs six surfaces:
+  `dns.fake-ip-filter` (blacklist/whitelist mode), both
+  nameserver-policy key sets, `dns.fallback-filter.domain` and
+  sniffer `skip-domain`/`force-domain`. `*`/`+` must occupy an
+  entire label (`+` only first, followed by another label);
+  empty labels (except a single leading dot), a trailing dot
+  and leading/trailing whitespace reject at load;
+  `geosite:`/`rule-set:` selectors bypass (empty selector names
+  reject). The doctor previously reported none of these.
+- Six new error codes (`mihomo/fake-ip-filter-domain-invalid`,
+  `mihomo/nameserver-policy-domain-invalid`,
+  `mihomo/proxy-server-nameserver-policy-domain-invalid`,
+  `mihomo/fallback-filter-domain-invalid`,
+  `mihomo/sniffer-skip-domain-invalid`,
+  `mihomo/sniffer-force-domain-invalid`); registry
+  3,430 -> 3,436. Rule-mode filter entries and load-lazy
+  `hosts` keys stay unchecked, matching the kernel. 1,127 tests.
+
 ## [0.69.0] - 2026-12-21
 
 ### Fixed: byte-size literal grammar aligned with the kernel

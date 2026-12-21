@@ -1,7 +1,14 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.68.0 更新）：
-> 实际版本 v0.68.0，1,114 测试，注册表 3,430。v0.68.0 做
+> 状态（2026-12-21 v0.70.0 更新）：
+> 实际版本 v0.70.0，1,127 测试，注册表 3,436。v0.70.0 做
+> 外部挖掘 + mihomo 域名模式文法审计（字面量軌後輪換軌道）：
+> 部分通配符 fake-ip-filter 條目令整個 mihomo 啟動失敗，
+> 官方內核 1.19.35 對照實測同一驗證器覆蓋六表面
+> （fake-ip-filter 非 rule 模式、兩個 nameserver-policy
+> 鍵集、fallback-filter.domain、sniffer skip/force-domain），
+> 新增六個 error 碼；hosts 鍵 load-lazy 不查。v0.69.0 做
+> 字節大小字面量文法審計。v0.68.0 做
 > 带宽字面量真值审计（字面量轨延续）：sing-box 1.14.10 /
 > mihomo 1.19.35 官方内核对照实测。sing-box hysteria
 > up/down 是整数+单位（十进制、后缀大小写敏感，100M/100 Mb/
