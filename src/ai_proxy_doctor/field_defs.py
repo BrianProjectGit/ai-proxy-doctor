@@ -985,8 +985,11 @@ DEFS += [
             "a duration like \"30s\"", "像 \"30s\" 这样的时长",
             '"idle_timeout": "30s", "keep_alive_period": "10s"'),
     invalid("quic/window-invalid", "QUIC receive window",
-            "a size like \"8 MB\" or a positive byte count",
-            "像 \"8 MB\" 这样的大小，或正数的字节数",
+            "a size like \"8 MB\" (integer plus decimal unit, no "
+            "MiB/decimals/bare numeric string) or a byte count "
+            "(0 = default)",
+            "像 \"8 MB\" 这样的大小（整数加十进制单位，不能用 "
+            "MiB/小数/纯数字字符串），或字节数（0 表示默认值）",
             '"stream_receive_window": "8 MB"'),
     invalid("quic/max-streams-invalid", "QUIC max_concurrent_streams",
             "a positive integer", "正整数", '"max_concurrent_streams": 100'),

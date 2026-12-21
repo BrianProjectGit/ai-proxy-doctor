@@ -2318,14 +2318,39 @@ def _b64_32(v):
     return len(raw) == 32
 
 
-def _size_ok(v):
+# Byte-size (MemoryBytes) literal, kernel-measured (sing-box
+# 1.14.10, v0.69.0) on QUIC stream/connection receive windows and
+# oom-killer memory_limit/safety_margin (same decoder): a bare JSON
+# integer is a byte count (0 = default/unset, negatives load and
+# wrap); a string is an integer plus a decimal unit, case-insensitive
+# ("8MB", "8 MB", "8M", "1PB" load, trailing space loads).  Bare
+# numeric strings, decimals, binary units (MiB), signs, a leading
+# space and a numeric part past uint64 reject at decode; the
+# multiplied result may overflow uint64 and still loads (wrap).
+_MEMORY_BYTES_RE = re.compile(r"(\d+)\s*([KMGTPE]?B?)\s*", re.IGNORECASE)
+_MEMORY_BYTES_MULT = {"": 1, "B": 1, "K": 1000, "KB": 1000,
+                      "M": 1000 ** 2, "MB": 1000 ** 2,
+                      "G": 1000 ** 3, "GB": 1000 ** 3,
+                      "T": 1000 ** 4, "TB": 1000 ** 4,
+                      "P": 1000 ** 5, "PB": 1000 ** 5,
+                      "E": 1000 ** 6, "EB": 1000 ** 6}
+
+
+def _memory_bytes(v):
+    """Byte-size literal -> byte count, or None if the kernel
+    decoder would reject it.  A negative integer loads (wrap), so
+    it is returned as-is for the caller to judge semantically."""
     if _is_int(v):
-        return v > 0
+        # Bare numbers past the int64 boundary reject at decode
+        # (boundary measured: 9223372036854775295 loads, +1 rejects).
+        return v if -2 ** 63 < v <= 9223372036854775295 else None
     if isinstance(v, str):
-        return bool(re.fullmatch(
-            r"\d+(?:\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB)?", v.strip(),
-            re.IGNORECASE))
-    return False
+        m = _MEMORY_BYTES_RE.fullmatch(v)
+        if m and m.group(2):
+            number = int(m.group(1))
+            if number <= 2 ** 64 - 1:
+                return number * _MEMORY_BYTES_MULT[m.group(2).upper()]
+    return None
 
 
 def _headers_bad(v):
@@ -3303,7 +3328,10 @@ def _deep_quic(ctx, item, p):
                       value=v)
     for key in ("stream_receive_window", "connection_receive_window"):
         v = item.get(key)
-        if v is not None and not _size_ok(v):
+        # 0 means the kernel default; a negative loads (wrap) but
+        # stays a semantic error.
+        size = _memory_bytes(v) if v is not None else None
+        if v is not None and (size is None or size < 0):
             _deep_add(ctx, "quic/window-invalid", f"{p}.{key}", value=v)
     v = item.get("max_concurrent_streams")
     if v is not None and (not _is_int(v) or v <= 0):
@@ -4025,31 +4053,6 @@ def _exposed(item):
     return listen in ("0.0.0.0", "::", "[::]", "*")
 
 
-_OOM_SIZE = re.compile(r"(\d+)\s*([KMGTPE]?B?)$", re.IGNORECASE)
-_OOM_MULT = {"": 1, "B": 1, "K": 1000, "KB": 1000, "M": 1000 ** 2,
-             "MB": 1000 ** 2, "G": 1000 ** 3, "GB": 1000 ** 3,
-             "T": 1000 ** 4, "TB": 1000 ** 4, "P": 1000 ** 5,
-             "PB": 1000 ** 5, "E": 1000 ** 6, "EB": 1000 ** 6}
-
-
-def _oom_size(v):
-    """OOM-killer size -> bytes, or None if the kernel would reject it.
-
-    Kernel-verified (1.14.10): an integer byte count, or an integer
-    plus B/KB/MB/GB/TB/PB/EB (case-insensitive, space allowed).
-    "50MiB", "1.5GB", a bare numeric string and floats are rejected.
-    A negative integer loads, so it is returned as-is for the caller
-    to warn on rather than treated as a format error.
-    """
-    if _is_int(v):
-        return v
-    if isinstance(v, str):
-        m = _OOM_SIZE.fullmatch(v.strip())
-        if m and m.group(2):
-            return int(m.group(1)) * _OOM_MULT[m.group(2).upper()]
-    return None
-
-
 def _usbip_device_matches(ctx, svc, p, empty_code, empty_always):
     """Validate usbip devices[] matches; return the match list.
 
@@ -4368,7 +4371,7 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                    for other in services[:i]):
                 _deep_add(ctx, "service/oom-killer-duplicate", p)
             limit = svc.get("memory_limit")
-            limit_bytes = _oom_size(limit) if limit is not None else None
+            limit_bytes = _memory_bytes(limit) if limit is not None else None
             if limit is not None and limit_bytes is None:
                 _deep_add(ctx, "service/oom-killer-memory-limit-invalid",
                           f"{p}.memory_limit", value=limit)
@@ -4377,7 +4380,7 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                 _deep_add(ctx, "service/oom-killer-memory-limit-tiny",
                           f"{p}.memory_limit", value=limit)
             margin = svc.get("safety_margin")
-            margin_bytes = _oom_size(margin) if margin is not None else None
+            margin_bytes = _memory_bytes(margin) if margin is not None else None
             if margin is not None and margin_bytes is None:
                 _deep_add(ctx, "service/oom-killer-safety-margin-invalid",
                           f"{p}.safety_margin", value=margin)

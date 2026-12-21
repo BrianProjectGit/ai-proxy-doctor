@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-21
+
+### Fixed: byte-size literal grammar aligned with the kernel
+
+- Truth audit measured against the official kernel with
+  placeholder configs (sing-box 1.14.10 `check`): QUIC
+  `stream_receive_window`/`connection_receive_window` and the
+  oom-killer `memory_limit`/`safety_margin` share one byte-size
+  decoder -- a bare JSON integer is a byte count (0 = default,
+  negatives load and wrap), a string is an integer plus a decimal
+  unit, case-insensitive (`8MB`, `8 MB`, `8M`, `1PB` load).
+- The doctor's QUIC window check diverged both ways: kernel-rejected
+  bare numeric strings, decimals (`8.5MB`), binary units (`8MiB`)
+  and leading spaces were silently accepted, while kernel-valid
+  `8M`, `1PB`/`1EB` and 0 (default) were reported as errors. The
+  oom-killer check accepted a leading space and a numeric part past
+  uint64, both rejected at decode. One shared parser now serves
+  both surfaces; negative windows stay semantic errors. Registry
+  unchanged at 3,430 codes; 1,119 tests.
+
 ## [0.68.0] - 2026-12-21
 
 ### Fixed: bandwidth literal grammar aligned with the kernels
