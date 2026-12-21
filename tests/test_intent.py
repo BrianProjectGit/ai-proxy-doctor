@@ -669,3 +669,27 @@ class FailClosedTest(unittest.TestCase):
         group_section = text.split("proxy-groups:")[1].split(
             "rules:")[0]
         self.assertIn("DIRECT", group_section)
+
+
+class FakeIpFilterStunTest(unittest.TestCase):
+    def test_stun_exemption_flagged_info(self):
+        from ai_proxy_doctor import audit_config
+        cfg = {"mixed-port": 7890,
+               "dns": {"enable": True, "enhanced-mode": "fake-ip",
+                       "fake-ip-range": "198.18.0.1/16",
+                       "fake-ip-filter": ["*.lan", "stun.*.*",
+                                          "+.stun.example.com"],
+                       "nameserver": ["https://dns.example.com/dns-query#PROXY"]},
+               "proxies": [{"name": "n", "type": "ss",
+                            "server": "example.com", "port": 8388,
+                            "cipher": "aes-256-gcm",
+                            "password": "dummy-password"}],
+               "rules": ["MATCH,n"]}
+        codes = {f.code: f for f in audit_config(cfg, core="mihomo")}
+        self.assertIn("mihomo/fake-ip-filter-stun-exempt", codes)
+        self.assertEqual(
+            codes["mihomo/fake-ip-filter-stun-exempt"].severity.value,
+            "info")
+        cfg["dns"]["fake-ip-filter"] = ["*.lan", "ntp.*.*"]
+        codes = {f.code for f in audit_config(cfg, core="mihomo")}
+        self.assertNotIn("mihomo/fake-ip-filter-stun-exempt", codes)

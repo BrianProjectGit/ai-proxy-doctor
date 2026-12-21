@@ -152,6 +152,30 @@ DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
         "删掉 * 这一条，只列需要真实 IP 的域名（比如 *.lan）。"
         "如果你本意是白名单模式，设 fake-ip-filter-mode: whitelist。",
         "dns:\n  fake-ip-filter:\n    - \"*.lan\""),
+    "mihomo/fake-ip-filter-stun-exempt": (
+        "info", "fake-ip-filter exempts STUN hostnames from FakeIP",
+        "fake-ip-filter 把 STUN 域名豁免出 FakeIP",
+        "A blacklist entry matching STUN hostnames (stun.* / "
+        "*.stun.*) makes those names resolve to real addresses. "
+        "The exemption itself is not a leak, but STUN then "
+        "bypasses FakeIP split-routing consistency: whether the "
+        "real STUN endpoint is reached direct or via proxy "
+        "depends on IP rules alone, and WebRTC peer discovery "
+        "sees the real path. If leak guards reject STUN ports, "
+        "the exemption is dead weight; if they do not, this is "
+        "where the real interface address can surface.",
+        "黑名单条目匹配 STUN 域名（stun.* / *.stun.*）会让这些"
+        "名字解析成真实地址。豁免本身不泄漏，但 STUN 从此绕过 "
+        "FakeIP 分流一致性：真实 STUN 端点走直连还是代理只靠 "
+        "IP 规则，WebRTC 打洞看到的是真实路径。若防泄漏已拒绝 "
+        "STUN 端口，这条豁免是死配置；若没有，真实网卡地址"
+        "可能从这里暴露。",
+        "Remove the STUN exemption unless calls need it; if calls "
+        "need WebRTC, declare that trade-off explicitly instead "
+        "of exempting hostnames silently.",
+        "不需要通话就删掉 STUN 豁免；需要 WebRTC 就明确声明"
+        "这个取舍，不要静默豁免域名。",
+        "dns:\n  fake-ip-filter:\n    - \"*.lan\""),
     "mihomo/tun-dns-hijack-udp-only": (
         "info", "TUN DNS hijack covers UDP only, not TCP",
         "TUN 的 DNS 劫持只覆盖 UDP，不覆盖 TCP",
@@ -903,6 +927,16 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
                 e in ("*", "*.*", "+.*") for e in entries):
             out.add("mihomo/fake-ip-filter-all-blacklist",
                     "dns.fake-ip-filter")
+        if mode in ("blacklist", ""):
+            import re as _re
+            stun_entries = [
+                e for e in entries
+                if _re.search(r"(^|[.*+])stun([.*]|$)",
+                              e.lower())]
+            if stun_entries:
+                out.add("mihomo/fake-ip-filter-stun-exempt",
+                        "dns.fake-ip-filter",
+                        f"exempts {', '.join(stun_entries[:3])}.")
     if tun.get("enable") is True:
         hijack = [str(h).strip().lower()
                   for h in _as_list(tun.get("dns-hijack"))]

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-21
+
+### Added: fake-ip-filter STUN exemption check
+
+- New info check `mihomo/fake-ip-filter-stun-exempt` (bilingual):
+  a blacklist fake-ip-filter entry matching STUN hostnames
+  (`stun.*`, `*.stun.*`) resolves them to real addresses,
+  bypassing FakeIP split-routing consistency; with STUN ports
+  rejected it is dead config, without rejection it is where the
+  real interface address can surface. Field-finding item landed
+  at info severity: the exemption is not itself a leak, and the
+  finding says so. Registry 3,293 -> 3,294 codes; 862 tests.
+  The flagged config shape loads on the official mihomo
+  1.19.35 kernel.
+
 ## [0.45.0] - 2026-12-21
 
 ### Added: fail-closed intent decision (no DIRECT fallback)

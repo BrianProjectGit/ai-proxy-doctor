@@ -3110,6 +3110,7 @@ SEVERITIES: dict[str, str] = {
     "mihomo/external-ui-without-controller": "warn",
     "mihomo/fake-ip-filter-all-blacklist": "warn",
     "mihomo/fake-ip-filter-rule-syntax": "warn",
+    "mihomo/fake-ip-filter-stun-exempt": "info",
     "mihomo/fake-ip-filter-without-fake-ip": "info",
     "mihomo/fake-ip-no-range": "info",
     "mihomo/fake-ip-range-invalid": "error",

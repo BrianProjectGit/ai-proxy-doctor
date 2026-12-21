@@ -102,6 +102,13 @@ TRIGGERS = {
                 "fake-ip-filter": ["*"],
                 "nameserver": ["https://1.1.1.1/dns-query"]},
         "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
+    "mihomo/fake-ip-filter-stun-exempt": ({
+        "mixed-port": 7890,
+        "dns": {"enable": True, "enhanced-mode": "fake-ip",
+                "fake-ip-range": "198.18.0.1/16",
+                "fake-ip-filter": ["stun.*.*"],
+                "nameserver": ["https://1.1.1.1/dns-query"]},
+        "proxies": [], "rules": ["MATCH,DIRECT"]}, "mihomo"),
     "mihomo/tun-dns-hijack-udp-only": ({
         "mixed-port": 7890,
         "tun": {"enable": True, "auto-route": True,
