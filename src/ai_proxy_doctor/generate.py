@@ -2752,7 +2752,8 @@ def _qx_server_line(node: Node, name: str) -> str:
 
 
 def build_quantumultx_config(nodes: list[Node], names: list[str],
-                             profile: str = "split") -> str:
+                             profile: str = "split",
+                             apple_direct: bool = True) -> str:
     """Render a leak-free Quantumult X .conf (geosite equivalence)."""
     from .quantumultx import qx_list_url
     lines = [
@@ -2771,6 +2772,10 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
         # explicit so a changed default/setting cannot silently
         # leak UDP -- qx/fallback-udp-direct).
         "fallback_udp_policy = reject",
+        # Hardened profiles also drop QUIC/STUN outright
+        # (official sample key udp_drop_list).
+        *(["udp_drop_list = QUIC, STUN"]
+          if profile in HARDENED_PROFILES else []),
         "",
         "[dns]",
         "no-system",
@@ -2780,8 +2785,9 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
         # endpoints verified 2026-12-15).
         "doh-server = https://223.5.5.5/dns-query, "
         "https://1.12.12.12/dns-query",
-        "server = /*.apple.com/system",
-        "server = /*.icloud.com/system",
+        *(["server = /*.apple.com/system",
+           "server = /*.icloud.com/system"]
+          if apple_direct else []),
         "",
         "[policy]",
         "static = proxy, " + ", ".join(
@@ -2813,7 +2819,8 @@ def build_quantumultx_config(nodes: list[Node], names: list[str],
         "",
         "[filter_local]",
     ]
-    if profile in ("split", "anti-leak", "acl4ssr"):
+    if profile in ("split", "anti-leak", "acl4ssr") \
+            and apple_direct:
         lines += [
             "# Apple direct via local suffixes (no remote list: "
             "the Apple list carries IP rules).",
@@ -2940,7 +2947,8 @@ def _ini_node_line(node: Node, name: str, client: str) -> str:
     return line
 
 
-def build_surge_config(nodes, names, profile="split") -> str:
+def build_surge_config(nodes, names, profile="split",
+                       apple_direct=True) -> str:
     from .native_clients import client_list_url
     split = profile in ("split", "anti-leak", "acl4ssr")
     lines = [
@@ -2964,7 +2972,11 @@ def build_surge_config(nodes, names, profile="split") -> str:
               "Proxy = select, " + ", ".join(
                   n.replace(",", " ") for n in names),
               "", "[Rule]"]
-    if split:
+    if profile in HARDENED_PROFILES:
+        # Surge manual: PROTOCOL matches QUIC/STUN specifically.
+        lines += ["PROTOCOL,QUIC,REJECT",
+                  "PROTOCOL,STUN,REJECT"]
+    if split and apple_direct:
         lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
                   for d in _APPLE_LOCAL]
         # Surge ChinaMaxNoIP is a 137-rule fragment (audited), so
@@ -2990,7 +3002,8 @@ def build_surge_config(nodes, names, profile="split") -> str:
     return "\n".join(lines)
 
 
-def build_loon_config(nodes, names, profile="split") -> str:
+def build_loon_config(nodes, names, profile="split",
+                      apple_direct=True) -> str:
     from .native_clients import client_list_url
     split = profile in ("split", "anti-leak", "acl4ssr")
     lines = [
@@ -3026,7 +3039,11 @@ def build_loon_config(nodes, names, profile="split") -> str:
             "policy=DIRECT, tag=Microsoft, enabled=true",
         ]
     lines += ["", "[Rule]"]
-    if split:
+    if profile in HARDENED_PROFILES:
+        # Loon manual: PROTOCOL,QUIC/STUN are matchable types.
+        lines += ["PROTOCOL,QUIC,REJECT",
+                  "PROTOCOL,STUN,REJECT"]
+    if split and apple_direct:
         lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
                   for d in _APPLE_LOCAL]
     lines += [
@@ -3036,14 +3053,16 @@ def build_loon_config(nodes, names, profile="split") -> str:
         "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
         "FINAL,Proxy",
         "", "[Host]",
-        "*.apple.com = server:system",
-        "*.icloud.com = server:system",
+        *(["*.apple.com = server:system",
+           "*.icloud.com = server:system"]
+          if apple_direct else []),
         "",
     ]
     return "\n".join(lines)
 
 
-def build_shadowrocket_config(nodes, names, profile="split") -> str:
+def build_shadowrocket_config(nodes, names, profile="split",
+                              apple_direct=True) -> str:
     from .native_clients import client_list_url
     split = profile in ("split", "anti-leak", "acl4ssr")
     lines = [
@@ -3069,9 +3088,14 @@ def build_shadowrocket_config(nodes, names, profile="split") -> str:
               "Proxy = select," + ",".join(
                   n.replace(",", " ") for n in names),
               "", "[Rule]"]
+    if profile in HARDENED_PROFILES:
+        lines += [
+            "AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT",
+            "AND,((PROTOCOL,UDP),(DEST-PORT,3478)),REJECT"]
     if split:
-        lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
-                  for d in _APPLE_LOCAL]
+        if apple_direct:
+            lines += [f"DOMAIN-SUFFIX,{d},DIRECT"
+                      for d in _APPLE_LOCAL]
         lines += [
             f"RULE-SET,{client_list_url('shadowrocket', 'ChinaMaxNoIP')},DIRECT",
             f"DOMAIN-SET,{client_list_url('shadowrocket', 'ChinaMaxNoIP', True)},DIRECT",
@@ -3084,8 +3108,9 @@ def build_shadowrocket_config(nodes, names, profile="split") -> str:
         "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
         "FINAL,PROXY",
         "", "[Host]",
-        "*.apple.com = server:system",
-        "*.icloud.com = server:system",
+        *(["*.apple.com = server:system",
+           "*.icloud.com = server:system"]
+          if apple_direct else []),
         "localhost = 127.0.0.1",
         "",
     ]
@@ -3123,7 +3148,8 @@ def _stash_proxy(node: Node, name: str) -> dict[str, Any]:
     return proxy
 
 
-def build_stash_config(nodes, names, profile="split") -> dict:
+def build_stash_config(nodes, names, profile="split",
+                       apple_direct=True) -> dict:
     split = profile in ("split", "anti-leak", "acl4ssr")
     cfg: dict[str, Any] = {
         "mode": "rule",
@@ -3144,9 +3170,16 @@ def build_stash_config(nodes, names, profile="split") -> dict:
                           "proxies": list(names)}],
         "rules": [],
     }
+    if profile in HARDENED_PROFILES:
+        # Stash runs a Clash.Meta core: same logical-rule
+        # shape as the mihomo template.
+        cfg["rules"] += [
+            "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
+            "AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT"]
     if split:
-        cfg["rules"] += [f"DOMAIN-SUFFIX,{d},DIRECT"
-                         for d in _APPLE_LOCAL]
+        if apple_direct:
+            cfg["rules"] += [f"DOMAIN-SUFFIX,{d},DIRECT"
+                             for d in _APPLE_LOCAL]
         cfg["rules"] += ["GEOSITE,cn,DIRECT",
                          "GEOIP,CN,DIRECT,no-resolve"]
     cfg["rules"] += [
@@ -3159,7 +3192,8 @@ def build_stash_config(nodes, names, profile="split") -> dict:
     return cfg
 
 
-def build_egern_config(nodes, names, profile="split") -> dict:
+def build_egern_config(nodes, names, profile="split",
+                       apple_direct=True) -> dict:
     split = profile in ("split", "anti-leak", "acl4ssr")
     proxies = []
     for node, name in zip(nodes, names):
@@ -3190,7 +3224,14 @@ def build_egern_config(nodes, names, profile="split") -> dict:
                     "short_id": node.reality_short_id}
             proxies.append({node.protocol: body})
     rules: list[Any] = []
-    if split:
+    if profile in HARDENED_PROFILES:
+        # Egern docs: and:[protocol, dest_port] with REJECT.
+        for port in ("443", "3478"):
+            rules.append({"and": {"match": [
+                {"protocol": {"match": "udp"}},
+                {"dest_port": {"match": port}}],
+                "policy": "REJECT"}})
+    if split and apple_direct:
         rules += [{"domain_suffix": {"match": d,
                                      "policy": "DIRECT"}}
                   for d in _APPLE_LOCAL]
@@ -3263,7 +3304,7 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
     if core == "quantumultx":
         from .quantumultx import parse_quantumultx
         text = build_quantumultx_config(
-            nodes, _unique_names(nodes), profile)
+            nodes, _unique_names(nodes), profile, apple_direct)
         config = parse_quantumultx(text)
         config["_text"] = text
         return config
@@ -3272,16 +3313,17 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
         builder = {"surge": build_surge_config,
                    "loon": build_loon_config,
                    "shadowrocket": build_shadowrocket_config}[core]
-        text = builder(nodes, _unique_names(nodes), profile)
+        text = builder(nodes, _unique_names(nodes), profile,
+                       apple_direct)
         config = parse_ini_client(text, core)
         config["_text"] = text
         return config
     if core == "stash":
         return build_stash_config(nodes, _unique_names(nodes),
-                                  profile)
+                                  profile, apple_direct)
     if core == "egern":
         return build_egern_config(nodes, _unique_names(nodes),
-                                  profile)
+                                  profile, apple_direct)
     return _BUILDERS[core](nodes, _unique_names(nodes), profile,
                            _PLATFORM_CLASS.get(platform, platform),
                            apple_direct)
@@ -4064,7 +4106,7 @@ def generate_main(argv: list[str] | None = None) -> int:
         if args.core not in INTENT_CORES:
             print("ai-proxy-doctor generate: intent mode supports "
                   f"{', '.join(INTENT_CORES)} (got {args.core}); "
-                  "use --profile for native clients", file=sys.stderr)
+                  "check the core name", file=sys.stderr)
             return 2
         try:
             if doc_mode:

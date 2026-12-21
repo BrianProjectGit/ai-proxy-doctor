@@ -46,7 +46,7 @@ Generate a config from a share link or subscription (self-verified,
 ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --platform ios -o config.json
 ai-proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
 ai-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
-ai-proxy-doctor generate --from "vless://..." --core sing-box --platform ios --intent-use video-call --intent-apple-via-proxy -o config.json  # intent layer: profile derived by rule, plan + trade-offs on stderr; intent platform/client (--intent-platform/--intent-client[-version] or JSON fields) drives the companion guide requirement and verified_up_to staleness warnings, conflicts with --platform/--client are errors
+ai-proxy-doctor generate --from "vless://..." --core sing-box --platform ios --intent-use video-call --intent-apple-via-proxy -o config.json  # intent layer: profile derived by rule, plan + trade-offs on stderr; intent platform/client (--intent-platform/--intent-client[-version] or JSON fields) drives the companion guide requirement and verified_up_to staleness warnings, conflicts with --platform/--client are errors; intent generation covers all 9 cores incl. native clients
 ai-proxy-doctor --server-version 26.11.9 config.yaml  # declared server version: MLKEM warning becomes error
 ai-proxy-doctor --intent-json '{"domestic_direct":true}' config.json  # drift audit: config vs declared intent (intent/* codes)
 ai-proxy-doctor intent questions --intent-json '{"use":"video-call"}'  # consequence-language trade-off questions, unresolved listed

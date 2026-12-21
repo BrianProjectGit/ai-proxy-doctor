@@ -1044,8 +1044,22 @@ def _general_kv(cfg: dict) -> dict[str, str]:
 
 
 def _parse_rule(raw: str) -> tuple[str, str, str, list[str]]:
-    parts = [p.strip() for p in raw.split(",")]
-    if not parts:
+    # Split on top-level commas only: logical rules nest sub-rules
+    # in parentheses (AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT),
+    # and a naive split reads a sub-rule fragment as the policy.
+    parts, depth, buf = [], 0, ""
+    for ch in raw:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            parts.append(buf.strip())
+            buf = ""
+        else:
+            buf += ch
+    parts.append(buf.strip())
+    if not parts or not parts[0]:
         return "", "", "", []
     rtype = parts[0].upper()
     if rtype == "FINAL":

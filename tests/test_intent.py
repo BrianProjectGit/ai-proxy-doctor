@@ -356,3 +356,70 @@ class TradeOffQATests(unittest.TestCase):
         self.assertEqual(
             data["plan"]["acknowledgements"][0]["key"],
             "webrtc-allowed")
+
+
+class NativeIntentGenerateTests(unittest.TestCase):
+    """v0.41: intent mode covers native clients, honestly."""
+
+    def setUp(self):
+        self.nodes = [parse_link(LINK)]
+
+    def test_native_intent_combos_zero_errors_no_warnings(self):
+        from ai_proxy_doctor.intent import INTENT_CORES
+        self.assertEqual(len(INTENT_CORES), 9)
+        for core in INTENT_CORES[3:]:
+            for intent in (Intent(), Intent(apple_via_proxy=True),
+                           Intent(domestic_direct=False),
+                           Intent(disable_leak_guards=True,
+                                  acknowledge_leak_risk=True)):
+                plan = resolve_intent(intent)
+                text, findings = generate_and_verify(
+                    self.nodes, core, plan.profile, "ios",
+                    apple_direct=plan.apple_direct)
+                self.assertTrue(text, core)
+                self.assertFalse(
+                    [f for f in findings
+                     if f.severity.name in ("ERROR", "WARN")],
+                    (core, intent,
+                     [f.code for f in findings]))
+
+    def test_hardened_native_rejects_quic_stun_split_does_not(self):
+        markers = {
+            "quantumultx": "udp_drop_list = QUIC, STUN",
+            "surge": "PROTOCOL,QUIC,REJECT",
+            "loon": "PROTOCOL,STUN,REJECT",
+            "shadowrocket": "AND,((PROTOCOL,UDP),(DEST-PORT,443))",
+            "stash": "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
+            "egern": "dest_port",
+        }
+        for core, marker in markers.items():
+            hardened, _ = generate_and_verify(
+                self.nodes, core, "anti-leak", "ios")
+            plain, _ = generate_and_verify(
+                self.nodes, core, "split", "ios")
+            self.assertIn(marker, hardened, core)
+            if core != "egern":
+                self.assertNotIn(marker, plain, core)
+            self.assertNotEqual(hardened, plain, core)
+
+    def test_apple_via_proxy_native_removes_direct_rules(self):
+        for core in ("quantumultx", "surge", "loon",
+                     "shadowrocket", "stash", "egern"):
+            via, _ = generate_and_verify(
+                self.nodes, core, "anti-leak", "ios",
+                apple_direct=False)
+            direct, _ = generate_and_verify(
+                self.nodes, core, "anti-leak", "ios")
+            self.assertIn("apple.com", direct, core)
+            # No Apple *direct* rule remains (DNS real-ip hints may
+            # stay: they do not route traffic direct).
+            for line in via.splitlines():
+                low = line.lower()
+                if "apple" in low:
+                    self.assertNotIn("direct", low, (core, line))
+
+    def test_logical_rule_policy_parsed(self):
+        from ai_proxy_doctor.native_clients import _parse_rule
+        rtype, _value, policy, _opts = _parse_rule(
+            "AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT")
+        self.assertEqual((rtype, policy), ("AND", "REJECT"))

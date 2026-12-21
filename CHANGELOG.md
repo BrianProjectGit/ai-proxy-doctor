@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-21
+
+### Added: intent generation for native clients (all nine cores)
+
+- Intent mode no longer refuses native clients: Quantumult X,
+  Surge, Loon, Shadowrocket, Stash and Egern generate from the
+  same declared intent as sing-box/mihomo/Xray.
+- Hardened profiles now truly differ from split/global on native
+  clients: each emits its verified QUIC/STUN reject shape
+  (Quantumult X `udp_drop_list`, Surge/Loon `PROTOCOL,QUIC/STUN`,
+  Shadowrocket/Stash logical UDP+port rules, Egern
+  `and:[protocol, dest_port]`). Before, anti-leak silently
+  degraded to the split template there.
+- Apple-via-proxy removes Apple direct rules (and Apple system
+  DNS overrides) on native clients too; previously the flag was
+  ignored outside the three main cores.
+- Fixed the INI rule parser misreading logical rules:
+  `AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT` reported a
+  sub-rule fragment as an undefined policy.
+- Registry unchanged at 3,292 codes; 841 tests. Intent-generated
+  configs pass official sing-box 1.14.10 / mihomo 1.19.35 /
+  Xray 26.11.9 kernel checks; native combos audit 0 errors,
+  0 warnings.
+
 ## [0.40.0] - 2026-12-21
 
 ### Added: trade-off Q&A and acknowledgement records

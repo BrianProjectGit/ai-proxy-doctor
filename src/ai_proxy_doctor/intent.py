@@ -43,7 +43,8 @@ _BOOL_FIELDS = ("domestic_direct", "apple_via_proxy", "allow_webrtc",
 # Uses where STUN/WebRTC is load-bearing: hardened profiles reject
 # STUN ports, which breaks peer discovery for calls and some games.
 _WEBRTC_USES = ("gaming", "video-call")
-INTENT_CORES = ("sing-box", "mihomo", "xray")
+INTENT_CORES = ("sing-box", "mihomo", "xray", "quantumultx",
+                "surge", "loon", "shadowrocket", "stash", "egern")
 
 
 class IntentError(ValueError):
