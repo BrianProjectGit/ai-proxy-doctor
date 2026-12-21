@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-21
+
+### Fixed: enum severity/case truth audit for sing-box / mihomo / Xray
+
+- The v0.57.0 method applied to the three main cores: bogus and
+  case-variant enum values probed against the official kernels
+  (sing-box 1.14.10 `check`, mihomo 1.19.35 `-t`, Xray 26.11.9
+  `run -test`; placeholder configs only), severities and case
+  handling corrected to match measurement. Three new codes:
+  - Startup rejections that were warn or silent, now error:
+    sing-box `dns.strategy` and certificate provider type
+    (both case-sensitive), uTLS fingerprint (case-sensitive;
+    versioned names like `chrome_120` are rejected by 1.14.10,
+    the wording no longer claims they work), `log.level`
+    capitalisation (`INFO` rejected); mihomo Shadowsocks cipher
+    (case-sensitive), proxy-group type, DNS server entries with
+    an unknown scheme or a space, and default-nameserver
+    hostnames (new `mihomo/default-nameserver-hostname`; a
+    malformed numeric address loads and keeps the warn); Xray
+    TLS/REALITY fingerprint and log `maskAddress`.
+  - Values that load silently defaulted/ignored, error -> warn:
+    sing-box TUN `stack` (any value passes `check`) and TUIC
+    `udp_relay_mode`; mihomo TUN `dns-hijack` entries (not
+    validated by `-t`); Xray `loglevel`, DNS `queryStrategy`
+    (top-level and per-server), routing `domainStrategy` and
+    rule `network`, VMess user `security`, TLS
+    `minVersion`/`maxVersion`. Freedom/sockopt `domainStrategy`
+    do reject and stay error -- Xray is inconsistent here.
+  - False positives fixed: sing-box `log.level: warning` loads;
+    Xray fingerprint `Chrome` loads (case-insensitive).
+  - Silently-ignored values now warn: mihomo per-proxy
+    `client-fingerprint` (new
+    `mihomo/proxy-client-fingerprint-unknown`; versioned shapes
+    stay quiet) and Xray routing `domainMatcher` (new
+    `xray/routing-domain-matcher-unknown`; it is a real field and
+    no longer draws the unknown-field note). mihomo
+    `global-client-fingerprint` is removed in current mihomo
+    (kernel logs the removal, value has no effect): info -> warn,
+    wording updated.
+  Registry 3,405 -> 3,408 codes; 994 tests.
+
 ## [0.58.0] - 2026-12-21
 
 ### Added: native-client rule-type registry audit (docs evidence)

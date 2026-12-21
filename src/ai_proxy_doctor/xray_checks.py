@@ -55,7 +55,8 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
     "dns-server": ("address", "port", "domains", "expectedIPs",
                    "expectIPs", "unexpectedIPs", "skipFallback",
                    "queryStrategy", "clientIP", "clientIp", "finalQuery"),
-    "routing": ("domainStrategy", "rules", "balancers", "script"),
+    "routing": ("domainStrategy", "domainMatcher", "rules",
+                "balancers", "script"),
     "rule": ("type", "domain", "ip", "port", "sourcePort", "localPort",
              "network", "sourceIP", "source", "localIP", "user",
              "vlessRoute", "inboundTag", "protocol", "attrs", "process",
@@ -225,15 +226,15 @@ def _en(allowed, good=None, ci=False):
 
 FIELD_SPECS: list[tuple] = [
     # log / api / version / metrics / stats-adjacent
-    ("log", "logLevel", "log-level-unknown", E, "enum",
+    ("log", "logLevel", "log-level-unknown", W, "enum",
      _en(("debug", "info", "warning", "error", "none"), "warning"),
      "Log level is not a known value", "日志级别写错了"),
-    ("log", "loglevel", "log-level-unknown", E, "enum",
+    ("log", "loglevel", "log-level-unknown", W, "enum",
      _en(("debug", "info", "warning", "error", "none"), "warning"),
      "Log level is not a known value", "日志级别写错了"),
     ("log", "dnsLog", "log-dns-log-type", E, "bool", {"good": False},
      "dnsLog must be true or false", "dnsLog 必须是 true 或 false"),
-    ("log", "maskAddress", "log-mask-address-unknown", W, "enum",
+    ("log", "maskAddress", "log-mask-address-unknown", E, "enum",
      _en(("", "quarter", "half", "full"), "half"),
      "maskAddress is not a known value", "maskAddress 写错了"),
     ("log", "access", "log-access-type", E, "str", {"good": "none"},
@@ -260,7 +261,7 @@ FIELD_SPECS: list[tuple] = [
      {"good": "127.0.0.1:11111"},
      "Metrics listen address is invalid", "metrics listen 地址写错了"),
     # dns
-    ("dns", "queryStrategy", "dns-query-strategy-unknown", E, "enum",
+    ("dns", "queryStrategy", "dns-query-strategy-unknown", W, "enum",
      _en(("UseIP", "UseIPv4", "UseIPv6", "UseSystem")),
      "DNS queryStrategy is not a known value", "DNS queryStrategy 写错了"),
     ("dns", "disableCache", "dns-disable-cache-type", E, "bool",
@@ -299,7 +300,7 @@ FIELD_SPECS: list[tuple] = [
     ("dns-server", "port", "dns-server-port-invalid", E, "port",
      {"good": 53}, "DNS server port is invalid", "DNS 服务器端口写错了"),
     ("dns-server", "queryStrategy", "dns-server-query-strategy-unknown",
-     E, "enum", _en(("UseIP", "UseIPv4", "UseIPv6", "UseSystem")),
+     W, "enum", _en(("UseIP", "UseIPv4", "UseIPv6", "UseSystem")),
      "Per-server queryStrategy is not a known value",
      "单个 DNS 服务器的 queryStrategy 写错了"),
     ("dns-server", "skipFallback", "dns-server-skip-fallback-type", E,
@@ -320,10 +321,14 @@ FIELD_SPECS: list[tuple] = [
      {"good": "203.0.113.0"}, "DNS server clientIP is not an IP",
      "DNS 服务器 clientIP 不是 IP 地址"),
     # routing
-    ("routing", "domainStrategy", "routing-domain-strategy-unknown", E,
+    ("routing", "domainStrategy", "routing-domain-strategy-unknown", W,
      "enum", _en(("AsIs", "IPIfNonMatch", "IPOnDemand")),
      "routing domainStrategy is not a known value",
      "routing domainStrategy 写错了"),
+    ("routing", "domainMatcher", "routing-domain-matcher-unknown", W,
+     "enum", _en(("hybrid", "linear")),
+     "routing domainMatcher is not hybrid/linear",
+     "routing domainMatcher 写错了"),
     ("routing", "rules", "routing-rules-type", E, "listtype",
      {"good": []}, "routing rules must be a list",
      "routing rules 必须是列表"),
@@ -333,7 +338,7 @@ FIELD_SPECS: list[tuple] = [
     ("rule", "type", "routing-rule-type-unknown", W, "enum",
      _en(("field",)), "Routing rule type is not 'field'",
      "路由规则 type 不是 field"),
-    ("rule", "network", "routing-rule-network-unknown", E, "enum",
+    ("rule", "network", "routing-rule-network-unknown", W, "enum",
      _en(("tcp", "udp", "tcp,udp", "udp,tcp"), "tcp,udp"),
      "Routing rule network is not tcp/udp", "路由规则 network 写错了"),
     ("rule", "port", "routing-rule-port-invalid", E, "portspec",
@@ -815,7 +820,7 @@ FIELD_SPECS += [
     ("user-vmess", "id", "vmess-user-id-invalid", E, "uuid",
      {"good": "11111111-2222-3333-4444-555555555555"},
      "VMess user id is not a UUID", "VMess 用户 id 不是 UUID"),
-    ("user-vmess", "security", "vmess-user-security-unknown", E, "enum",
+    ("user-vmess", "security", "vmess-user-security-unknown", W, "enum",
      _en(("aes-128-gcm", "chacha20-poly1305", "auto", "none", "zero"),
          "auto"), "VMess user security is not a known value",
      "VMess 用户 security 写错了"),
@@ -988,13 +993,13 @@ FIELD_SPECS += [
     ("tlsSettings", "alpn", "tls-alpn-unknown", W, "enumlist",
      _en(("h2", "http/1.1", "h3", "FromMitM"), ["h2", "http/1.1"]),
      "TLS alpn has an unusual value", "TLS alpn 有不常见的值"),
-    ("tlsSettings", "minVersion", "tls-min-version-unknown", E, "enum",
+    ("tlsSettings", "minVersion", "tls-min-version-unknown", W, "enum",
      _en(("1.0", "1.1", "1.2", "1.3"), "1.2"),
      "TLS minVersion is not 1.0-1.3", "TLS minVersion 不是 1.0-1.3"),
-    ("tlsSettings", "maxVersion", "tls-max-version-unknown", E, "enum",
+    ("tlsSettings", "maxVersion", "tls-max-version-unknown", W, "enum",
      _en(("1.0", "1.1", "1.2", "1.3"), "1.3"),
      "TLS maxVersion is not 1.0-1.3", "TLS maxVersion 不是 1.0-1.3"),
-    ("tlsSettings", "fingerprint", "tls-fingerprint-unknown", W,
+    ("tlsSettings", "fingerprint", "tls-fingerprint-unknown", E,
      "fingerprint", {"good": "chrome"},
      "TLS fingerprint is not a known value", "TLS fingerprint 不认识"),
     ("tlsSettings", "pinnedPeerCertSha256",
@@ -1075,7 +1080,7 @@ FIELD_SPECS += [
     ("realitySettings", "spiderX", "reality-spider-x-invalid", W,
      "path", {"good": "/"}, "REALITY spiderX should be a path",
      "REALITY spiderX 应该是一个路径"),
-    ("realitySettings", "fingerprint", "reality-fingerprint-unknown", W,
+    ("realitySettings", "fingerprint", "reality-fingerprint-unknown", E,
      "fingerprint", {"good": "chrome"},
      "REALITY fingerprint is not a known value",
      "REALITY fingerprint 不认识"),
@@ -3564,7 +3569,7 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
                    for part in v.split(","))
     if kind == "fingerprint":
         return isinstance(v, str) and (
-            v in FINGERPRINTS or v.startswith("Hello"))
+            v.lower() in FINGERPRINTS or v.startswith("Hello"))
     if kind == "range_or_num":
         if _is_int(v):
             return v >= 0

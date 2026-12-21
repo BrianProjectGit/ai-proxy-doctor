@@ -1,10 +1,11 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.58.0 更新）：
-> 实际版本 v0.58.0，963 测试，注册表 3,405。v0.58.0 完成
-> 原生客户端规则类型注册表审计（Surge/Loon/Shadowrocket/
-> Stash 未知规则类型 warn，官方文档证据、无内核二进制故不升
-> error；Stash/Egern policy-undefined 接通，见 CHANGELOG）；
+> 状态（2026-12-21 v0.59.0 更新）：
+> 实际版本 v0.59.0，994 测试，注册表 3,408。v0.59.0 完成
+> 三大核心枚举严重度/大小写真值审计（sing-box/mihomo/Xray
+> 官方内核逐值探测：启动拒绝的 warn/静默改 error、静默
+> 默认的 error 改 warn、两条误报修复、三条新 warn/error，
+> 见 CHANGELOG）；
 > 下一候选：sing-box 1.15
 > 稳定后 ikev2/masque/tailcat 语义。上游核实（官方
 > 发布页）：sing-box 稳定 1.14.10、1.15 仍 beta（beta.3/4）；

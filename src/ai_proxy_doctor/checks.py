@@ -1406,9 +1406,12 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
 
 
 def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
-    strategy = str(dns.get("strategy", "")).lower()
-    if strategy and strategy not in {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only", "as_is"}:
-        ctx.add(Severity.WARN, "dns/unknown-strategy",
+    strategy_raw = str(dns.get("strategy", ""))
+    strategy = strategy_raw.lower()
+    if strategy_raw and strategy_raw not in {"prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only", "as_is"}:
+        # kernel-measured (1.14.10): unknown/case-variant strategy is
+        # rejected at decode, not defaulted.
+        ctx.add(Severity.ERROR, "dns/unknown-strategy",
                 f"dns.strategy '{strategy}' is not a known value.",
                 path="dns.strategy",
                 hint="Use prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only or as_is.")
@@ -3052,7 +3055,7 @@ def _deep_tls(ctx, tls, p, is_server, S):
             and not (tls.get("client_key") or tls.get("client_key_path")):
         _deep_add(ctx, "tls/client-cert-without-key", p)
     utls = tls.get("utls") if isinstance(tls.get("utls"), dict) else {}
-    if utls.get("fingerprint") and str(utls["fingerprint"]).lower() \
+    if utls.get("fingerprint") and str(utls["fingerprint"]) \
             not in _UTLS:
         _deep_add(ctx, "tls/utls-fingerprint-unknown", f"{p}.utls.fingerprint",
                   value=utls["fingerprint"])
@@ -4562,8 +4565,9 @@ def _deep_experimental(ctx, cfg, dns_servers, S):
                           f"experimental.v2ray_api.stats.{key}", value=entry)
     log = cfg.get("log") if isinstance(cfg.get("log"), dict) else {}
     level = log.get("level")
-    if level and str(level).lower() not in (
-            "trace", "debug", "info", "warn", "error", "fatal", "panic"):
+    if level and str(level) not in (
+            "trace", "debug", "info", "warn", "warning", "error",
+            "fatal", "panic"):
         _deep_add(ctx, "log/level-unknown", "log.level", value=level)
     output = _scalar_str(log.get("output"))
     if output and (output.startswith("/tmp/") or output.startswith("/var/tmp/")):
@@ -4588,10 +4592,12 @@ def _deep_experimental(ctx, cfg, dns_servers, S):
             _deep_add(ctx, "ntp/write-to-system", "ntp.write_to_system")
     for i, prov in enumerate(_dicts(cfg.get("certificate_providers"))):
         p = f"certificate_providers[{i}]"
-        t = str(prov.get("type", "")).lower()
-        if t and t not in ("acme", "cloudflare-origin-ca", "tailscale"):
+        t_raw = str(prov.get("type", ""))
+        t = t_raw.lower()
+        if t_raw and t_raw not in ("acme", "cloudflare-origin-ca",
+                                   "tailscale"):
             _deep_add(ctx, "certificate/provider-type-unknown", f"{p}.type",
-                      value=t)
+                      value=t_raw)
         if t == "acme":
             if not prov.get("domain"):
                 _deep_add(ctx, "certificate/acme-domain-required",

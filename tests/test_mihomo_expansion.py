@@ -299,6 +299,9 @@ EXPLICIT_CASES = {
         "enable": True, "listen": "0.0.0.0:53",
         "nameserver": ["https://1.1.1.1/dns-query"]}),
     "mihomo/default-nameserver-not-ip": cfg(dns={
+        "enable": True, "default-nameserver": ["999.999.999.999"],
+        "nameserver": ["https://1.1.1.1/dns-query"]}),
+    "mihomo/default-nameserver-hostname": cfg(dns={
         "enable": True, "default-nameserver": ["dns.example.com"],
         "nameserver": ["https://1.1.1.1/dns-query"]}),
     "mihomo/fake-ip-range-too-small": cfg(dns={
@@ -448,6 +451,8 @@ EXPLICIT_CASES = {
                               "support-x25519mlkem768": True}})]),
     "mihomo/proxy-ss-cipher-unknown": cfg(proxies=[
         SS(cipher="aes-999-gcm")]),
+    "mihomo/proxy-client-fingerprint-unknown": cfg(proxies=[
+        P(**{"client-fingerprint": "bogus"})]),
     "mihomo/proxy-ss-cipher-none": cfg(proxies=[SS(cipher="none")]),
     "mihomo/proxy-ss-cipher-stream": cfg(proxies=[SS(cipher="rc4-md5")]),
     "mihomo/proxy-ss-2022-key-length": cfg(proxies=[

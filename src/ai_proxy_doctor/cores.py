@@ -2241,8 +2241,17 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
         try:
             ipaddress.ip_address(host_only.strip("[]"))
         except ValueError:
-            _add(sink, "mihomo/default-nameserver-not-ip",
-                 f"dns.default-nameserver[{i}]", f"Server '{server}'.")
+            # kernel-measured (1.19.35): a hostname here is rejected
+            # at load ("default nameserver should be pure IP"), while
+            # a malformed numeric address (999.999.999.999) loads.
+            if re.search(r"[a-z]", host_only):
+                _add(sink, "mihomo/default-nameserver-hostname",
+                     f"dns.default-nameserver[{i}]",
+                     f"Server '{server}'.")
+            else:
+                _add(sink, "mihomo/default-nameserver-not-ip",
+                     f"dns.default-nameserver[{i}]",
+                     f"Server '{server}'.")
     if dns.get("fake-ip-filter") and mode != "fake-ip":
         _add(sink, "mihomo/fake-ip-filter-without-fake-ip",
              "dns.fake-ip-filter")
@@ -2805,11 +2814,31 @@ def _mihomo_amnezia(sink: _Sink, proxy: dict, path: str,
                  f"{base}.{field}",
                  f"{label} {field} with version {version:g}.")
 
+_CLIENT_FINGERPRINTS = {"chrome", "firefox", "safari", "ios",
+                        "android", "edge", "360", "qq", "random",
+                        "randomized"}
+
+
 def _mihomo_proxy_type_semantics(sink: _Sink, proxy: dict, ptype: str,
                                  path: str, label: str) -> None:
+    _cfp = proxy.get("client-fingerprint")
+    if isinstance(_cfp, str) and _cfp.strip():
+        _cfp_norm = _cfp.strip().lower()
+        # kernel-measured (1.19.35): unknown values load silently and
+        # apply no fingerprint.  Versioned names (chrome_120) are
+        # accepted shapes in the wild, so they stay quiet.
+        if _cfp_norm not in _CLIENT_FINGERPRINTS and not re.fullmatch(
+                r"(chrome|firefox|safari|ios|android|edge)_[0-9_]+",
+                _cfp_norm):
+            _add(sink, "mihomo/proxy-client-fingerprint-unknown",
+                 f"{path}.client-fingerprint",
+                 f"{label} client-fingerprint '{_cfp}'.")
     if ptype == "ss":
-        cipher = str(proxy.get("cipher", "")).lower()
-        if cipher and cipher not in SS_CIPHERS:
+        # kernel-measured (1.19.35): cipher names are case-sensitive
+        # (AES-128-GCM is rejected as unknown method).
+        cipher_raw = str(proxy.get("cipher", ""))
+        cipher = cipher_raw.lower()
+        if cipher_raw and cipher_raw not in SS_CIPHERS:
             _add(sink, "mihomo/proxy-ss-cipher-unknown", f"{path}.cipher",
                  f"{label} cipher '{proxy.get('cipher')}'.")
         elif cipher == "none":

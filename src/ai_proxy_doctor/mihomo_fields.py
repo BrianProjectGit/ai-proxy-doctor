@@ -294,7 +294,9 @@ SPECS: list[Spec] = [
     F("tun", "auto-route", "bool"),
     F("tun", "auto-redirect", "bool"),
     F("tun", "auto-detect-interface", "bool"),
-    F("tun", "dns-hijack", "list_str", fmt="hijack", example='tun:\n  dns-hijack:\n    - "any:53"'),
+    # kernel-measured (1.19.35): dns-hijack entries are not
+    # validated by `-t` (bogus values load) -> warn, not error.
+    F("tun", "dns-hijack", "list_str", fmt="hijack", format_severity="warn", example='tun:\n  dns-hijack:\n    - "any:53"'),
     F("tun", "dns-mode", "str", enum=("disabled", "native", "hijack"), enum_severity="warn"),
     F("tun", "device", "str"),
     F("tun", "mtu", "int", rng=(0, 65535), example="tun:\n  mtu: 9000"),
@@ -510,7 +512,7 @@ SPECS += [
     F("proxy-anytls", "client-metadata", "str", unverified=True),
     # ---- proxy-groups --------------------------------------------------- #
     F("group", "name", "str", required=True),
-    F("group", "type", "str", required=True, enum=("select", "url-test", "fallback", "load-balance", "relay"), enum_severity="warn", example="type: select"),
+    F("group", "type", "str", required=True, enum=("select", "url-test", "fallback", "load-balance", "relay"), example="type: select"),
     F("group", "proxies", "list_str"),
     F("group", "use", "list_str"),
     F("group", "url", "str", fmt="url", format_severity="warn", example="url: https://www.gstatic.com/generate_204"),
@@ -1318,12 +1320,18 @@ EXPLICIT_CHECKS = [
      "Add authentication, or remove skip-auth-prefixes.",
      "skip-auth-prefixes 是用来跳过认证的；没有配置 authentication 时它不起作用。",
      "加上 authentication，或者删掉 skip-auth-prefixes。", ""),
-    ("mihomo/global-fingerprint-deprecated", "info", "global-client-fingerprint is deprecated",
-     "global-client-fingerprint 已废弃",
-     "The docs say global TLS fingerprinting is deprecated; set client-fingerprint on each proxy instead.",
+    ("mihomo/global-fingerprint-deprecated", "warn", "global-client-fingerprint is removed",
+     "global-client-fingerprint 已被移除",
+     "Current mihomo removed global-client-fingerprint (the kernel logs the removal at load); the value has no effect. Set client-fingerprint on each proxy instead.",
      "Remove global-client-fingerprint and set client-fingerprint per node.",
-     "文档说全局 TLS 指纹已废弃，应在每个节点上单独设 client-fingerprint。",
+     "当前 mihomo 已移除 global-client-fingerprint（内核加载时会记录移除），这个值不起任何作用。应在每个节点上单独设 client-fingerprint。",
      "删掉 global-client-fingerprint，改到每个节点上设 client-fingerprint。", "client-fingerprint: chrome"),
+    ("mihomo/proxy-client-fingerprint-unknown", "warn", "client-fingerprint is not recognised",
+     "client-fingerprint 不认识",
+     "{detail} mihomo loads an unknown client-fingerprint silently and applies no TLS fingerprint, so the handshake keeps the default shape instead of the browser shape intended.",
+     "Use a known value such as chrome, firefox, safari, ios, android, edge, 360, qq, random or randomized.",
+     "{detail} mihomo 遇到不认识的 client-fingerprint 会静默加载、不应用任何 TLS 指纹，握手保持默认形态，而不是想要的浏览器形态。",
+     "改用已知值，比如 chrome、firefox、safari、ios、android、edge、360、qq、random 或 randomized。", "client-fingerprint: chrome"),
     ("mihomo/geo-auto-update-no-interval", "info", "Geo auto-update without an interval",
      "Geo 自动更新没写间隔",
      "geo-auto-update is on but geo-update-interval is missing/zero, so the update cadence is whatever the default is.",
@@ -1389,6 +1397,12 @@ EXPLICIT_CHECKS += [
      "{detail} default-nameserver resolves the hostnames of your other DNS servers, so per the docs it must be an IP (it may be encrypted DNS with an IP host).",
      "Use an IP-based server like 223.5.5.5 or tls://223.5.5.5.",
      "{detail} default-nameserver 用来解析其他 DNS 服务器的域名，按文档必须是 IP（可以是 IP 主机的加密 DNS）。",
+     "改用 223.5.5.5 或 tls://223.5.5.5 这样 IP 形式的服务器。", "dns:\n  default-nameserver:\n    - tls://223.5.5.5"),
+    ("mihomo/default-nameserver-hostname", "error", "default-nameserver is a hostname",
+     "default-nameserver 写的是域名",
+     "{detail} mihomo rejects a hostname in default-nameserver at load (it must be a pure IP, since it resolves the hostnames of your other DNS servers).",
+     "Use an IP-based server like 223.5.5.5 or tls://223.5.5.5.",
+     "{detail} mihomo 加载时会拒绝 default-nameserver 里的域名（必须是纯 IP，因为它用来解析其他 DNS 服务器的域名）。",
      "改用 223.5.5.5 或 tls://223.5.5.5 这样 IP 形式的服务器。", "dns:\n  default-nameserver:\n    - tls://223.5.5.5"),
     ("mihomo/fake-ip-range-too-small", "warn", "FakeIP range is tiny",
      "FakeIP 范围太小",
@@ -1727,7 +1741,7 @@ EXPLICIT_CHECKS += [
      "{detail} support-x25519mlkem768 已开启，但 client-fingerprint 预设可能不提供 X25519MLKEM768：mihomo 锁定的 metacubex/utls 里只有 chrome 预设带这个份额（firefox/safari 预设太旧）。Xray REALITY 服务器 >= 26.9.8 仍会拒绝这种握手（证据：MetaCubeX/mihomo#3193；新版 utls 可能改变这一点）。",
      "REALITY 节点用 client-fingerprint: chrome，或确认你的 mihomo/utls 版本的 firefox/safari 预设带 X25519MLKEM768。",
      "client-fingerprint: chrome"),
-    ("mihomo/proxy-ss-cipher-unknown", "warn", "Unknown Shadowsocks cipher",
+    ("mihomo/proxy-ss-cipher-unknown", "error", "Unknown Shadowsocks cipher",
      "Shadowsocks 加密方式不认识",
      "{detail} The cipher is not in the documented list; client and server ciphers must match exactly.",
      "Use a documented cipher like aes-128-gcm or chacha20-ietf-poly1305, matching the server.",
@@ -2609,9 +2623,9 @@ def _build_registry() -> dict[str, dict]:
                 "example": example,
             }
         if spec.fmt is not None:
+            # kernel-measured (1.19.35): unknown DNS server schemes
+            # and values with spaces are rejected at load -> error.
             sev = spec.format_severity
-            if spec.fmt == "dns-server":
-                sev = "warn"
             defs[spec.code("invalid")] = {
                 "severity": _cap(sev, spec),
                 "title_en": f"{spec.field} format looks wrong",

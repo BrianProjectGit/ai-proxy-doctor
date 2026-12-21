@@ -364,8 +364,11 @@ DEFS: list[Def] = [
             '"server_ports": ["2080:3000"], "hop_interval": "30s"'),
     enum("outbound/tuic-congestion-unknown", "TUIC congestion_control",
          "cubic, new_reno or bbr", '"congestion_control": "bbr"'),
+    # kernel-measured (1.14.10): bogus udp_relay_mode loads silently
+    # (unlike congestion_control, which is rejected) -> warn.
     enum("outbound/tuic-udp-relay-mode-unknown", "TUIC udp_relay_mode",
-         "native or quic", '"udp_relay_mode": "native"'),
+         "native or quic", '"udp_relay_mode": "native"',
+         severity="warn"),
     conflict("outbound/tuic-udp-over-stream-conflict", "udp_over_stream",
              "udp_relay_mode", '"udp_relay_mode": "quic"'),
     note("outbound/tuic-zero-rtt", "TUIC 0-RTT handshake is on",
@@ -616,8 +619,10 @@ DEFS += [
          "Set network to tcp or udp, or delete the line.",
          "把 network 改成 tcp 或 udp，或删掉这一行。",
          '"network": "tcp"', severity="error"),
+    # kernel-measured (1.14.10): any stack value passes `check`
+    # (not validated there), so warn rather than claim rejection.
     enum("inbound/tun-stack-unknown", "TUN stack", "system, gvisor or mixed",
-         '"stack": "mixed"'),
+         '"stack": "mixed"', severity="warn"),
     invalid("inbound/tun-address-invalid", "TUN address",
             "IP prefixes like \"172.19.0.1/30\"",
             "像 \"172.19.0.1/30\" 这样的 IP 前缀",
@@ -807,9 +812,9 @@ DEFS += [
          "chrome, chrome_pq, chrome_pq_psk, chrome_psk, "
          "chrome_psk_shuffle, chrome_padding_psk_shuffle, firefox, "
          "safari, ios, android, edge, 360, qq, random, "
-         "randomized (optionally with a version)",
-         '"utls": { "enabled": true, "fingerprint": "chrome" }',
-         severity="warn"),
+         "randomized (exact lowercase names; versioned names such "
+         "as chrome_120 are rejected by current kernels)",
+         '"utls": { "enabled": true, "fingerprint": "chrome" }'),
     useless("tls/utls-fingerprint-without-enabled", "utls fingerprint",
             "utls.enabled is not true, so the fingerprint is never used",
             "utls.enabled 没开，这个指纹永远用不上",
@@ -1875,7 +1880,8 @@ DEFS += [
          "把 tag 改对，或从 stats 里删掉。",
          '"stats": { "inbounds": ["mixed-in"] }', severity="warn"),
     enum("log/level-unknown", "log.level",
-         "trace, debug, info, warn, error, fatal or panic",
+         "trace, debug, info, warn, warning, error, fatal or panic "
+         "(exact lowercase)",
          '"log": { "level": "info" }'),
     note("log/output-in-temp", "Log file lives in a temp folder",
          "日志文件放在临时文件夹",
@@ -1909,7 +1915,7 @@ DEFS += [
          '"write_to_system": false', severity="info"),
     enum("certificate/provider-type-unknown", "certificate provider type",
          "acme, cloudflare-origin-ca or tailscale",
-         '"type": "acme"', severity="warn"),
+         '"type": "acme"'),
     req("certificate/acme-domain-required", "ACME provider", "ACME 提供者",
         "domain", "domain（证书域名）", '"domain": ["example.com"]'),
     note("certificate/acme-email-missing", "ACME has no email",
