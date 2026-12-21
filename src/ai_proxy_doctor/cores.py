@@ -1623,10 +1623,14 @@ def _format_ok(fmt: str, value: Any) -> bool:
             return bool(re.fullmatch(r"[0-9A-Fa-f]{64}",
                                      re.sub(r"[:\s]", "", s)))
         if fmt == "port-range":
+            # Kernel-measured (mihomo 1.19.35, v0.67.0): spaces
+            # around the hyphen load ("1000 - 2000"); 0, reversed
+            # and >65535 load too (load-lazy) but stay semantic
+            # errors here.
             for part in s.split(","):
                 part = part.strip()
                 if "-" in part:
-                    a, b = part.split("-", 1)
+                    a, b = (x.strip() for x in part.split("-", 1))
                     if not (a.isdigit() and b.isdigit()
                             and 1 <= int(a) <= int(b) <= 65535):
                         return False
@@ -3528,9 +3532,11 @@ def _audit_rule_payload(sink: _Sink, ctx: _MihomoCtx, rtype: str,
             _add(sink, "mihomo/rule-set-undefined", path,
                  f"Rule-set '{payload}'.")
     elif rtype in ("DST-PORT", "SRC-PORT", "IN-PORT"):
-        ok = bool(payload) and all(
-            _format_ok("port-range", part)
-            for part in payload.replace("/", ",").split(","))
+        # Kernel-measured (mihomo 1.19.35, v0.67.0): empty slash
+        # segments load ("443/", "/443").
+        parts = [part for part in payload.split("/") if part.strip()]
+        ok = bool(parts) and all(
+            _format_ok("port-range", part) for part in parts)
         if not ok:
             _add(sink, "mihomo/rule-port-invalid", path, f"Rule '{rule}'.")
     elif rtype == "NETWORK":

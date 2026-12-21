@@ -3494,20 +3494,33 @@ def _is_int(v: Any) -> bool:
 
 
 def _valid_portspec(v: Any) -> bool:
+    # Kernel-measured (Xray 26.11.9, v0.67.0): leading-zero
+    # single ports ("0443", also inside comma lists) reject at
+    # load, while range bounds accept leading zeros
+    # ("00080-00100"); empty comma segments are skipped; 0 and
+    # "0-100" load.  A reversed range loads but matches
+    # nothing, so it stays invalid as a semantic error.
     if _is_int(v):
-        return 1 <= v <= 65535
+        return 0 <= v <= 65535
     if not isinstance(v, str) or not v.strip():
         return False
+    seen = False
     for part in v.split(","):
         part = part.strip()
+        if not part:
+            continue
+        seen = True
         m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
         if not m:
             return False
+        if m.group(2) is None and len(m.group(1)) > 1 \
+                and m.group(1).startswith("0"):
+            return False
         lo = int(m.group(1))
         hi = int(m.group(2)) if m.group(2) else lo
-        if not (1 <= lo <= hi <= 65535):
+        if not (0 <= lo <= hi <= 65535):
             return False
-    return True
+    return seen
 
 
 def _valid_key32(v: Any) -> bool:

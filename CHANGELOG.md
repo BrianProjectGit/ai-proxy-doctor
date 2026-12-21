@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-21
+
+### Fixed: port / port-range literal grammar aligned with the kernels
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test`, mihomo 1.19.35 `-t`). sing-box route
+  `port_range`/`source_port_range` accept open-ended bounds
+  (`:3000`, `4000:`, bare `:`) and explicit 0 bounds, which
+  the doctor reported as errors, while spaced ranges
+  (` 100:200 `) and `:100:200` reject at load and were
+  silently accepted. Hysteria `server_ports` entries must be
+  range form: a single `"1000"` rejects at load but was
+  accepted. Rule `port` is a uint16 list (0 loads).
+- DNS rules carry the same port fields but were not checked
+  at all; new `dns/port-invalid` and `dns/port-range-invalid`
+  codes apply the measured grammar there (registry 3,425 ->
+  3,427).
+- Xray port specs reject leading-zero single ports (`"0443"`,
+  also inside comma lists) at load but accept leading zeros
+  in range bounds (`"00080-00100"`), empty comma segments
+  (`"443,,80"`) and 0; the doctor had both directions wrong.
+- mihomo DST-PORT payloads and hysteria2 `ports` accept
+  spaces around the hyphen (`1000 - 2000`) and empty slash
+  segments (`443/`, `/443`); both were false positives.
+  Reversed ranges and mihomo 0/>65535 ports load in their
+  kernels but can never match, so they stay semantic errors.
+  1,106 tests.
+
 ## [0.66.0] - 2026-12-21
 
 ### Fixed: duration literal grammar aligned with the Go core parsers

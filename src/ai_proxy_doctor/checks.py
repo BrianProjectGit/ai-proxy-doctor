@@ -2183,6 +2183,33 @@ def _port_ok(v):
     return _is_int(v) and 1 <= v <= 65535
 
 
+def _rule_port_ok(v):
+    # Kernel-measured (sing-box 1.14.10, v0.67.0): rule port /
+    # source_port are uint16 lists; 0 loads, 65536 and string
+    # entries reject at load.
+    return _is_int(v) and 0 <= v <= 65535
+
+
+def _port_range_ok(entry):
+    """sing-box ``a:b`` port-range literal (v0.67.0).
+
+    Kernel-measured (1.14.10 ``check``): either bound may be
+    omitted (``:3000``, ``4000:``, bare ``:``), explicit 0 bounds
+    and leading zeros load; spaces, ``+``, a missing colon,
+    ``:100:200`` and bounds above 65535 reject at load.  A
+    reversed range loads but matches nothing, so it stays
+    invalid here as a semantic error.
+    """
+    if not isinstance(entry, str):
+        return False
+    m = re.fullmatch(r"(\d*):(\d*)", entry)
+    if not m:
+        return False
+    lo = int(m.group(1)) if m.group(1) else 0
+    hi = int(m.group(2)) if m.group(2) else 65535
+    return lo <= hi <= 65535
+
+
 def _dur(v):
     """sing-box duration literal -> seconds float|None (v0.66.0).
 
@@ -2641,14 +2668,9 @@ def _deep_outbounds(ctx, outbounds, S):
             ports = ob.get("server_ports")
             if ports:
                 for entry in _as_list(ports):
-                    m = re.fullmatch(r"(\d+):(\d+)", str(entry).strip())
-                    single = re.fullmatch(r"\d+", str(entry).strip())
-                    if m:
-                        a, b = int(m.group(1)), int(m.group(2))
-                        if not (1 <= a <= b <= 65535):
-                            _deep_add(ctx, "outbound/server-ports-invalid",
-                                      f"{p}.server_ports", value=entry)
-                    elif not (single and 1 <= int(entry) <= 65535):
+                    # Kernel-measured (1.14.10): entries must be
+                    # range form; a single "1000" rejects at load.
+                    if not _port_range_ok(entry):
                         _deep_add(ctx, "outbound/server-ports-invalid",
                                   f"{p}.server_ports", value=entry)
                 if ob.get("server_port") is not None:
@@ -3661,6 +3683,18 @@ def _deep_dns_rule(ctx, rule, p, S, depth):
     if ipv is not None and ipv not in (4, 6):
         _deep_add(ctx, "dns/rule-ip-version-invalid", f"{p}.ip_version",
                   value=ipv)
+    # DNS rules carry the same port fields as route rules;
+    # kernel-measured grammar (1.14.10, v0.67.0).
+    for key in ("port", "source_port"):
+        for entry in _as_list(rule.get(key)):
+            if not _rule_port_ok(entry):
+                _deep_add(ctx, "dns/port-invalid", f"{p}.{key}",
+                          value=entry)
+    for key in ("port_range", "source_port_range"):
+        for entry in _as_list(rule.get(key)):
+            if not _port_range_ok(entry):
+                _deep_add(ctx, "dns/port-range-invalid", f"{p}.{key}",
+                          value=entry)
     # network is listable in sing-box (official route/DNS rule
     # structure shows "network": ["tcp", ...]); a list of valid
     # values is legal, only unknown entries error.
@@ -3792,14 +3826,12 @@ def _deep_route_rule(ctx, rule, p, S, depth):
                       value=key)
     for key in ("port", "source_port"):
         for entry in _as_list(rule.get(key)):
-            if not _port_ok(entry):
+            if not _rule_port_ok(entry):
                 _deep_add(ctx, "route/port-invalid", f"{p}.{key}",
                           value=entry)
     for key in ("port_range", "source_port_range"):
         for entry in _as_list(rule.get(key)):
-            m = re.fullmatch(r":?(\d+):(\d+)", str(entry).strip())
-            if not m or not (1 <= int(m.group(1)) <= int(m.group(2))
-                             <= 65535):
+            if not _port_range_ok(entry):
                 _deep_add(ctx, "route/port-range-invalid", f"{p}.{key}",
                           value=entry)
     for key in ("process_path", "process_path_regex"):

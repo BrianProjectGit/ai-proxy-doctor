@@ -2688,6 +2688,8 @@ SEVERITIES: dict[str, str] = {
     "dns/no-servers": "warn",
     "dns/plaintext": "warn",
     "dns/plaintext-via-direct": "error",
+    "dns/port-invalid": "error",
+    "dns/port-range-invalid": "error",
     "dns/query-type-unknown": "error",
     "dns/race-invalid": "error",
     "dns/respond-without-evaluate": "error",
