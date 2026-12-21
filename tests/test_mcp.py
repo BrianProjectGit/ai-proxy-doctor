@@ -65,7 +65,9 @@ class HandshakeTest(unittest.TestCase):
                          {"check_config", "generate_config",
                           "convert_config", "explain_config",
                           "diff_configs", "list_checks",
-                          "explain_check"})
+                          "explain_check", "intent_plan",
+                          "intent_questions", "intent_explain",
+                          "intent_diff", "intent_schema"})
         for tool in tools:
             self.assertTrue(tool["description"])
             self.assertEqual(tool["inputSchema"]["type"], "object")
@@ -285,3 +287,51 @@ class MalformedTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IntentToolsTest(unittest.TestCase):
+    def test_intent_plan_questions_explain_diff_schema(self):
+        payload, is_error = tool_result(
+            "intent_plan", {"preset": "gaming"})
+        self.assertFalse(is_error)
+        self.assertEqual(payload["plan"]["profile"], "anti-leak")
+        self.assertEqual(
+            payload["plan"]["provenance"]["use"], "preset:gaming")
+
+        payload, _ = tool_result("intent_questions", {
+            "intent": {"use": "video-call"}})
+        self.assertIn("webrtc", payload["unresolved"])
+
+        payload, _ = tool_result("intent_explain", {
+            "preset": "apple-push", "lang": "zh"})
+        self.assertTrue(any("Apple" in line
+                            for line in payload["explain"]))
+
+        payload, is_error = tool_result("intent_diff", {
+            "before_preset": "domestic-split",
+            "after": {"disable_leak_guards": True}})
+        self.assertTrue(payload["requires_acknowledgement"])
+        self.assertTrue(is_error)
+
+        payload, _ = tool_result("intent_schema", {})
+        self.assertFalse(
+            payload["schema"]["additionalProperties"])
+        self.assertEqual(len(payload["presets"]), 5)
+
+        payload, is_error = tool_result("intent_plan", {
+            "intent": {"disable_leak_guards": True}})
+        self.assertTrue(is_error)
+        self.assertFalse(payload["ok"])
+
+    def test_generate_config_from_intent(self):
+        payload, is_error = tool_result("generate_config", {
+            "text": SS_LINK, "core": "sing-box",
+            "intent": {"use": "video-call",
+                       "apple_via_proxy": True},
+            "answers": {"webrtc": "allow"}})
+        self.assertFalse(is_error)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["summary"]["errors"], 0)
+        self.assertIn("intent_plan", payload)
+        self.assertFalse(payload["intent_plan"]["apple_direct"])
+        json.loads(payload["config"])

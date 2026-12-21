@@ -3,7 +3,8 @@
 import unittest
 
 from ai_proxy_doctor.generate import generate_and_verify, parse_link
-from ai_proxy_doctor.intent import Intent, IntentError, resolve_intent
+from ai_proxy_doctor.intent import (Intent, IntentError, intent_to_dict,
+                                    parse_intent, resolve_intent)
 
 LINK = ("vless://11111111-2222-3333-4444-555555555555@node.example.com"
         ":443?security=reality&pbk="
@@ -549,3 +550,68 @@ class IntentExplainDiffTests(unittest.TestCase):
                  "--format", "text"])
         self.assertEqual(rc, 0)
         self.assertIn("anti-leak -> robust", out.getvalue())
+
+
+class IntentSchemaAndFuzzTest(unittest.TestCase):
+    def test_schema_matches_parser_and_published_file(self):
+        import json
+        from pathlib import Path
+        from ai_proxy_doctor.intent import intent_json_schema
+        schema = intent_json_schema()
+        self.assertFalse(schema["additionalProperties"])
+        published = json.loads(
+            Path("docs/intent-schema.json").read_text(
+                encoding="utf-8"))
+        self.assertEqual(published, schema)
+        # Every schema default must parse to that default.
+        doc = {k: v["default"] for k, v in
+               schema["properties"].items() if "default" in v}
+        self.assertEqual(parse_intent(doc), Intent())
+
+    def test_schema_cli(self):
+        import contextlib
+        import io
+        import json
+        from ai_proxy_doctor.intent import intent_main
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(intent_main(["schema"]), 0)
+        self.assertEqual(json.loads(out.getvalue())["title"],
+                         "ai-proxy-doctor intent document")
+
+    def test_round_trip_all_boolean_combinations(self):
+        import itertools
+        for use in ("general", "gaming"):
+            for bits in itertools.product((False, True), repeat=5):
+                intent = Intent(
+                    use=use, domestic_direct=bits[0],
+                    apple_via_proxy=bits[1], allow_webrtc=bits[2],
+                    disable_leak_guards=bits[3],
+                    acknowledge_leak_risk=bits[4],
+                    server_version="26.11.9", platform="ios")
+                self.assertEqual(
+                    parse_intent(intent_to_dict(intent)), intent)
+
+    def test_fuzz_never_crashes_and_never_coerces(self):
+        import random
+        rng = random.Random(20261221)
+        atoms = [None, True, False, 0, 1, 1.5, "", "true", "ios",
+                 "general", [], {}, ["x"], {"a": 1}, -1, "26.11.9"]
+        fields = ["schema_version", "use", "domestic_direct",
+                  "apple_via_proxy", "allow_webrtc",
+                  "disable_leak_guards", "acknowledge_leak_risk",
+                  "server_version", "platform", "client",
+                  "client_version", "typo_field"]
+        for _ in range(3000):
+            doc = {rng.choice(fields): rng.choice(atoms)
+                   for _ in range(rng.randrange(0, 6))}
+            try:
+                intent = parse_intent(doc)
+            except IntentError:
+                continue
+            # Anything accepted must round-trip exactly.
+            self.assertEqual(
+                parse_intent(intent_to_dict(intent)), intent)
+        for junk in (None, 0, "x", [], [{}], 1.5, True):
+            with self.assertRaises(IntentError):
+                parse_intent(junk)

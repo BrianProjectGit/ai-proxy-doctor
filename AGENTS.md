@@ -53,6 +53,7 @@ ai-proxy-doctor intent questions --intent-json '{"use":"video-call"}'  # consequ
 ai-proxy-doctor intent explain --preset call-ready --lang zh --format text  # plain-language reading, unresolved trade-offs named
 ai-proxy-doctor intent diff --preset domestic-split --against-preset global-privacy  # consequence-language diff, risk direction explicit
 ai-proxy-doctor intent plan --intent-json '{"use":"gaming"}' --answers '{"webrtc":"allow"}'  # plan JSON incl. acknowledgement records
+ai-proxy-doctor intent schema  # published JSON Schema (docs/intent-schema.json); MCP tools intent_plan/questions/explain/diff/schema mirror the CLI, generate_config accepts intent/preset/answers
 ai-proxy-doctor generate --from "vless://..." --intent-json '{"schema_version":1,"use":"video-call"}' -o config.json  # versioned JSON intent; unknown fields/types are errors, never coerced
 ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ```

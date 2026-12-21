@@ -395,6 +395,91 @@ def intent_to_dict(intent: Intent) -> dict:
     }
 
 
+def intent_json_schema() -> dict:
+    """JSON Schema (draft 2020-12) for the intent document.
+
+    Derived from the same field tables parse_intent enforces, so the
+    published schema and the parser cannot drift apart: a test
+    asserts every schema property is a parser field and vice versa.
+    External agents can validate an intent before calling the tool;
+    the parser remains the authority (cross-field rules such as the
+    leak-guard acknowledgement are expressed where JSON Schema can
+    express them and enforced in resolve_intent regardless).
+    """
+    props: dict[str, dict] = {
+        "schema_version": {
+            "type": "integer", "const": INTENT_SCHEMA_VERSION,
+            "default": INTENT_SCHEMA_VERSION,
+            "description": "Intent schema version."},
+        "use": {"type": "string", "enum": list(USES),
+                "default": "general",
+                "description": "Main use; drives trade-off "
+                               "questions, never mechanism choices."},
+        "domestic_direct": {
+            "type": "boolean", "default": True,
+            "description": "Domestic sites direct, everything "
+                           "else via proxy."},
+        "apple_via_proxy": {
+            "type": "boolean", "default": False,
+            "description": "Trade-off: Apple services via proxy "
+                           "(push more reliable, domestic Apple "
+                           "services slower)."},
+        "allow_webrtc": {
+            "type": "boolean", "default": False,
+            "description": "Trade-off: allow WebRTC peer "
+                           "discovery (real interface address can "
+                           "be exposed to peers)."},
+        "disable_leak_guards": {
+            "type": "boolean", "default": False,
+            "description": "Turn off QUIC/STUN rejection. "
+                           "Requires acknowledge_leak_risk."},
+        "acknowledge_leak_risk": {
+            "type": "boolean", "default": False,
+            "description": "Explicit acknowledgement of the "
+                           "leak-guard-off consequence."},
+        "server_version": {
+            "type": ["string", "null"], "default": None,
+            "pattern": r"^\d+(\.\d+){1,3}$",
+            "description": "Declared server core version; makes "
+                           "version-conditional checks "
+                           "deterministic."},
+        "platform": {
+            "type": ["string", "null"], "default": None,
+            "description": "Where it runs (ios/android/windows/"
+                           "macos/linux/router/desktop)."},
+        "client": {
+            "type": ["string", "null"], "default": None,
+            "description": "Client app name; drives the "
+                           "companion settings guide."},
+        "client_version": {
+            "type": ["string", "null"], "default": None,
+            "pattern": r"^\d+(\.\d+){1,3}$",
+            "description": "Client version; warns when newer "
+                           "than the verified knowledge base."},
+    }
+    assert set(props) == set(_INTENT_FIELDS)
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://github.com/BrianProjectGit/ai-proxy-doctor"
+               "/blob/main/docs/intent-schema.json",
+        "title": "ai-proxy-doctor intent document",
+        "description": "Plain-language intent for proxy config "
+                       "generation and drift audit. Unknown fields "
+                       "are errors; nothing is coerced.",
+        "type": "object",
+        "additionalProperties": False,
+        "properties": props,
+        "allOf": [{
+            "if": {"properties": {
+                "disable_leak_guards": {"const": True}},
+                "required": ["disable_leak_guards"]},
+            "then": {"properties": {
+                "acknowledge_leak_risk": {"const": True}},
+                "required": ["acknowledge_leak_risk"]},
+        }],
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Drift audit: does an existing config still match the declared intent?
 # Evidence is rule-level and conservative: only clear rule evidence
@@ -896,7 +981,7 @@ def intent_main(argv: list[str] | None = None) -> int:
                     "trade-off questions.")
     parser.add_argument("action",
                         choices=("plan", "questions", "presets",
-                                 "explain", "diff"))
+                                 "explain", "diff", "schema"))
     parser.add_argument("--preset", metavar="NAME",
                         help="named intent preset; explicit "
                              "intent fields override it")
@@ -913,6 +998,10 @@ def intent_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--format", choices=("json", "text"),
                         default="json")
     args = parser.parse_args(argv)
+    if args.action == "schema":
+        print(json.dumps(intent_json_schema(),
+                         ensure_ascii=False, indent=2))
+        return 0
     if args.action == "presets":
         presets = [INTENT_PRESETS[n].to_dict()
                    for n in sorted(INTENT_PRESETS)]

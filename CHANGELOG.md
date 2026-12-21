@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-21
+
+### Added: MCP intent tools, published intent JSON Schema, fuzz proof
+
+- Five MCP tools expose the intent layer to agents directly:
+  `intent_plan`, `intent_questions`, `intent_explain`,
+  `intent_diff`, `intent_schema`; `generate_config` accepts
+  `intent`/`preset`/`answers` and derives profile, Apple routing,
+  platform, client and server version from the plan (explicit
+  profile + intent together is an error, never a silent merge).
+- `docs/intent-schema.json` publishes the intent document as JSON
+  Schema (draft 2020-12), generated from the same field tables the
+  parser enforces (`ai-proxy-doctor intent schema`); a test asserts
+  the published file, the schema and the parser cannot drift.
+- Fuzz/round-trip property tests: 3,000 seeded mutated documents
+  never crash the parser (only `IntentError`), anything accepted
+  round-trips exactly, and all 64 boolean/use combinations
+  round-trip. Registry unchanged at 3,292 codes; 857 tests.
+  Intent-generated configs pass official kernel checks
+  (sing-box 1.14.10, mihomo 1.19.35, Xray 26.11.9).
+
 ## [0.43.0] - 2026-12-21
 
 ### Added: intent explain and consequence-language intent diff

@@ -25,6 +25,13 @@ Tools (all read-only, offline, deterministic):
   Credentials are never shown.
 * ``diff_configs``   -- two config texts -> semantic diff (nodes,
   rules, DNS), credential values hidden.
+* ``intent_plan`` / ``intent_questions`` / ``intent_explain`` /
+  ``intent_diff`` / ``intent_schema`` -- the intent layer for agents:
+  resolve a plain-language intent (object, preset, trade-off answers)
+  to its professional plan, ask consequence-language questions,
+  explain or diff intents, and fetch the published JSON Schema.
+  ``generate_config`` also accepts ``intent``/``preset``/``answers``
+  and derives profile/platform from the plan.
 
 Malformed input never crashes the server: JSON parse errors get
 -32700, invalid requests -32600, unknown methods -32601, invalid
@@ -147,6 +154,20 @@ TOOLS: list[dict[str, Any]] = [
                 "platform": {"type": "string",
                              "enum": list(_PLATFORMS),
                              "default": "desktop"},
+                "intent": {"type": "object",
+                           "description": "Intent document (see "
+                                          "intent_schema tool); "
+                                          "derives profile and "
+                                          "Apple routing by rule. "
+                                          "Mutually exclusive with "
+                                          "an explicit profile."},
+                "preset": {"type": "string",
+                           "description": "Named intent preset "
+                                          "(see intent_plan)."},
+                "answers": {"type": "object",
+                            "description": "Trade-off answers, "
+                                           "e.g. {\"webrtc\": "
+                                           "\"allow\"}. "},
             },
             "required": ["text"],
             "additionalProperties": False,
@@ -318,6 +339,146 @@ TOOLS: list[dict[str, Any]] = [
                              "ok": {"type": "boolean"},
                              "identical": {"type": "boolean"},
                              "diff": {"type": "object"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "intent_plan",
+        "title": "Resolve an intent to its plan",
+        "description": (
+            "Resolve a plain-language intent document (and/or a "
+            "named preset plus consequence-language trade-off "
+            "answers) to the professional plan: derived profile, "
+            "Apple routing, leak guards, spec notes, warnings, "
+            "trade-offs, acknowledgement records and per-field "
+            "provenance. Ask the user intent-level questions only; "
+            "spec-level choices are derived by rule. Disabling "
+            "leak guards without acknowledge_leak_risk is an "
+            "error, never silently accepted."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "intent": {"type": "object",
+                           "description": "Intent document; see "
+                                          "intent_schema."},
+                "preset": {"type": "string",
+                           "description": "domestic-split, "
+                                          "global-privacy, "
+                                          "call-ready, gaming or "
+                                          "apple-push."},
+                "answers": {"type": "object",
+                            "description": "Trade-off answers: "
+                                           "webrtc allow|keep-"
+                                           "guards, apple proxy|"
+                                           "direct."},
+            },
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "intent": {"type": "object"},
+                             "plan": {"type": "object"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "intent_questions",
+        "title": "Trade-off questions for an intent",
+        "description": (
+            "Consequence-language trade-off questions for an "
+            "intent, with options, current values and which are "
+            "still unresolved defaults. Ask these verbatim; fold "
+            "answers back via intent_plan answers."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "intent": {"type": "object"},
+                "preset": {"type": "string"},
+                "answers": {"type": "object"},
+            },
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "questions": {"type": "array"},
+                             "unresolved": {"type": "array"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "intent_explain",
+        "title": "Explain an intent in plain language",
+        "description": (
+            "Plain-language reading of an intent (en/zh), with "
+            "unresolved trade-offs named."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "intent": {"type": "object"},
+                "preset": {"type": "string"},
+                "answers": {"type": "object"},
+                "lang": {"type": "string", "enum": ["en", "zh"],
+                         "default": "en"},
+            },
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "explain": {"type": "array"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "intent_diff",
+        "title": "Diff two intents by consequence",
+        "description": (
+            "Consequence-language difference between two intents "
+            "(each an intent object or preset), with explicit "
+            "risk direction. requires_acknowledgement is true "
+            "when the new intent disables leak guards without "
+            "the explicit acknowledgement."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "before": {"type": "object"},
+                "before_preset": {"type": "string"},
+                "after": {"type": "object"},
+                "after_preset": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "changes": {"type": "array"},
+                             "risk_increased": {"type": "boolean"}},
+                         "additionalProperties": True},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "intent_schema",
+        "title": "Intent JSON Schema and presets",
+        "description": (
+            "The published JSON Schema for intent documents "
+            "(draft 2020-12, same field tables the parser "
+            "enforces) plus the named presets with evidence "
+            "grades. Validate intents against this before "
+            "calling intent_plan or generate_config."),
+        "inputSchema": {"type": "object", "properties": {},
+                        "additionalProperties": False},
+        "outputSchema": {"type": "object",
+                         "properties": {
+                             "ok": {"type": "boolean"},
+                             "schema": {"type": "object"},
+                             "presets": {"type": "array"}},
                          "additionalProperties": True},
         "annotations": {"readOnlyHint": True, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
@@ -529,6 +690,29 @@ def _tool_generate_config(args: dict) -> tuple[dict, bool]:
     core = _arg_enum(args, "core", _GENERATE_CORES, "sing-box")
     profile = _arg_enum(args, "profile", _PROFILES, "split")
     platform = _arg_enum(args, "platform", _PLATFORMS, "desktop")
+    intent_plan = None
+    apple_direct = True
+    server_version = client = client_version = None
+    if any(k in args for k in ("intent", "preset", "answers")):
+        if "profile" in args:
+            raise _InvalidParams(
+                "pass either 'profile' or an intent, not both: "
+                "the intent derives the profile by rule")
+        resolved, error = _resolve_intent_args(args)
+        if error:
+            return error, True
+        intent, intent_plan = resolved
+        profile = intent_plan.profile
+        apple_direct = intent_plan.apple_direct
+        server_version = intent.server_version
+        client, client_version = intent.client, intent.client_version
+        if intent_plan.platform:
+            if "platform" in args and platform != intent_plan.platform:
+                raise _InvalidParams(
+                    f"platform {platform} conflicts with intent "
+                    f"platform {intent_plan.platform}; declare it "
+                    "once")
+            platform = intent_plan.platform
     stripped = text.strip()
     if "\n" not in stripped and stripped.lower().startswith(
             ("http://", "https://")):
@@ -538,7 +722,10 @@ def _tool_generate_config(args: dict) -> tuple[dict, bool]:
     try:
         nodes = parse_subscription_text(text)
         config_text, findings = generate_and_verify(
-            nodes, core=core, profile=profile, platform=platform)
+            nodes, core=core, profile=profile, platform=platform,
+            client=client, apple_direct=apple_direct,
+            server_version=server_version,
+            client_version=client_version)
     except GenerateError as exc:
         # GenerateError messages never contain secret values by design.
         return {"ok": False, "core": core, "profile": profile,
@@ -555,6 +742,8 @@ def _tool_generate_config(args: dict) -> tuple[dict, bool]:
         "summary": {k: payload["summary"][k]
                     for k in ("errors", "warnings", "info")},
         "findings": payload["findings"],
+        **({"intent_plan": intent_plan.to_dict()}
+           if intent_plan is not None else {}),
     }, False
 
 
@@ -663,6 +852,114 @@ def _tool_diff_configs(args: dict) -> tuple[dict, bool]:
 
 
 
+
+def _resolve_intent_args(args: dict):
+    """(intent, plan) from intent/preset/answers args, or raise
+    _InvalidParams / return error dict via IntentError."""
+    from dataclasses import replace as _replace
+
+    from .intent import (IntentError, apply_answers, apply_preset,
+                         parse_intent, resolve_intent)
+    explicit = args.get("intent")
+    preset = args.get("preset")
+    answers = args.get("answers")
+    if explicit is not None and not isinstance(explicit, dict):
+        raise _InvalidParams("argument 'intent' must be an object")
+    if preset is not None and not isinstance(preset, str):
+        raise _InvalidParams("argument 'preset' must be a string")
+    if answers is not None and not isinstance(answers, dict):
+        raise _InvalidParams("argument 'answers' must be an object")
+    if explicit is None and preset is None:
+        raise _InvalidParams(
+            "pass an 'intent' object and/or a 'preset' name")
+    try:
+        provenance, preset_warnings = None, []
+        if preset:
+            intent, provenance, preset_warnings = apply_preset(
+                preset, explicit or {})
+        else:
+            intent = parse_intent(explicit)
+        if answers:
+            intent = apply_answers(intent, answers)
+        plan = resolve_intent(intent, provenance)
+        if preset_warnings:
+            plan = _replace(plan, warnings=tuple(preset_warnings)
+                            + plan.warnings)
+    except IntentError as exc:
+        return None, {"ok": False, "error": str(exc)}
+    return (intent, plan), None
+
+
+def _tool_intent_plan(args: dict) -> tuple[dict, bool]:
+    from .intent import intent_to_dict
+    resolved, error = _resolve_intent_args(args)
+    if error:
+        return error, True
+    intent, plan = resolved
+    return {"ok": True, "intent": intent_to_dict(intent),
+            "plan": plan.to_dict()}, False
+
+
+def _tool_intent_questions(args: dict) -> tuple[dict, bool]:
+    from .intent import questions_for_intent
+    resolved, error = _resolve_intent_args(args)
+    if error:
+        return error, True
+    intent, _plan = resolved
+    questions = questions_for_intent(intent)
+    return {"ok": True,
+            "questions": [q.to_dict() for q in questions],
+            "unresolved": [q.key for q in questions
+                           if not q.resolved]}, False
+
+
+def _tool_intent_explain(args: dict) -> tuple[dict, bool]:
+    from .intent import explain_intent
+    lang = _arg_enum(args, "lang", ("en", "zh"), "en")
+    resolved, error = _resolve_intent_args(args)
+    if error:
+        return error, True
+    intent, _plan = resolved
+    return {"ok": True, "lang": lang,
+            "explain": explain_intent(intent, lang)}, False
+
+
+def _tool_intent_diff(args: dict) -> tuple[dict, bool]:
+    from .intent import diff_intents
+    sides = {}
+    for side in ("before", "after"):
+        sub = {}
+        if args.get(side) is not None:
+            sub["intent"] = args[side]
+        if args.get(f"{side}_preset") is not None:
+            sub["preset"] = args[f"{side}_preset"]
+        if not sub:
+            raise _InvalidParams(
+                f"pass '{side}' (intent object) and/or "
+                f"'{side}_preset'")
+        # diff must surface an unacknowledged guard-off intent,
+        # not reject it: parse without resolving the after side.
+        from .intent import IntentError, apply_preset, parse_intent
+        try:
+            if "preset" in sub:
+                sides[side], _p, _w = apply_preset(
+                    sub["preset"], sub.get("intent") or {})
+            else:
+                sides[side] = parse_intent(sub["intent"])
+        except IntentError as exc:
+            return {"ok": False, "error": str(exc)}, True
+    result = diff_intents(sides["before"], sides["after"])
+    return {"ok": True, **result}, bool(
+        result["requires_acknowledgement"])
+
+
+def _tool_intent_schema(args: dict) -> tuple[dict, bool]:
+    from .intent import INTENT_PRESETS, intent_json_schema
+    return {"ok": True, "schema": intent_json_schema(),
+            "presets": [INTENT_PRESETS[n].to_dict()
+                        for n in sorted(INTENT_PRESETS)]}, False
+
+
 _TOOL_FUNCS = {
     "check_config": _tool_check_config,
     "generate_config": _tool_generate_config,
@@ -671,6 +968,11 @@ _TOOL_FUNCS = {
     "convert_config": _tool_convert_config,
     "explain_config": _tool_explain_config,
     "diff_configs": _tool_diff_configs,
+    "intent_plan": _tool_intent_plan,
+    "intent_questions": _tool_intent_questions,
+    "intent_explain": _tool_intent_explain,
+    "intent_diff": _tool_intent_diff,
+    "intent_schema": _tool_intent_schema,
 }
 
 
@@ -858,7 +1160,8 @@ _USAGE = """usage: ai-proxy-doctor mcp
 
 Run the ai-proxy-doctor MCP server on stdio (newline-delimited JSON-RPC
 2.0). Tools: check_config, generate_config, convert_config, explain_config,
-diff_configs, list_checks, explain_check.
+diff_configs, list_checks, explain_check, intent_plan,
+intent_questions, intent_explain, intent_diff, intent_schema.
 Point an MCP client at this command, e.g.:
 
   {"mcpServers": {"ai-proxy-doctor": {"command": "ai-proxy-doctor",
