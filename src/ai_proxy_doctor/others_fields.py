@@ -22,6 +22,8 @@ import ipaddress
 import re
 from typing import Any
 
+from .duration_literal import parse_duration_literal
+
 # --------------------------------------------------------------------------- #
 # Field inventories: (side, path, type, required, notes)
 # Rendered into docs/field-inventory-others.md; counts come from here.
@@ -423,16 +425,19 @@ DEFS.update(_d([
 # Engines: emit (code, path, detail). Never raise on garbage input.
 # --------------------------------------------------------------------------- #
 
-_DUR = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s|m|h)\s*$")
-_DUR_MULT = {"ns": 1e-9, "us": 1e-6, "µs": 1e-6, "ms": 1e-3, "s": 1.0,
-             "m": 60.0, "h": 3600.0}
 _HOSTNAME = re.compile(
     r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
 
 
 def parse_duration(value: Any) -> float | None:
-    """Seconds for Go-style durations / bare numbers, else None."""
+    """Seconds for Go-style durations / bare numbers, else None.
+
+    String grammar is the strict Go shape (v0.66.0: ``.5s``,
+    ``5.s``, ``+5s``, compound parts parse).  Bare numbers stay
+    accepted: these YAML cores were not kernel-measured here,
+    so no tightening beyond the measured sing-box/Xray shape.
+    """
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
@@ -446,13 +451,7 @@ def parse_duration(value: Any) -> float | None:
         return float(s)
     except ValueError:
         pass
-    total, pos = 0.0, 0
-    for m in re.finditer(r"(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)", s):
-        if m.start() != pos:
-            return None
-        total += float(m.group(1)) * _DUR_MULT[m.group(2)]
-        pos = m.end()
-    return total if pos == len(s) and pos else None
+    return parse_duration_literal(s)
 
 
 def _host_port(value: Any) -> tuple[str, str]:

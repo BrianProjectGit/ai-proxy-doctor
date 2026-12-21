@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-21
+
+### Fixed: duration literal grammar aligned with the Go core parsers
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check` on urltest
+  interval / rule-set update_interval / ntp interval / dial
+  connect_timeout; Xray 26.11.9 `run -test` on observatory
+  probeInterval / burstObservatory interval). Both decode Go
+  `time.ParseDuration` shape; sing-box additionally accepts a
+  `d` unit, compound included (`1d12h` loads), Xray rejects
+  `d`. The doctor's regexes diverged both ways: kernel-valid
+  `.5s`, `5.s`, `+5s` (and on Xray `1m30s`, `1us`, `1ns`, `0`)
+  were reported as errors, while kernel-rejected `30S`,
+  ` 30s ` and bare JSON numbers were silently accepted on
+  sing-box duration fields.
+- New shared strict parser (`duration_literal.py`, int64-
+  nanosecond overflow rejected like Go) wired into the
+  sing-box duration checks (days allowed), the Xray duration
+  validator (no days), and the Hysteria2/TUIC duration reader
+  (grammar widened only; bare numbers stay accepted there as
+  those cores were not kernel-measured). Non-positive
+  intervals keep their existing semantic errors; OOM-killer
+  `0s` stays valid, negative stays invalid. Registry
+  unchanged at 3,425 codes; 1,090 tests.
+
 ## [0.65.0] - 2026-12-21
 
 ### Fixed: remaining CIDR/IP literal surfaces + double-report dedupe

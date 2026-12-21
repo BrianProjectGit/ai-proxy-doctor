@@ -33,6 +33,7 @@ import re
 from typing import Any
 
 from .cidr_literal import parse_prefix_literal
+from .duration_literal import parse_duration_literal
 from .checks import Finding, Severity, _clean, _dicts, _scalar_str
 
 E, W, I = Severity.ERROR, Severity.WARN, Severity.INFO
@@ -3654,10 +3655,10 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         return isinstance(v, str) and len(v.strip()) >= 8 and \
             v.strip().lower() not in _PLACEHOLDERS
     if kind == "duration":
-        if _is_int(v) or isinstance(v, float):
-            return v >= 0
-        return isinstance(v, str) and bool(
-            re.fullmatch(r"\d+(\.\d+)?(ms|s|m|h)", v.strip()))
+        # Kernel-measured (Xray 26.11.9, v0.66.0): pure Go
+        # duration grammar, no `d` unit; compound/.5s/5.s/+5s/
+        # 1us parse, bare numbers and `30S` reject at load.
+        return parse_duration_literal(v) is not None
     if kind == "version3":
         return v == "" or (isinstance(v, str) and bool(
             re.fullmatch(r"\d+\.\d+\.\d+", v.strip())))

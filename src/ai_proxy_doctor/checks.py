@@ -25,6 +25,7 @@ from enum import Enum
 from typing import Any, Iterable
 
 from .cidr_literal import is_mapped, parse_prefix_literal
+from .duration_literal import parse_duration_literal
 
 
 class Severity(str, Enum):
@@ -1048,8 +1049,6 @@ _PROXY_TYPES = {
     "tuic", "socks", "http", "ssh", "shadowtls", "anytls",
 }
 _TLS_TYPES = {"vless", "vmess", "trojan", "hysteria", "hysteria2", "tuic", "anytls"}
-_DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)(ms|s|m|h|d)$")
-_DURATION_MULT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 # REALITY MLKEM: Xray servers >= 26.9.8 reject ClientHellos without
@@ -1147,20 +1146,13 @@ def score_findings(findings: list[Finding]) -> int:
 
 
 def _parse_duration(value: Any) -> float | None:
-    """Parse sing-box durations ('30s', '1m', '24h') or plain seconds."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        result = float(value)
-        return result if result == result else None  # NaN guard
-    if isinstance(value, str):
-        match = _DURATION_RE.match(value.strip().lower())
-        if match:
-            try:
-                return float(match.group(1)) * _DURATION_MULT[match.group(2)]
-            except (ValueError, OverflowError):
-                return float("inf")
-    return None
+    """Parse a sing-box duration literal to seconds (v0.66.0).
+
+    Kernel-measured grammar (sing-box 1.14.10): Go duration plus
+    a ``d`` unit; bare numbers, uppercase units and surrounding
+    spaces reject at load, so they parse to None here too.
+    """
+    return parse_duration_literal(value, allow_days=True)
 
 
 def _is_ip(value: str) -> bool:
@@ -2191,34 +2183,15 @@ def _port_ok(v):
     return _is_int(v) and 1 <= v <= 65535
 
 
-_DUR_PART = re.compile(r"(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)")
-_DUR_MULT = {"ns": 1e-9, "us": 1e-6, "µs": 1e-6, "ms": 0.001,
-             "s": 1.0, "m": 60.0, "h": 3600.0}
-
-
 def _dur(v):
-    """Go duration ('300ms', '1m30s', '24h') or plain seconds -> float|None.
+    """sing-box duration literal -> seconds float|None (v0.66.0).
 
-    sing-box durations do not include days in Go format, but rule-set
-    update_interval examples use '24h'; a trailing 'd' is accepted by some
-    fields (dashboard update_interval default '1d'), so accept it too.
+    Strict kernel-measured grammar via duration_literal: Go
+    duration plus ``d``; ``.5s``/``5.s``/``+5s``/``1m30s`` parse,
+    ``30S``/`` 30s ``/bare numbers do not.  Callers keep their
+    own semantic range rules (``<= 0`` etc.).
     """
-    if isinstance(v, bool):
-        return None
-    if isinstance(v, (int, float)):
-        return float(v) if v == v else None
-    if not isinstance(v, str) or not v.strip():
-        return None
-    text = v.strip().lower()
-    if text.endswith("d") and text[:-1].replace(".", "", 1).isdigit():
-        return float(text[:-1]) * 86400
-    total, pos = 0.0, 0
-    for m in _DUR_PART.finditer(text):
-        if m.start() != pos:
-            return None
-        total += float(m.group(1)) * _DUR_MULT[m.group(2)]
-        pos = m.end()
-    return total if pos == len(text) and pos > 0 else None
+    return parse_duration_literal(v, allow_days=True)
 
 
 def _cidr_ok(v):
@@ -4318,7 +4291,7 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                 # Durations must be strings; a bare number is
                 # rejected by the kernel decoder, as are negatives.
                 seconds = _dur(raw) if isinstance(raw, str) else None
-                if seconds is None:
+                if seconds is None or seconds < 0:
                     _deep_add(ctx, "service/oom-killer-interval-invalid",
                               f"{p}.{key}", value=raw)
                 elif seconds > 0:

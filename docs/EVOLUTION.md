@@ -1,7 +1,13 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.65.0 更新）：
-> 实际版本 v0.65.0，1,085 测试，注册表 3,425。v0.65.0 补完
+> 状态（2026-12-21 v0.66.0 更新）：
+> 实际版本 v0.66.0，1,090 测试，注册表 3,425。v0.66.0 做
+> 时长字面量真值审计（字面量轨延续）：sing-box 1.14.10 /
+> Xray 26.11.9 官方内核对照实测，Go duration 文法（sing-box
+> 另接受 d 单位含复合写法，Xray 不接受）；doctor 此前误报
+> 内核合法的 .5s/5.s/+5s（Xray 另有 1m30s/1us/0），又漏报
+> 内核拒绝的 30S/带空格/裸数字。共享严格解析器接线三处，
+> 注册表不变。v0.65.0 补完
 > v0.64.0 未测字面量面（官方内核对照实测）：mihomo 通用
 > fmt=cidr 此前仍用 ipaddress，fallback-filter ipcidr、tun
 > route-address/inet*-route(-exclude)/inet6-address、sniffer
