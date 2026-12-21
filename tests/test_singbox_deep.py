@@ -1147,6 +1147,46 @@ CASES.update({
         type="openconnect", server="vpn.example.com",
         token={"mode": "totp", "secret": "JBSWY3DPEHPK3PXP",
                "secret_path": "token.txt"}),
+    # v0.53.0 USB/IP + OOM-killer service internals
+    "service/usbip-server-provider-unknown": SVC(
+        type="usbip-server", provider="bogus",
+        devices=[{"bus_id": "1-1"}]),
+    "service/usbip-server-dynamic-devices": SVC(
+        type="usbip-server", provider="dynamic",
+        devices=[{"bus_id": "1-1"}]),
+    "service/usbip-server-devices-required": SVC(type="usbip-server"),
+    "service/usbip-server-device-match-empty": SVC(
+        type="usbip-server", devices=[{"vendor_id": 0}]),
+    "service/usbip-client-device-match-empty": SVC(
+        type="usbip-client", devices=[{"vendor_id": 0}]),
+    "service/usbip-device-id-invalid": SVC(
+        type="usbip-server", devices=[{"vendor_id": 70000}]),
+    "service/usbip-server-exposed": SVC(
+        type="usbip-server", listen="0.0.0.0",
+        devices=[{"bus_id": "1-1"}]),
+    "service/usbip-server-listen-port-invalid": SVC(
+        type="usbip-server", listen_port=70000,
+        devices=[{"bus_id": "1-1"}]),
+    "service/usbip-client-server-port-invalid": SVC(
+        type="usbip-client", server_port=70000),
+    "service/usbip-server-detour-undefined": SVC(
+        type="usbip-server", detour="nope",
+        devices=[{"bus_id": "1-1"}]),
+    "service/oom-killer-memory-limit-invalid": SVC(
+        type="oom-killer", memory_limit="50MiB"),
+    "service/oom-killer-safety-margin-invalid": SVC(
+        type="oom-killer", safety_margin="bogus"),
+    "service/oom-killer-interval-invalid": SVC(
+        type="oom-killer", min_interval="bogus"),
+    "service/oom-killer-interval-order": SVC(
+        type="oom-killer", min_interval="10s", max_interval="1s"),
+    "service/oom-killer-margin-exceeds-limit": SVC(
+        type="oom-killer", memory_limit="50MB", safety_margin="60MB"),
+    "service/oom-killer-memory-limit-tiny": SVC(
+        type="oom-killer", memory_limit=1024),
+    "service/oom-killer-duplicate": {"services": [
+        {"type": "oom-killer", "tag": "a"},
+        {"type": "oom-killer", "tag": "b"}]},
 })
 
 

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-21
+
+### Added: USB/IP and OOM-killer service internals
+
+- Coverage gap closed: the `usbip-client`, `usbip-server` and
+  `oom-killer` services were recognised types with no semantic
+  checks. 17 new checks from the official service pages and the
+  1.14.10 JSON schema, each error shape A/B-tested against the
+  official sing-box 1.14.10 kernel check (startup rejection =
+  error; loads-but-broken = warn): server provider enum,
+  `provider: dynamic` rejecting a `devices` field, default-provider
+  devices requirement, empty device matches (a client `{}` entry
+  stays quiet -- it imports every exported device), vendor/product
+  id uint16 range, exposed server listen, port ranges (0 = the
+  3240 default), server detour inbound reference, OOM size-string
+  format (`"50MiB"`/`"1.5GB"`/bare numeric strings are rejected by
+  the kernel), interval format and min/max ordering, safety margin
+  eating the whole limit, implausibly tiny limits, and duplicate
+  OOM-killer services. The usbip-client also joins the shared
+  dialer checks (detour outbound reference, network strategy/type,
+  connect timeout), reusing the existing `dial/*` codes.
+  Registry 3,371 -> 3,388 codes; 902 tests. New sample
+  `singbox-usbip-oom-services.json` audits clean and passes the
+  official kernel check.
+
 ## [0.52.0] - 2026-12-21
 
 ### Added: OpenVPN/OpenConnect endpoint internals

@@ -564,6 +564,9 @@ newer-than-sitemap fields are marked U). See `docs/COVERAGE.md`.
 | endpoint `openvpn-client`: `mode` tls\|static_key, `server`/`servers[]`, `network`, `topology`, `auth_retry`, `compression`, `address`/`peer_address(_ipv6)`, `static_key(_path)`, `key_direction`, `tls` CA, `on_demand` | enum/string | semantic checks v0.52.0, kernel A/B 1.14.10 | 1.14+/1.15+ | V |
 | endpoint `openvpn-server`: listen fields, `address` pools, `users`, `push` routes/dns, `remote`/`remote_address`, `max_clients`, `tls` cert/key/verify, `block_outside_dns` | mixed | semantic checks v0.52.0, kernel A/B 1.14.10 | 1.14+ | V |
 | endpoint `openconnect`: `server` HTTPS host (scheme optional), `flavor` anyconnect\|gp\|fortinet\|f5\|pulse\|nc, `token{mode,secret,secret_path}`, `on_demand` | enum/string | semantic checks v0.52.0, kernel A/B 1.14.10 | 1.14+/1.15+ | V |
+| service `usbip-server`: `provider` default\|dynamic, `devices[]{bus_id,vendor_id,product_id,serial}`, listen fields, `detour` inbound | mixed | semantic checks v0.53.0, kernel A/B 1.14.10 | 1.14+ | V |
+| service `usbip-client`: `server`/`server_port`, `devices[]` matches, dialer fields | mixed | semantic checks v0.53.0, kernel A/B 1.14.10; dialer fields reuse dial/* | 1.14+ | V |
+| service `oom-killer`: `memory_limit`/`safety_margin` size, `min_interval`/`max_interval` | size/duration | semantic checks v0.53.0, kernel A/B 1.14.10 | 1.14+ | V |
 | service `ccm` / `ocm`, endpoint `masque-client`/`masque-server` | - | existence confirmed, fields not extracted | newer | U |
 
 ## Schema-derived pass 2026-12-14 (official schema.json denominator)

@@ -1605,6 +1605,151 @@ DEFS += [
          "只在为它设计好的 Linux 环境里保留。",
          '"type": "resolved", "tag": "resolved-svc"', severity="info"),
 
+    # USB/IP + OOM-killer service internals (v0.53.0): semantics from
+    # the official service pages / 1.14.10 JSON schema; every error
+    # shape A/B-tested against the official sing-box 1.14.10 kernel
+    # check (startup rejection = error, loads-but-broken = warn).
+    enum("service/usbip-server-provider-unknown", "usbip-server provider",
+         "default or dynamic",
+         '"provider": "default"'),
+    note("service/usbip-server-dynamic-devices",
+         "Dynamic USB/IP server cannot list devices",
+         "dynamic 的 USB/IP 服务器不能写 devices",
+         "provider is dynamic, so devices are supplied at runtime "
+         "through the API service; a devices field here is rejected "
+         "as an unknown field at startup.",
+         "provider 是 dynamic，设备由 API 服务在运行时提供；这里再写 "
+         "devices 会被当作未知字段，启动时直接报错。",
+         "Remove devices, or switch provider to default and keep "
+         "the device matches.",
+         "删掉 devices，或把 provider 改回 default 并保留设备匹配。",
+         '"provider": "dynamic"', severity="error"),
+    req("service/usbip-server-devices-required", "USB/IP server",
+        "USB/IP 服务器", "devices", "devices（要导出的设备匹配）",
+        '"devices": [{ "bus_id": "1-1" }]'),
+    note("service/usbip-server-device-match-empty",
+         "USB/IP server device match selects nothing",
+         "USB/IP 服务器的设备匹配什么都没选",
+         "A devices entry needs at least one of bus_id, vendor_id, "
+         "product_id or serial with a non-zero value; sing-box "
+         "rejects an empty match at startup.",
+         "devices 里每条至少要写 bus_id、vendor_id、product_id、"
+         "serial 之一且值非零；空匹配 sing-box 启动时直接报错。",
+         "Give the match a bus_id, vendor/product id or serial.",
+         "给这条匹配写上 bus_id、vendor/product id 或 serial。",
+         '"devices": [{ "vendor_id": 3034, "product_id": 25783 }]',
+         severity="error"),
+    note("service/usbip-client-device-match-empty",
+         "USB/IP client device match selects nothing",
+         "USB/IP 客户端的设备匹配什么都没选",
+         "A devices entry whose bus_id/serial are empty and whose "
+         "vendor_id/product_id are zero matches nothing; sing-box "
+         "rejects it at startup. (An entirely empty {} entry is "
+         "different: it imports every exported device.)",
+         "devices 里 bus_id/serial 为空、vendor_id/product_id 为零"
+         "的条目什么都匹配不到，sing-box 启动时报错。（完全空的 {} "
+         "不同：那是导入所有导出的设备。）",
+         "Give the match a bus_id, vendor/product id or serial, "
+         "or remove the entry.",
+         "给这条匹配写上 bus_id、vendor/product id 或 serial，"
+         "或删掉它。",
+         '"devices": [{ "bus_id": "1-1" }]', severity="error"),
+    invalid("service/usbip-device-id-invalid", "vendor_id / product_id",
+            "an integer between 0 and 65535 (USB ids are 16-bit)",
+            "0 到 65535 之间的整数（USB id 是 16 位）",
+            '"vendor_id": 3034, "product_id": 25783'),
+    exposure("service/usbip-server-exposed", "USB/IP server",
+             "USB/IP 服务器",
+             '"listen": "127.0.0.1", "listen_port": 3240'),
+    invalid("service/usbip-server-listen-port-invalid",
+            "usbip-server listen_port",
+            "a port between 1 and 65535 (0 means the default 3240)",
+            "1 到 65535 之间的端口（0 表示默认 3240）",
+            '"listen_port": 3240'),
+    invalid("service/usbip-client-server-port-invalid",
+            "usbip-client server_port",
+            "a port between 1 and 65535 (0 means the default 3240)",
+            "1 到 65535 之间的端口（0 表示默认 3240）",
+            '"server_port": 3240'),
+    note("service/usbip-server-detour-undefined",
+         "USB/IP server detour inbound does not exist",
+         "USB/IP 服务器的 detour 入站不存在",
+         "detour '{value}' is not a defined inbound tag, so "
+         "exported-device connections have nowhere to go.",
+         "detour「{value}」不是已定义的入站 tag，导出设备的连接"
+         "无处可去。",
+         "Point detour at a defined inbound tag, or remove it.",
+         "把 detour 改成已定义的入站 tag，或删掉它。",
+         '"detour": "mixed-in"', severity="error"),
+    invalid("service/oom-killer-memory-limit-invalid",
+            "oom-killer memory_limit",
+            "a byte count or a size like \"50MB\" (integer plus "
+            "B/KB/MB/GB/TB/PB/EB; \"50MiB\" and \"1.5GB\" are "
+            "rejected)",
+            "字节数，或像 \"50MB\" 这样的大小（整数加 "
+            "B/KB/MB/GB/TB/PB/EB；\"50MiB\"、\"1.5GB\" 会被拒绝）",
+            '"memory_limit": "50MB"'),
+    invalid("service/oom-killer-safety-margin-invalid",
+            "oom-killer safety_margin",
+            "a byte count or a size like \"5MB\" (integer plus "
+            "B/KB/MB/GB/TB/PB/EB)",
+            "字节数，或像 \"5MB\" 这样的大小（整数加 "
+            "B/KB/MB/GB/TB/PB/EB）",
+            '"safety_margin": "5MB"'),
+    invalid("service/oom-killer-interval-invalid",
+            "oom-killer min_interval / max_interval",
+            "a duration string like \"100ms\" or \"10s\" "
+            "(0 means the default; negative values are rejected)",
+            "像 \"100ms\"、\"10s\" 这样的时长字符串"
+            "（0 表示默认；负数会被拒绝）",
+            '"min_interval": "100ms", "max_interval": "10s"'),
+    note("service/oom-killer-interval-order",
+         "OOM-killer min_interval exceeds max_interval",
+         "OOM-killer 的 min_interval 比 max_interval 还大",
+         "min_interval is greater than max_interval; sing-box "
+         "rejects this at startup.",
+         "min_interval 大于 max_interval，sing-box 启动时直接报错。",
+         "Make max_interval at least min_interval.",
+         "让 max_interval 至少不小于 min_interval。",
+         '"min_interval": "100ms", "max_interval": "10s"',
+         severity="error"),
+    note("service/oom-killer-margin-exceeds-limit",
+         "OOM-killer safety margin eats the whole limit",
+         "OOM-killer 的 safety_margin 吃掉了整个上限",
+         "safety_margin is at least memory_limit, so the effective "
+         "threshold is zero or below and the killer can trigger "
+         "immediately and repeatedly.",
+         "safety_margin 不小于 memory_limit，有效阈值变成零或负数，"
+         "killer 可能立刻反复触发。",
+         "Keep safety_margin well below memory_limit.",
+         "让 safety_margin 明显小于 memory_limit。",
+         '"memory_limit": "50MB", "safety_margin": "5MB"',
+         severity="warn"),
+    note("service/oom-killer-memory-limit-tiny",
+         "OOM-killer memory limit is implausibly small",
+         "OOM-killer 的内存上限小得不合理",
+         "memory_limit is under 1MB (or negative), far below any "
+         "running sing-box footprint, so the killer would reset "
+         "connections constantly. 0 means the platform default.",
+         "memory_limit 小于 1MB（或为负数），远低于 sing-box "
+         "正常运行占用，killer 会不停重置连接。0 表示平台默认。",
+         "Use a realistic limit such as \"50MB\", or 0 for the "
+         "default.",
+         "用现实一点的上限，如 \"50MB\"，或写 0 用默认值。",
+         '"memory_limit": "50MB"', severity="warn"),
+    note("service/oom-killer-duplicate",
+         "More than one OOM-killer service",
+         "有多个 OOM-killer 服务",
+         "Several oom-killer services monitor the same process; "
+         "they reset connections independently and fight each "
+         "other. One is enough.",
+         "多个 oom-killer 服务盯着同一个进程，各自重置连接、互相"
+         "打架。一个就够了。",
+         "Keep a single oom-killer service.",
+         "只保留一个 oom-killer 服务。",
+         '"type": "oom-killer", "memory_limit": "50MB"',
+         severity="warn"),
+
     # ------------------------------------------------------------------ #
     # Experimental / log / ntp / certificate providers / http clients
     # ------------------------------------------------------------------ #

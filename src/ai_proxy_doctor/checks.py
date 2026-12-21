@@ -2315,7 +2315,8 @@ def _check_deep(ctx, cfg):
     _deep_inbounds(ctx, inbounds, S)
     _deep_tls_transport_mux(ctx, cfg, inbounds, outbounds, services,
                             dns_servers, http_clients, S)
-    _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S)
+    _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S,
+               services)
     _deep_dns(ctx, cfg, dns, dns_servers, dns_rules, S)
     _deep_route(ctx, cfg, route, route_rules, rule_sets, S)
     _deep_endpoints_services(ctx, endpoints, services, S)
@@ -3340,7 +3341,8 @@ def _deep_dial_one(ctx, item, p, S, own_tag=None,
         _deep_add(ctx, "dial/tcp-fast-open-and-multi-path", p)
 
 
-def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S):
+def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S,
+               services=()):
     for i, ob in enumerate(outbounds):
         _deep_dial_one(ctx, ob, f"outbounds[{i}]", S,
                        _scalar_str(ob.get("tag")))
@@ -3365,6 +3367,12 @@ def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S):
         if client.get("headers") is not None and _headers_bad(
                 client["headers"]):
             _deep_add(ctx, "http-client/headers-invalid", f"{p}.headers")
+    for i, svc in enumerate(services):
+        # usbip-client dials its server like an outbound (detour is
+        # an outbound tag); other services have no dialer fields.
+        if str(svc.get("type", "")).lower() == "usbip-client":
+            _deep_dial_one(ctx, svc, f"services[{i}]", S,
+                           _scalar_str(svc.get("tag")))
     # route rule route-options dial-ish fields handled in _deep_route
 
 
@@ -3897,6 +3905,61 @@ def _exposed(item):
     return listen in ("0.0.0.0", "::", "[::]", "*")
 
 
+_OOM_SIZE = re.compile(r"(\d+)\s*([KMGTPE]?B?)$", re.IGNORECASE)
+_OOM_MULT = {"": 1, "B": 1, "K": 1000, "KB": 1000, "M": 1000 ** 2,
+             "MB": 1000 ** 2, "G": 1000 ** 3, "GB": 1000 ** 3,
+             "T": 1000 ** 4, "TB": 1000 ** 4, "P": 1000 ** 5,
+             "PB": 1000 ** 5, "E": 1000 ** 6, "EB": 1000 ** 6}
+
+
+def _oom_size(v):
+    """OOM-killer size -> bytes, or None if the kernel would reject it.
+
+    Kernel-verified (1.14.10): an integer byte count, or an integer
+    plus B/KB/MB/GB/TB/PB/EB (case-insensitive, space allowed).
+    "50MiB", "1.5GB", a bare numeric string and floats are rejected.
+    A negative integer loads, so it is returned as-is for the caller
+    to warn on rather than treated as a format error.
+    """
+    if _is_int(v):
+        return v
+    if isinstance(v, str):
+        m = _OOM_SIZE.fullmatch(v.strip())
+        if m and m.group(2):
+            return int(m.group(1)) * _OOM_MULT[m.group(2).upper()]
+    return None
+
+
+def _usbip_device_matches(ctx, svc, p, empty_code, empty_always):
+    """Validate usbip devices[] matches; return the match list.
+
+    Kernel-verified (1.14.10): a match needs a non-empty bus_id or
+    serial, or a non-zero vendor_id/product_id (each a uint16).
+    On the client an entirely empty {} entry loads (it imports
+    every exported device), so it is only an error on the server;
+    a client entry with fields present but all zero/empty is
+    rejected on both.
+    """
+    matches = _dicts(svc.get("devices"))
+    for j, match in enumerate(matches):
+        for key in ("vendor_id", "product_id"):
+            v = match.get(key)
+            if v is not None and (not _is_int(v)
+                                  or not 0 <= v <= 65535):
+                _deep_add(ctx, "service/usbip-device-id-invalid",
+                          f"{p}.devices[{j}].{key}", value=v)
+        effective = (
+            bool(_scalar_str(match.get("bus_id")))
+            or bool(_scalar_str(match.get("serial")))
+            or (_is_int(match.get("vendor_id"))
+                and match["vendor_id"] > 0)
+            or (_is_int(match.get("product_id"))
+                and match["product_id"] > 0))
+        if not effective and (empty_always or match):
+            _deep_add(ctx, empty_code, f"{p}.devices[{j}]")
+    return matches
+
+
 def _deep_endpoints_services(ctx, endpoints, services, S):
     for i, ep in enumerate(endpoints):
         p = f"endpoints[{i}]"
@@ -4144,6 +4207,80 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                         ctx,
                         "service/hysteria-realm-user-token-required",
                         f"{p}.users[{j}].token")
+        if t == "usbip-server":
+            provider = svc.get("provider")
+            if provider and str(provider) not in ("default", "dynamic"):
+                _deep_add(ctx, "service/usbip-server-provider-unknown",
+                          f"{p}.provider", value=provider)
+            elif str(provider) == "dynamic":
+                if svc.get("devices") is not None:
+                    _deep_add(ctx, "service/usbip-server-dynamic-devices",
+                              f"{p}.devices")
+            elif not _dicts(svc.get("devices")):
+                _deep_add(ctx, "service/usbip-server-devices-required",
+                          f"{p}.devices")
+            _usbip_device_matches(
+                ctx, svc, p, "service/usbip-server-device-match-empty",
+                empty_always=True)
+            if _exposed(svc):
+                _deep_add(ctx, "service/usbip-server-exposed",
+                          f"{p}.listen")
+            port = svc.get("listen_port")
+            if port is not None and port != 0 and not _port_ok(port):
+                _deep_add(ctx, "service/usbip-server-listen-port-invalid",
+                          f"{p}.listen_port", value=port)
+            detour = _scalar_str(svc.get("detour"))
+            if detour and detour not in S["inbound_by_tag"]:
+                _deep_add(ctx, "service/usbip-server-detour-undefined",
+                          f"{p}.detour", value=detour)
+        if t == "usbip-client":
+            _usbip_device_matches(
+                ctx, svc, p, "service/usbip-client-device-match-empty",
+                empty_always=False)
+            port = svc.get("server_port")
+            if port is not None and port != 0 and not _port_ok(port):
+                _deep_add(ctx, "service/usbip-client-server-port-invalid",
+                          f"{p}.server_port", value=port)
+        if t == "oom-killer":
+            if any(str(other.get("type", "")).lower() == "oom-killer"
+                   for other in services[:i]):
+                _deep_add(ctx, "service/oom-killer-duplicate", p)
+            limit = svc.get("memory_limit")
+            limit_bytes = _oom_size(limit) if limit is not None else None
+            if limit is not None and limit_bytes is None:
+                _deep_add(ctx, "service/oom-killer-memory-limit-invalid",
+                          f"{p}.memory_limit", value=limit)
+            elif limit_bytes is not None and limit_bytes != 0 \
+                    and limit_bytes < 1000 ** 2:
+                _deep_add(ctx, "service/oom-killer-memory-limit-tiny",
+                          f"{p}.memory_limit", value=limit)
+            margin = svc.get("safety_margin")
+            margin_bytes = _oom_size(margin) if margin is not None else None
+            if margin is not None and margin_bytes is None:
+                _deep_add(ctx, "service/oom-killer-safety-margin-invalid",
+                          f"{p}.safety_margin", value=margin)
+            if limit_bytes and margin_bytes is not None \
+                    and margin_bytes >= limit_bytes > 0:
+                _deep_add(ctx, "service/oom-killer-margin-exceeds-limit",
+                          f"{p}.safety_margin", value=margin)
+            intervals = {}
+            for key in ("min_interval", "max_interval"):
+                raw = svc.get(key)
+                if raw is None:
+                    continue
+                # Durations must be strings; a bare number is
+                # rejected by the kernel decoder, as are negatives.
+                seconds = _dur(raw) if isinstance(raw, str) else None
+                if seconds is None:
+                    _deep_add(ctx, "service/oom-killer-interval-invalid",
+                              f"{p}.{key}", value=raw)
+                elif seconds > 0:
+                    intervals[key] = seconds
+            if intervals.get("min_interval", 0) \
+                    > intervals.get("max_interval", float("inf")):
+                _deep_add(ctx, "service/oom-killer-interval-order",
+                          f"{p}.min_interval",
+                          value=svc.get("min_interval"))
 
 
 def _prefix_family(value):
