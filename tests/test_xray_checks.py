@@ -562,6 +562,18 @@ CROSS_CASES = {
             "finalmask": {"udp": [{"type": "noise", "settings": {
                 "noise": [{"type": "exp",
                            "packet": "<bogus 3>"}]}}]}})]},
+    "freedom-fragment-packets-invalid": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "settings": {"fragment": {"packets": "bogus",
+                "length": "100-200", "interval": "10-20"}}}]},
+    "freedom-fragment-length-nonpositive": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "settings": {"fragment": {"packets": "tlshello",
+                "length": "0-0", "interval": "10-20"}}}]},
+    "freedom-noise-packet-invalid": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "settings": {"noises": [{"type": "hex",
+                "packet": "zz"}]}}]},
     "finalmask-mkcp-value-ignored": {"inbounds": [SOCKS],
         "outbounds": [vless_out(stream={
             "network": "tcp", "security": "tls",

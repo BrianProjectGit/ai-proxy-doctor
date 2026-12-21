@@ -724,3 +724,34 @@ class BrowserWebrtcGuideTest(unittest.TestCase):
             self.assertIn("disable non-proxied", guide, plat)
         guide = render_guide(None, "sing-box", "ios", None, "en")
         self.assertNotIn("WebRTC host candidates", guide)
+
+
+class FreedomFragmentNoiseTest(unittest.TestCase):
+    def test_invalid_fragment_and_noise(self):
+        from ai_proxy_doctor import audit_config
+        cfg = {"inbounds": [{"port": 10808, "protocol": "socks",
+                             "settings": {"udp": True}}],
+               "outbounds": [{"protocol": "freedom", "tag": "direct",
+                              "settings": {
+                                  "fragment": {
+                                      "packets": "bogus",
+                                      "length": "0-0",
+                                      "interval": "10-20"},
+                                  "noises": [
+                                      {"type": "hex",
+                                       "packet": "zz"}]}}]}
+        codes = {f.code for f in audit_config(cfg, core="xray")}
+        self.assertIn("xray/freedom-fragment-packets-invalid", codes)
+        self.assertIn(
+            "xray/freedom-fragment-length-nonpositive", codes)
+        self.assertIn("xray/freedom-noise-packet-invalid", codes)
+        cfg["outbounds"][0]["settings"] = {
+            "fragment": {"packets": "tlshello",
+                         "length": "100-200",
+                         "interval": "10-20"},
+            "noises": [{"type": "rand", "packet": "50-150",
+                        "delay": "10-16"}]}
+        codes = {f.code for f in audit_config(cfg, core="xray")}
+        self.assertFalse(
+            [c for c in codes if "freedom-fragment" in c
+             or "freedom-noise" in c])

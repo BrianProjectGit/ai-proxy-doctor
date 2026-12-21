@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-21
+
+### Added: Xray freedom fragment/noises internal checks
+
+- Coverage gap closed: freedom `fragment`/`noises` internals
+  were unmodelled (and `noises` itself was missing from the
+  allowlist, so valid configs drew unknown-field info). New
+  contexts with field-shape checks plus three semantic errors:
+  packets not `tlshello`/range (kernel-verified startup failure
+  on Xray 26.11.9), length range starting at zero, and noise
+  packet mismatched to its type (rand range / hex / base64).
+  Valid fragment+noises config is clean and passes the
+  official kernel check. Registry 3,294 -> 3,308 codes;
+  865 tests.
+
 ## [0.48.0] - 2026-12-21
 
 ### Added: browser WebRTC host-candidate guide item (desktop)

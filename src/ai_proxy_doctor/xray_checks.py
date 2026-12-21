@@ -166,7 +166,8 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
     "out-dns": ("network", "address", "port", "rewriteAddress",
                 "rewritePort", "userLevel", "rules"),
     "out-freedom": ("domainStrategy", "redirect", "userLevel",
-                    "fragment", "noise", "firewall", "proxyProtocol"),
+                    "fragment", "noises", "firewall", "proxyProtocol",
+                    "targetStrategy"),
     "out-loopback": ("inboundTag", "sniffing"),
     "out-http": ("servers",),
     "out-socks": ("servers", "version"),
@@ -692,6 +693,42 @@ FIELD_SPECS += [
     ("out-freedom", "userLevel", "freedom-user-level-invalid", E,
      "nonnegint", {"good": 0}, "Freedom userLevel must be >= 0",
      "freedom userLevel 不能是负数"),
+    ("out-freedom", "fragment", "freedom-fragment-type", E, "dict",
+     {"good": {"packets": "tlshello", "length": "100-200",
+               "interval": "10-20"}},
+     "Freedom fragment must be an object",
+     "freedom fragment 必须是对象"),
+    ("out-freedom", "noises", "freedom-noises-type", E, "listtype",
+     {"good": [{"type": "rand", "packet": "50-150",
+                "delay": "10-16"}]},
+     "Freedom noises must be a list", "freedom noises 必须是列表"),
+    ("freedom-fragment", "packets", "freedom-fragment-packets-type",
+     E, "str", {"good": "tlshello"},
+     "Fragment packets must be a string",
+     "fragment packets 必须是字符串"),
+    ("freedom-fragment", "length", "freedom-fragment-length-invalid",
+     E, "range_or_num", {"good": "100-200", "required": True},
+     "Fragment length is missing or not a range",
+     "fragment length 缺失或不是范围"),
+    ("freedom-fragment", "interval",
+     "freedom-fragment-interval-invalid", E, "range_or_num",
+     {"good": "10-20", "required": True},
+     "Fragment interval is missing or not a range",
+     "fragment interval 缺失或不是范围"),
+    ("freedom-fragment", "maxSplit",
+     "freedom-fragment-maxsplit-invalid", E, "range_or_num",
+     {"good": "3-6"}, "Fragment maxSplit is not a range",
+     "fragment maxSplit 不是范围"),
+    ("freedom-noise", "type", "freedom-noise-type-unknown", E, "enum",
+     _en(("rand", "str", "hex", "base64"), "rand"),
+     "Noise type is not rand/str/hex/base64",
+     "noise type 写错了"),
+    ("freedom-noise", "packet", "freedom-noise-packet-type", E, "str",
+     {"good": "50-150"}, "Noise packet must be a string",
+     "noise packet 必须是字符串"),
+    ("freedom-noise", "delay", "freedom-noise-delay-invalid", E,
+     "range_or_num", {"good": "10-16"},
+     "Noise delay is not a range", "noise delay 不是范围"),
     ("out-loopback", "inboundTag", "loopback-inbound-tag-type", E,
      "str", {"good": "loopback-in"},
      "Loopback inboundTag must be a string",
@@ -1144,6 +1181,11 @@ ALLOWLISTS.update({
     # xtls.github.io/en/config/transports/masque.html and
     # en/document/level-2/warp.html, checked 2026-12-17).
     "masque-warp": {"privateKey", "publicKey", "address"},
+    # Freedom fragment/noises internals (official freedom page,
+    # xtls.github.io/en/config/outbounds/freedom.html; kernel
+    # A/B on 26.11.9: invalid packets range fails startup).
+    "freedom-fragment": {"packets", "length", "interval", "maxSplit"},
+    "freedom-noise": {"type", "packet", "delay"},
     "finalmask": {"tcp", "udp", "quicParams"},
     "finalmask-item": {"type", "settings"},
     "quicParams": {"congestion", "bbrProfile", "debug", "brutalUp",
@@ -2938,6 +2980,30 @@ CROSS_CATALOG += [
 
 
 CROSS_CATALOG += [
+    ("freedom-fragment-packets-invalid", E,
+     "Fragment packets is not tlshello or a packet range",
+     "fragment packets 不是 tlshello 或包序号范围",
+     "Official freedom docs: packets is 'tlshello', a range like '1-3', or empty for all packets. Anything else fails startup (kernel-verified on 26.11.9: invalid range string).",
+     "Use \"tlshello\", a range like \"1-3\", or omit packets.",
+     "官方 freedom 文档：packets 是 'tlshello'、'1-3' 这类范围，或留空表示全部包。其他值启动失败（26.11.9 内核实测：invalid range string）。",
+     "用 \"tlshello\"、\"1-3\" 这类范围，或不写 packets。",
+     '"fragment": { "packets": "tlshello", "length": "100-200", "interval": "10-20" }'),
+    ("freedom-fragment-length-nonpositive", E,
+     "Fragment length range starts at or below zero",
+     "fragment length 范围下限小于等于零",
+     "Fragment length is bytes per fragment; a range starting at 0 cannot split anything and the core rejects or spins on it.",
+     "Use a positive range like \"100-200\".",
+     "fragment length 是每片字节数；下限为 0 切不出任何东西，核心会拒绝或空转。",
+     "用正数范围，比如 \"100-200\"。",
+     '"fragment": { "packets": "tlshello", "length": "100-200", "interval": "10-20" }'),
+    ("freedom-noise-packet-invalid", E,
+     "Noise packet does not match its type",
+     "noise packet 与 type 不匹配",
+     "rand packet is a length or range ('50-150'); hex must be even-length hex; base64 must decode. A mismatched packet fails or sends garbage.",
+     "Match packet to type: rand -> length/range, hex -> hex bytes, base64 -> base64 text, str -> literal string.",
+     "rand 的 packet 是长度或范围（'50-150'）；hex 必须是偶数长度十六进制；base64 必须能解码。不匹配会启动失败或发出垃圾数据。",
+     "让 packet 与 type 对应：rand 给长度/范围，hex 给十六进制，base64 给 base64 文本，str 给字面字符串。",
+     '"noises": [{ "type": "rand", "packet": "50-150", "delay": "10-16" }]'),
     ("xhttp-xmux-conflict", E,
      "xmux maxConcurrency and maxConnections conflict",
      "xmux maxConcurrency 与 maxConnections 冲突",
@@ -3764,6 +3830,14 @@ def _settings_children(side, proto, settings, base, meta):
     elif proto == "wireguard":
         for i, peer in enumerate(_dicts(settings.get("peers"))):
             yield "wg-peer", peer, f"{spath}.peers[{i}]", meta
+    elif proto == "freedom":
+        fragment = settings.get("fragment")
+        if isinstance(fragment, dict):
+            yield ("freedom-fragment", fragment,
+                   f"{spath}.fragment", meta)
+        for i, noise in enumerate(_dicts(settings.get("noises"))):
+            yield ("freedom-noise", noise,
+                   f"{spath}.noises[{i}]", meta)
 
 
 # Minimal config skeleton per context, with {"__obj__": True} marking
@@ -3866,6 +3940,10 @@ CONTEXT_TEMPLATES.update({
                                   "settings": _M}]},
     "hysteria-masquerade": {"outbounds": [{"protocol": "hysteria",
         "streamSettings": {"hysteriaSettings": {"masquerade": _M}}}]},
+    "freedom-fragment": {"outbounds": [{"protocol": "freedom",
+        "settings": {"fragment": _M}}]},
+    "freedom-noise": {"outbounds": [{"protocol": "freedom",
+        "settings": {"noises": [_M]}}]},
     "masque-warp": {"outbounds": [{"protocol": "masque",
         "settings": {"address": "162.159.198.2", "port": 443},
         "streamSettings": {"method": "masque", "security": "tls",
@@ -5094,6 +5172,57 @@ def _cross_masque(sink, node, base, proto, stream, network, side):
                    f"{spath}.tlsSettings.echConfigList")
 
 
+def _cross_freedom(sink, outbounds):
+    """Freedom fragment/noises semantics (official freedom page)."""
+    import base64 as _b64
+    import re as _re
+    for i, node in enumerate(outbounds):
+        if _protocol_of(node) != "freedom":
+            continue
+        settings = node.get("settings")
+        if not isinstance(settings, dict):
+            continue
+        base = f"outbounds[{i}].settings"
+        fragment = settings.get("fragment")
+        if isinstance(fragment, dict):
+            packets = fragment.get("packets")
+            if isinstance(packets, str) and packets not in (
+                    "", "tlshello") and not _re.fullmatch(
+                    r"\d+(-\d+)?", packets):
+                sink.cross("freedom-fragment-packets-invalid",
+                           f"{base}.fragment.packets")
+            length = fragment.get("length")
+            lo = None
+            if isinstance(length, (int, float)) and not isinstance(
+                    length, bool):
+                lo = length
+            elif isinstance(length, str):
+                m = _re.match(r"^(\d+)", length)
+                if m:
+                    lo = int(m.group(1))
+            if lo is not None and lo <= 0:
+                sink.cross("freedom-fragment-length-nonpositive",
+                           f"{base}.fragment.length")
+        for j, noise in enumerate(_dicts(settings.get("noises"))):
+            ntype, packet = noise.get("type"), noise.get("packet")
+            if not isinstance(packet, str):
+                continue
+            bad = False
+            if ntype == "rand":
+                bad = not _re.fullmatch(r"\d+(-\d+)?", packet)
+            elif ntype == "hex":
+                bad = not _re.fullmatch(
+                    r"([0-9a-fA-F]{2})+", packet)
+            elif ntype == "base64":
+                try:
+                    _b64.b64decode(packet, validate=True)
+                except Exception:
+                    bad = True
+            if bad:
+                sink.cross("freedom-noise-packet-invalid",
+                           f"{base}.noises[{j}].packet")
+
+
 def _cross_coverage(sink, cfg, inbounds, outbounds):
     """Coverage pass 2026-12-14 cross checks (env/geodata/masque/
     hysteria/finalmask)."""
@@ -5272,6 +5401,7 @@ def audit_xray_extra(cfg: dict, inbounds: list,
     _cross_routing(sink, cfg, inbounds, outbounds, dns_tag)
     _cross_nodes(sink, cfg, inbounds, outbounds)
     _cross_coverage(sink, cfg, inbounds, outbounds)
+    _cross_freedom(sink, outbounds)
     return sink.findings
 
 
