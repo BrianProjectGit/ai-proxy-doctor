@@ -693,3 +693,23 @@ class FakeIpFilterStunTest(unittest.TestCase):
         cfg["dns"]["fake-ip-filter"] = ["*.lan", "ntp.*.*"]
         codes = {f.code for f in audit_config(cfg, core="mihomo")}
         self.assertNotIn("mihomo/fake-ip-filter-stun-exempt", codes)
+
+
+class NativeDriftTest(unittest.TestCase):
+    def test_generated_native_matches_intent(self):
+        from ai_proxy_doctor.cli import parse_config_text
+        from ai_proxy_doctor.intent import audit_intent_drift
+        nodes = [parse_link(LINK)]
+        for core in ("quantumultx", "surge", "loon",
+                     "shadowrocket", "stash", "egern"):
+            text, _ = generate_and_verify(
+                nodes, core=core, profile="anti-leak")
+            cfg, err, resolved = parse_config_text(text, core)
+            self.assertIsNone(err, core)
+            self.assertEqual(
+                audit_intent_drift(cfg, resolved, Intent()), [],
+                core)
+            codes = [f.code for f in audit_intent_drift(
+                cfg, resolved, Intent(domestic_direct=False))]
+            self.assertIn("intent/domestic-direct-unexpected",
+                          codes, core)

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-21
+
+### Fixed: intent drift false positives on native clients
+
+- Drift audit only understood sing-box/mihomo/Xray shapes, so a
+  generated Quantumult X/Surge/Loon/Shadowrocket/Stash/Egern
+  config that exactly matched the declared intent was flagged
+  `intent/domestic-direct-missing` + `intent/leak-guards-missing`.
+  Rule evidence now covers native INI section lines
+  (ChinaMax/domain-set direct, PROTOCOL/DEST-PORT reject,
+  udp_drop_list), Stash (mihomo shape) and Egern rule dicts.
+  Generated anti-leak configs for all nine cores now drift-audit
+  clean against the default intent, and the reverse direction
+  still fires. Registry unchanged at 3,294 codes; 863 tests.
+- Plan meta-review (not a version): docs/EVOLUTION.md status
+  refreshed -- intent loop complete, external-mining queue
+  empty, selection priority restated.
+
 ## [0.46.0] - 2026-12-21
 
 ### Added: fake-ip-filter STUN exemption check

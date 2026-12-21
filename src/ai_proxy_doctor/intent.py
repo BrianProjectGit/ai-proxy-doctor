@@ -517,7 +517,59 @@ def _rule_evidence(config: object, core: str) -> dict[str, bool]:
           "direct_fallback": False}
     if not isinstance(config, dict):
         return ev
-    if core == "mihomo":
+    if core in ("quantumultx", "surge", "loon", "shadowrocket"):
+        # Native INI clients: evidence from raw section lines.
+        sections = config.get("sections") or {}
+        lines = []
+        if isinstance(sections, dict):
+            for rows in sections.values():
+                for row in rows or []:
+                    if isinstance(row, dict):
+                        lines.append(str(row.get("raw", "")))
+        for raw in lines:
+            text = raw.upper()
+            direct = "DIRECT" in text
+            if direct and ("CHINAMAX" in text or "GEOIP,CN" in text
+                           or "RULE-SET,CN" in text
+                           or "TAG=CN" in text):
+                ev["cn_direct"] = True
+            if direct and "APPLE.COM" in text:
+                ev["apple_direct"] = True
+            if "UDP_DROP_LIST" in text:
+                if "QUIC" in text:
+                    ev["quic_reject"] = True
+                if "STUN" in text:
+                    ev["stun_reject"] = True
+            if "REJECT" in text and ("QUIC" in text
+                                     or "DEST-PORT,443" in text
+                                     or "DST-PORT,443" in text):
+                ev["quic_reject"] = True
+            if "REJECT" in text and ("STUN" in text
+                                     or "3478" in text):
+                ev["stun_reject"] = True
+            if "SELECT" in text and ", DIRECT" in text:
+                ev["direct_fallback"] = True
+        return ev
+    if core == "egern":
+        for rule in config.get("rules") or []:
+            blob = str(rule).upper()
+            direct = "'POLICY': 'DIRECT'" in blob
+            if direct and ("'MATCH': 'CN'" in blob
+                           or "CHINAMAX" in blob
+                           or "CHINA.YAML" in blob
+                           or "/CHINA/" in blob):
+                ev["cn_direct"] = True
+            if direct and "APPLE.COM" in blob:
+                ev["apple_direct"] = True
+            if "REJECT" in blob and "443" in blob:
+                ev["quic_reject"] = True
+            if "REJECT" in blob and "3478" in blob:
+                ev["stun_reject"] = True
+        for group in config.get("policy_groups") or []:
+            if "DIRECT" in str(group).upper():
+                ev["direct_fallback"] = True
+        return ev
+    if core in ("mihomo", "stash"):
         for group in config.get("proxy-groups") or []:
             if isinstance(group, dict) and "DIRECT" in [
                     str(m).upper() for m in

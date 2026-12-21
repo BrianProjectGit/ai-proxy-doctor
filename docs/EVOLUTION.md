@@ -1,15 +1,17 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-20 元审查更新）：历史路线图。实际版本已到
-> v0.35.0（intent 层 v1 已落地；mihomo tlsmirror/AmneziaWG
-> 子字段语义检查此前已落地，队列项作废），每日一版的排期不再按本文执行；以 CHANGELOG、
-> PRIORITY.md 分层与 COVERAGE.md 剩余缺口为准。Tier 1 上游：
-> sing-box 1.14.10（ccm/ocm service 已删除，严格解码收緊：
-> action 字段错位直接拒绝启动，v0.34.0 已落地检查，ccm/ocm
-> 深化候选作废）/ mihomo 1.19.35 / Xray 26.11.9 /
-> Hysteria2 2.14.1（2026-12-16，direct outbound UDP 复用，
-> 无配置字段变化）。下一候选：mihomo tlsmirror-opts/AmneziaWG
-> 子字段、Xray masque warp/xhttp xmux 内部、intent 层。
+> 状态（2026-12-21 元审查更新）：实际版本 v0.47.0。intent 层
+> 已从 v1 迭代到完整闭环（schema/冲突校验、服务端版本动态
+> 严重度、platform/client 连动、drift 审计含原生客户端、
+> trade-off 问答与确认记录、九核心生成、presets+provenance、
+> explain/diff、MCP 工具、已发布 JSON Schema、fail-closed
+> 决策），外部挖掘队列已清空（tlsmirror/AmneziaWG 已落地、
+> minClientVer 主张被内核 A/B 推翻）。节奏：维护者指令
+> 持续一版接一版、动态调整计划、约每 10 版元审查；选題
+> 优先级 = 真实发现/误报修复 > 上游新版兼容 > intent 与
+> 生成闭环缺口 > COVERAGE 字段队列。下一候选：WebRTC host
+> 候选指南检查、Xray masque/xhttp 内部、客户端矩阵
+> verified_up_to 刷新。
 >
 > **维护顺序（2026-12-15 维护者指令）**：9 个核心、42 个客户端
 > 按使用量分层维护，顺序从最多人使用的开始——见
