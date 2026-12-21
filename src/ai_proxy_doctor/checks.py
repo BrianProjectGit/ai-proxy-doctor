@@ -4008,14 +4008,7 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
             if ep.get("exit_node_allow_lan_access"):
                 _deep_add(ctx, "endpoint/tailscale-exit-node-allow-lan", p)
         if t in ("openvpn-client", "openvpn-server"):
-            mode = ep.get("mode")
-            if mode and str(mode) not in ("tls", "static_key"):
-                _deep_add(ctx, "endpoint/openvpn-mode-unknown",
-                          f"{p}.mode", value=mode)
-            if t == "openvpn-client" and not ep.get("server") \
-                    and not ep.get("servers"):
-                _deep_add(ctx, "endpoint/openvpn-server-required",
-                          f"{p}.server")
+            _deep_openvpn(ctx, ep, p, t)
         if t == "openconnect":
             flavor = ep.get("flavor")
             if flavor and str(flavor) not in (
@@ -4027,9 +4020,40 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
             if not server:
                 _deep_add(ctx, "endpoint/openconnect-server-required",
                           f"{p}.server")
-            elif not server.startswith("https://"):
-                _deep_add(ctx, "endpoint/openconnect-server-not-https",
-                          f"{p}.server", value=server)
+            else:
+                # The https:// scheme is added when omitted (official
+                # docs; kernel-verified), so only an explicit
+                # non-HTTPS scheme is wrong.  User information,
+                # queries and fragments are rejected at startup.
+                scheme, sep, rest = server.partition("://")
+                if sep and scheme.lower() != "https":
+                    _deep_add(
+                        ctx, "endpoint/openconnect-server-not-https",
+                        f"{p}.server", value=server)
+                authority = (rest if sep else server).split("/", 1)[0]
+                if "@" in authority or "?" in server or "#" in server:
+                    _deep_add(ctx, "endpoint/openconnect-server-url-parts",
+                              f"{p}.server", value=server)
+            token = ep.get("token")
+            if isinstance(token, dict):
+                tmode = token.get("mode")
+                if not tmode:
+                    _deep_add(ctx,
+                              "endpoint/openconnect-token-mode-required",
+                              f"{p}.token.mode")
+                elif str(tmode) not in ("totp", "hotp", "stoken", "oidc"):
+                    _deep_add(ctx,
+                              "endpoint/openconnect-token-mode-unknown",
+                              f"{p}.token.mode", value=tmode)
+                if token.get("secret") and token.get("secret_path"):
+                    _deep_add(ctx,
+                              "endpoint/openconnect-token-secret-conflict",
+                              f"{p}.token")
+                elif not token.get("secret") \
+                        and not token.get("secret_path"):
+                    _deep_add(ctx,
+                              "endpoint/openconnect-token-secret-required",
+                              f"{p}.token.secret")
     for i, svc in enumerate(services):
         p = f"services[{i}]"
         t = str(svc.get("type", "")).lower()
@@ -4120,6 +4144,204 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                         ctx,
                         "service/hysteria-realm-user-token-required",
                         f"{p}.users[{j}].token")
+
+
+def _prefix_family(value):
+    """4/6 for a CIDR prefix string (the '/' is required), else None."""
+    text = str(value)
+    if "/" not in text:
+        return None
+    try:
+        return ipaddress.ip_network(text, strict=False).version
+    except ValueError:
+        return None
+
+
+def _deep_openvpn(ctx, ep, p, t):
+    """OpenVPN client/server endpoint internals (v0.52.0).
+
+    Semantics from the official openvpn-client/openvpn-server pages;
+    every error shape was A/B-tested against the official sing-box
+    1.14.10 kernel check (rejected at startup), warn shapes load but
+    cannot work / are silently ignored.  Field-name drift across
+    versions is accepted either way (remote/remote_address,
+    compression/compress) so a newer valid config stays quiet.
+    """
+    client = t == "openvpn-client"
+    mode = ep.get("mode")
+    if mode and str(mode) not in ("tls", "static_key"):
+        _deep_add(ctx, "endpoint/openvpn-mode-unknown",
+                  f"{p}.mode", value=mode)
+        mode = "unknown"  # skip mode-dependent checks, no cascade
+    static = str(mode) == "static_key"
+    network = ep.get("network")
+    if network and str(network) not in ("udp", "tcp"):
+        _deep_add(ctx, "endpoint/openvpn-network-unknown",
+                  f"{p}.network", value=network)
+    topology = ep.get("topology")
+    if topology and str(topology) not in ("subnet", "p2p", "net30"):
+        _deep_add(ctx, "endpoint/openvpn-topology-unknown",
+                  f"{p}.topology", value=topology)
+    for key in ("compression", "compress"):
+        comp = ep.get(key)
+        if comp and str(comp) not in (
+                "none", "no", "lz4", "lz4-v2", "stub", "stub-v2",
+                "disabled", "off"):
+            _deep_add(ctx, "endpoint/openvpn-compression-unknown",
+                      f"{p}.{key}", value=comp)
+    addresses = _as_list(ep.get("address"))
+    families = []
+    for entry in addresses:
+        family = _prefix_family(entry)
+        if family is None:
+            _deep_add(ctx, "endpoint/openvpn-address-invalid",
+                      f"{p}.address", value=entry)
+        else:
+            families.append(family)
+    tls = ep.get("tls") if isinstance(ep.get("tls"), dict) else None
+    if static:
+        if ep.get("static_key") and ep.get("static_key_path"):
+            _deep_add(ctx, "endpoint/openvpn-static-key-conflict", p)
+        elif not ep.get("static_key") and not ep.get("static_key_path"):
+            _deep_add(ctx, "endpoint/openvpn-static-key-required",
+                      f"{p}.static_key_path")
+        direction = ep.get("key_direction")
+        if direction and str(direction) not in ("server", "client"):
+            _deep_add(ctx, "endpoint/openvpn-key-direction-unknown",
+                      f"{p}.key_direction", value=direction)
+        if tls:
+            _deep_add(ctx, "endpoint/openvpn-tls-in-static-key",
+                      f"{p}.tls")
+    if client:
+        if not ep.get("server") and not ep.get("servers"):
+            _deep_add(ctx, "endpoint/openvpn-server-required",
+                      f"{p}.server")
+        if ep.get("server") and ep.get("servers"):
+            _deep_add(ctx, "endpoint/openvpn-server-servers-conflict", p)
+        if ep.get("server") and not _port_ok(ep.get("server_port")):
+            _deep_add(ctx, "endpoint/openvpn-server-port-required",
+                      f"{p}.server_port", value=ep.get("server_port"))
+        for j, entry in enumerate(_dicts(ep.get("servers"))):
+            if not entry.get("server") \
+                    or not _port_ok(entry.get("server_port")):
+                _deep_add(ctx, "endpoint/openvpn-servers-entry-invalid",
+                          f"{p}.servers[{j}]")
+            entry_network = entry.get("network")
+            if entry_network and str(entry_network) not in ("udp", "tcp"):
+                _deep_add(ctx, "endpoint/openvpn-network-unknown",
+                          f"{p}.servers[{j}].network",
+                          value=entry_network)
+        auth_retry = ep.get("auth_retry")
+        if auth_retry and str(auth_retry) not in (
+                "none", "nointeract", "interact"):
+            _deep_add(ctx, "endpoint/openvpn-auth-retry-unknown",
+                      f"{p}.auth_retry", value=auth_retry)
+        if static:
+            if not addresses:
+                _deep_add(ctx,
+                          "endpoint/openvpn-static-address-required",
+                          f"{p}.address")
+            if 4 in families and not ep.get("peer_address"):
+                _deep_add(
+                    ctx, "endpoint/openvpn-static-peer-address-required",
+                    f"{p}.peer_address")
+            if 6 in families and not ep.get("peer_address_ipv6"):
+                _deep_add(
+                    ctx, "endpoint/openvpn-static-peer-address-required",
+                    f"{p}.peer_address_ipv6")
+            if ep.get("username") or ep.get("password"):
+                _deep_add(
+                    ctx, "endpoint/openvpn-static-username-unsupported", p)
+        elif mode is None or str(mode) == "tls":
+            if not tls:
+                _deep_add(ctx, "endpoint/openvpn-tls-required",
+                          f"{p}.tls")
+            elif not any(tls.get(k) for k in (
+                    "certificate", "certificate_path", "peer_fingerprint",
+                    "certificate_authority", "certificate_authority_path",
+                    "certificate_provider")):
+                _deep_add(ctx, "endpoint/openvpn-tls-ca-required",
+                          f"{p}.tls")
+            if ep.get("cipher"):
+                _deep_add(ctx, "endpoint/openvpn-cipher-in-tls-mode",
+                          f"{p}.cipher", value=ep.get("cipher"))
+            if bool(ep.get("username")) != bool(ep.get("password")):
+                _deep_add(
+                    ctx, "endpoint/openvpn-username-password-incomplete", p)
+    else:
+        if not addresses:
+            _deep_add(ctx, "endpoint/openvpn-server-address-required",
+                      f"{p}.address")
+        if families.count(4) > 1 or families.count(6) > 1:
+            _deep_add(ctx, "endpoint/openvpn-address-multiple-pools",
+                      f"{p}.address")
+        users = _dicts(ep.get("users"))
+        push = ep.get("push") if isinstance(ep.get("push"), dict) else {}
+        if static:
+            if users:
+                _deep_add(ctx, "endpoint/openvpn-users-in-static-key",
+                          f"{p}.users")
+            if push:
+                _deep_add(ctx, "endpoint/openvpn-push-in-static-key",
+                          f"{p}.push")
+            if 4 in families and not ep.get("peer_address"):
+                _deep_add(
+                    ctx, "endpoint/openvpn-static-peer-address-required",
+                    f"{p}.peer_address")
+            if 6 in families and not ep.get("peer_address_ipv6"):
+                _deep_add(
+                    ctx, "endpoint/openvpn-static-peer-address-required",
+                    f"{p}.peer_address_ipv6")
+            if str(network or "udp") != "tcp" and (
+                    not (ep.get("remote") or ep.get("remote_address"))
+                    or not _port_ok(ep.get("remote_port"))):
+                _deep_add(ctx, "endpoint/openvpn-static-remote-required",
+                          f"{p}.remote")
+            max_clients = ep.get("max_clients")
+            if _is_int(max_clients) and max_clients > 1:
+                _deep_add(ctx, "endpoint/openvpn-max-clients-static-key",
+                          f"{p}.max_clients", value=max_clients)
+        elif mode is None or str(mode) == "tls":
+            tls = tls or {}
+            if not tls.get("certificate_provider"):
+                if not tls.get("certificate") \
+                        and not tls.get("certificate_path"):
+                    _deep_add(
+                        ctx,
+                        "endpoint/openvpn-server-tls-certificate-required",
+                        f"{p}.tls.certificate_path")
+                if not tls.get("key") and not tls.get("key_path"):
+                    _deep_add(
+                        ctx, "endpoint/openvpn-server-tls-key-required",
+                        f"{p}.tls.key_path")
+            if (tls.get("certificate") and tls.get("certificate_path")) \
+                    or (tls.get("key") and tls.get("key_path")):
+                _deep_add(
+                    ctx, "endpoint/openvpn-server-tls-material-conflict",
+                    f"{p}.tls")
+            verify = tls.get("verify_client_certificate")
+            if verify and str(verify) not in (
+                    "require", "optional", "none"):
+                _deep_add(
+                    ctx,
+                    "endpoint/openvpn-verify-client-certificate-unknown",
+                    f"{p}.tls.verify_client_certificate", value=verify)
+            for j, user in enumerate(users):
+                if not user.get("username") or not user.get("password"):
+                    _deep_add(
+                        ctx,
+                        "endpoint/openvpn-user-credentials-incomplete",
+                        f"{p}.users[{j}]")
+        for entry in _as_list(push.get("routes")):
+            if _prefix_family(entry) is None:
+                _deep_add(ctx, "endpoint/openvpn-push-routes-invalid",
+                          f"{p}.push.routes", value=entry)
+        for entry in _as_list(push.get("dns")):
+            try:
+                ipaddress.ip_address(str(entry))
+            except ValueError:
+                _deep_add(ctx, "endpoint/openvpn-push-dns-invalid",
+                          f"{p}.push.dns", value=entry)
 
 
 def _deep_experimental(ctx, cfg, dns_servers, S):

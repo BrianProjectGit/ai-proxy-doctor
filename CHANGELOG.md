@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-21
+
+### Added: OpenVPN/OpenConnect endpoint internals
+
+- Coverage gap closed: OpenVPN client/server and OpenConnect
+  endpoints had only type/mode/flavor basics. 37 new semantic
+  checks from the official endpoint pages, each shape A/B-tested
+  against the official sing-box 1.14.10 kernel check (startup
+  rejection = error; loads-but-cannot-work = warn): server/servers
+  conflict and entry completeness, network/topology/auth_retry/
+  compression enums, tls-mode CA/certificate/key requirements and
+  content-vs-path material conflicts, static_key key/address/peer/
+  remote requirements and mode-exclusive fields (username, users,
+  push, tls object, cipher), server address-pool family limits,
+  push routes/DNS shapes, verify_client_certificate enum, and
+  OpenConnect token mode/secret requirements. Version-drift field
+  names are accepted either way (`remote`/`remote_address`,
+  `compression`/`compress`).
+- Fixed a false positive: an OpenConnect `server` without the
+  `https://` scheme is valid (the scheme is added when omitted,
+  kernel-verified), so `openconnect-server-not-https` now only
+  fires on an explicit non-HTTPS scheme; user information, queries
+  and fragments in the server value are a new error
+  (`openconnect-server-url-parts`). Registry 3,334 -> 3,371 codes;
+  878 tests. New sample
+  `singbox-openvpn-openconnect-endpoints.json` audits clean.
+
 ## [0.51.0] - 2026-12-21
 
 ### Added: mihomo listener endpoint collisions and semantics

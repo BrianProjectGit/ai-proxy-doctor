@@ -1004,6 +1004,149 @@ CASES.update({
     "endpoint/openconnect-server-required": EP(type="openconnect"),
     "endpoint/openconnect-server-not-https": EP(
         type="openconnect", server="http://server.example.com"),
+    # v0.52.0 OpenVPN/OpenConnect endpoint internals
+    "endpoint/openvpn-server-servers-conflict": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194,
+        servers=[{"server": "server.example.com", "server_port": 1194}],
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-server-port-required": EP(
+        type="openvpn-client", server="server.example.com",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-servers-entry-invalid": EP(
+        type="openvpn-client", servers=[{"server": "server.example.com"}],
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-network-unknown": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194, network="sctp",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-topology-unknown": EP(
+        type="openvpn-server", address=["10.8.0.1/24"], topology="bogus",
+        tls={"certificate_path": "s.pem", "key_path": "s.key"}),
+    "endpoint/openvpn-auth-retry-unknown": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194, auth_retry="bogus", username="u", password="p",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-compression-unknown": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194, compression="bogus",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-tls-required": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194),
+    "endpoint/openvpn-tls-ca-required": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194, tls={"server_name": "server.example.com"}),
+    "endpoint/openvpn-static-key-required": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        address=["10.8.0.2/24"], peer_address="10.8.0.1"),
+    "endpoint/openvpn-static-key-conflict": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        address=["10.8.0.2/24"], peer_address="10.8.0.1",
+        static_key=["key"], static_key_path="static.key"),
+    "endpoint/openvpn-static-address-required": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        static_key_path="static.key"),
+    "endpoint/openvpn-static-peer-address-required": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        address=["10.8.0.2/24"], static_key_path="static.key"),
+    "endpoint/openvpn-static-username-unsupported": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        address=["10.8.0.2/24"], peer_address="10.8.0.1",
+        static_key_path="static.key", username="u"),
+    "endpoint/openvpn-key-direction-unknown": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        address=["10.8.0.2/24"], peer_address="10.8.0.1",
+        static_key_path="static.key", key_direction="bogus"),
+    "endpoint/openvpn-tls-in-static-key": EP(
+        type="openvpn-client", mode="static_key",
+        server="server.example.com", server_port=1194,
+        address=["10.8.0.2/24"], peer_address="10.8.0.1",
+        static_key_path="static.key",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-cipher-in-tls-mode": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194, cipher="AES-256-GCM",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-username-password-incomplete": EP(
+        type="openvpn-client", server="server.example.com",
+        server_port=1194, username="u",
+        tls={"certificate_path": "ca.pem"}),
+    "endpoint/openvpn-server-address-required": EP(
+        type="openvpn-server",
+        tls={"certificate_path": "s.pem", "key_path": "s.key"}),
+    "endpoint/openvpn-address-multiple-pools": EP(
+        type="openvpn-server", address=["10.8.0.1/24", "10.9.0.1/24"],
+        tls={"certificate_path": "s.pem", "key_path": "s.key"}),
+    "endpoint/openvpn-address-invalid": EP(
+        type="openvpn-server", address=["10.8.0.1"],
+        tls={"certificate_path": "s.pem", "key_path": "s.key"}),
+    "endpoint/openvpn-users-in-static-key": EP(
+        type="openvpn-server", mode="static_key",
+        address=["10.8.0.1/24"], peer_address="10.8.0.2",
+        static_key_path="static.key", remote="203.0.113.10",
+        remote_port=1194, users=[{"username": "u", "password": "p"}]),
+    "endpoint/openvpn-push-in-static-key": EP(
+        type="openvpn-server", mode="static_key",
+        address=["10.8.0.1/24"], peer_address="10.8.0.2",
+        static_key_path="static.key", remote="203.0.113.10",
+        remote_port=1194, push={"dns": ["1.1.1.1"]}),
+    "endpoint/openvpn-static-remote-required": EP(
+        type="openvpn-server", mode="static_key",
+        address=["10.8.0.1/24"], peer_address="10.8.0.2",
+        static_key_path="static.key"),
+    "endpoint/openvpn-server-tls-certificate-required": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"key_path": "s.key"}),
+    "endpoint/openvpn-server-tls-key-required": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"certificate_path": "s.pem"}),
+    "endpoint/openvpn-server-tls-material-conflict": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"certificate": ["pem"], "certificate_path": "s.pem",
+             "key_path": "s.key"}),
+    "endpoint/openvpn-verify-client-certificate-unknown": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"certificate_path": "s.pem", "key_path": "s.key",
+             "verify_client_certificate": "bogus"}),
+    "endpoint/openvpn-user-credentials-incomplete": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"certificate_path": "s.pem", "key_path": "s.key"},
+        users=[{"username": "u"}]),
+    "endpoint/openvpn-max-clients-static-key": EP(
+        type="openvpn-server", mode="static_key",
+        address=["10.8.0.1/24"], peer_address="10.8.0.2",
+        static_key_path="static.key", remote="203.0.113.10",
+        remote_port=1194, max_clients=10),
+    "endpoint/openvpn-push-routes-invalid": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"certificate_path": "s.pem", "key_path": "s.key"},
+        push={"routes": ["192.168.1.0"]}),
+    "endpoint/openvpn-push-dns-invalid": EP(
+        type="openvpn-server", address=["10.8.0.1/24"],
+        tls={"certificate_path": "s.pem", "key_path": "s.key"},
+        push={"dns": ["not-an-ip"]}),
+    "endpoint/openconnect-server-url-parts": EP(
+        type="openconnect", server="https://u:p@vpn.example.com"),
+    "endpoint/openconnect-token-mode-required": EP(
+        type="openconnect", server="vpn.example.com",
+        token={"secret_path": "token.txt"}),
+    "endpoint/openconnect-token-mode-unknown": EP(
+        type="openconnect", server="vpn.example.com",
+        token={"mode": "bogus", "secret_path": "token.txt"}),
+    "endpoint/openconnect-token-secret-required": EP(
+        type="openconnect", server="vpn.example.com",
+        token={"mode": "totp"}),
+    "endpoint/openconnect-token-secret-conflict": EP(
+        type="openconnect", server="vpn.example.com",
+        token={"mode": "totp", "secret": "JBSWY3DPEHPK3PXP",
+               "secret_path": "token.txt"}),
 })
 
 

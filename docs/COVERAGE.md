@@ -224,7 +224,7 @@ schema_fields 注册表按名放行），不新增检查。
 | `ccm`/`ocm` service 字段 | JS 渲染，摘要仅确认存在/用途，字段未提取 | https://sing-box.sagernet.org/configuration/service/ccm/ 、https://sing-box.sagernet.org/configuration/service/ocm/ |
 | `masque-client`/`masque-server` endpoint 字段 | 同上 | https://sing-box.sagernet.org/configuration/endpoint/ |
 | bridge/snell/tailcat/cloudflared 每字段 | 同上，仅识别类型 | https://sing-box.sagernet.org/configuration/ |
-| OpenVPN server `push`/路由/DNS 组、OpenConnect token 等深层字段 | 字段名未完整提取，只做了基础检查 | https://sing-box.sagernet.org/configuration/endpoint/openvpn-server/ 、https://sing-box.sagernet.org/configuration/endpoint/openconnect/ |
+| OpenVPN/OpenConnect 深层字段剩余项（`push.dns_servers` 组内字段、OpenConnect `csd`/`tncc`、证书 pin 形状） | v0.52.0 已补 client/server/token/push 语义检查（官方 1.14.10 内核 A/B）；剩余子字段未逐项核实 | https://sing-box.sagernet.org/configuration/endpoint/openvpn-server/ 、https://sing-box.sagernet.org/configuration/endpoint/openconnect/ |
 | `certificate` 顶层对象、`network_namespaces` 子字段 | 未提取 | https://sing-box.sagernet.org/configuration/ |
 | DNS `rcode`/`hosts`/`dhcp`/`mdns` 子字段、predefined 载荷 | 形状未验证 | https://sing-box.sagernet.org/configuration/dns/rule_action/ |
 | `race`/`speculative` 等已清单字段的语义检查 | 语义需结合规则顺序，暂只清单 | https://sing-box.sagernet.org/configuration/dns/rule/ |

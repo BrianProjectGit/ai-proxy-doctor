@@ -2067,6 +2067,282 @@ DEFS += [
     invalid("endpoint/openconnect-server-not-https", "server",
             "an https:// URL", "https:// 开头的 URL",
             '"server": "https://server.example.com"', severity="warn"),
+    # OpenVPN / OpenConnect endpoint internals (v0.52.0): semantics from
+    # the official endpoint pages, each shape A/B-tested against the
+    # official sing-box 1.14.10 kernel check (startup rejection =
+    # error; silently ignored / runtime-only failure = warn).
+    conflict("endpoint/openvpn-server-servers-conflict", "server",
+             "servers",
+             '"servers": [{ "server": "server.example.com", '
+             '"server_port": 1194 }]', severity="error"),
+    req("endpoint/openvpn-server-port-required", "OpenVPN client",
+        "OpenVPN 客户端", "server_port", "server_port（服务器端口）",
+        '"server": "server.example.com", "server_port": 1194'),
+    note("endpoint/openvpn-servers-entry-invalid",
+         "OpenVPN servers entry is incomplete",
+         "OpenVPN servers 条目不完整",
+         "A servers entry is missing its server address or a valid "
+         "server_port; sing-box rejects the endpoint at startup.",
+         "servers 里有一条缺服务器地址或有效的 server_port，"
+         "sing-box 启动时会直接拒绝。",
+         "Give every servers entry both server and server_port.",
+         "给 servers 每条都写上 server 和 server_port。",
+         '"servers": [{ "server": "server.example.com", '
+         '"server_port": 1194 }]', severity="error"),
+    enum("endpoint/openvpn-network-unknown", "OpenVPN network",
+         "udp, tcp", '"network": "udp"'),
+    enum("endpoint/openvpn-topology-unknown", "OpenVPN topology",
+         "subnet, p2p, net30", '"topology": "subnet"'),
+    enum("endpoint/openvpn-auth-retry-unknown", "OpenVPN auth_retry",
+         "none, nointeract, interact", '"auth_retry": "none"'),
+    enum("endpoint/openvpn-compression-unknown", "OpenVPN compression",
+         "none, no, lz4, lz4-v2, stub, stub-v2, disabled, off",
+         '"compression": "none"'),
+    req("endpoint/openvpn-tls-required", "OpenVPN client (tls mode)",
+        "OpenVPN 客户端（tls 模式）", "tls", "tls（控制通道 TLS）",
+        '"tls": { "certificate_path": "ca.pem" }'),
+    note("endpoint/openvpn-tls-ca-required",
+         "OpenVPN client TLS has no CA or fingerprint",
+         "OpenVPN 客户端 TLS 没写 CA 或指纹",
+         "In tls mode the client must pin how the server certificate "
+         "is verified: tls.certificate / certificate_path (the CA) or "
+         "tls.peer_fingerprint. Without one sing-box refuses to start.",
+         "tls 模式下客户端必须写明怎么验证服务器证书："
+         "tls.certificate / certificate_path（CA）或 "
+         "tls.peer_fingerprint。都不写 sing-box 起不来。",
+         "Add the CA certificate or the server peer_fingerprint.",
+         "补上 CA 证书，或服务器的 peer_fingerprint。",
+         '"tls": { "certificate_path": "ca.pem" }', severity="error"),
+    note("endpoint/openvpn-static-key-required",
+         "OpenVPN static_key mode has no static key",
+         "OpenVPN static_key 模式没写静态密钥",
+         "static_key mode requires static_key or static_key_path; "
+         "sing-box refuses to start without one.",
+         "static_key 模式必须写 static_key 或 static_key_path，"
+         "不写 sing-box 起不来。",
+         "Add static_key_path pointing at the shared static key file.",
+         "补上 static_key_path，指向双方共用的静态密钥文件。",
+         '"static_key_path": "static.key"', severity="error"),
+    conflict("endpoint/openvpn-static-key-conflict", "static_key",
+             "static_key_path", '"static_key_path": "static.key"',
+             severity="error"),
+    req("endpoint/openvpn-static-address-required",
+        "OpenVPN client (static_key mode)",
+        "OpenVPN 客户端（static_key 模式）", "address",
+        "address（隧道内地址）", '"address": ["10.8.0.2/24"]'),
+    note("endpoint/openvpn-static-peer-address-required",
+         "OpenVPN static_key tunnel peer address is missing",
+         "OpenVPN static_key 隧道对端地址没写",
+         "In static_key mode an IPv4 address needs peer_address and "
+         "an IPv6 address needs peer_address_ipv6 (the tunnel peer / "
+         "gateway); sing-box refuses to start without it.",
+         "static_key 模式下，IPv4 address 需要 peer_address，"
+         "IPv6 address 需要 peer_address_ipv6（隧道对端/网关），"
+         "不写 sing-box 起不来。",
+         "Add peer_address (and peer_address_ipv6 for IPv6).",
+         "补上 peer_address（IPv6 再补 peer_address_ipv6）。",
+         '"peer_address": "10.8.0.1"', severity="error"),
+    note("endpoint/openvpn-static-username-unsupported",
+         "Username/password is not supported in static_key mode",
+         "static_key 模式不支持用户名/密码",
+         "username/password authentication only exists in tls mode; "
+         "setting it in static_key mode makes sing-box refuse to start.",
+         "用户名/密码认证只在 tls 模式有；在 static_key 模式写了，"
+         "sing-box 会拒绝启动。",
+         "Remove username/password, or switch to tls mode.",
+         "删掉 username/password，或改用 tls 模式。",
+         '"mode": "tls", "username": "alice"', severity="error"),
+    enum("endpoint/openvpn-key-direction-unknown",
+         "OpenVPN key_direction", "server, client",
+         '"key_direction": "client"'),
+    note("endpoint/openvpn-tls-in-static-key",
+         "tls options are not supported in static_key mode",
+         "static_key 模式不支持 tls 选项",
+         "static_key mode has no TLS control channel; a tls object "
+         "there makes sing-box refuse to start.",
+         "static_key 模式没有 TLS 控制通道；在那里写 tls 对象，"
+         "sing-box 会拒绝启动。",
+         "Remove the tls object, or switch to tls mode.",
+         "删掉 tls 对象，或改用 tls 模式。",
+         '"mode": "static_key", "static_key_path": "static.key"',
+         severity="error"),
+    note("endpoint/openvpn-cipher-in-tls-mode",
+         "cipher is only supported in static_key mode",
+         "cipher 只在 static_key 模式可用",
+         "In tls mode the data-channel ciphers are negotiated via "
+         "data_ciphers; a plain cipher field makes the client refuse "
+         "to start.",
+         "tls 模式下数据通道密码由 data_ciphers 协商；"
+         "写平铺的 cipher 会让客户端拒绝启动。",
+         "Use data_ciphers in tls mode; keep cipher for static_key.",
+         "tls 模式改用 data_ciphers；cipher 留给 static_key 模式。",
+         '"data_ciphers": ["AES-256-GCM"]', severity="error"),
+    note("endpoint/openvpn-username-password-incomplete",
+         "Only one of username/password is set",
+         "username/password 只写了一个",
+         "Username/password authentication needs both halves; with "
+         "only one set the login cannot succeed as written.",
+         "用户名/密码认证两个都要写；只写一个，按现在的写法登录不了。",
+         "Set both username and password, or remove both.",
+         "username 和 password 都写上，或都删掉。",
+         '"username": "alice", "password": "secret"',
+         severity="warn"),
+    req("endpoint/openvpn-server-address-required", "OpenVPN server",
+        "OpenVPN 服务器", "address", "address（隧道地址池）",
+        '"address": ["10.8.0.1/24"]'),
+    note("endpoint/openvpn-address-multiple-pools",
+         "OpenVPN server has multiple address pools of one family",
+         "OpenVPN 服务器同族地址池写了多个",
+         "The server supports at most one IPv4 and one IPv6 address "
+         "prefix; more of the same family makes sing-box refuse to "
+         "start.",
+         "服务器最多支持一个 IPv4 和一个 IPv6 地址前缀；"
+         "同族写多了 sing-box 会拒绝启动。",
+         "Keep one IPv4 prefix and at most one IPv6 prefix.",
+         "只保留一个 IPv4 前缀，IPv6 最多一个。",
+         '"address": ["10.8.0.1/24", "fd00::1/64"]',
+         severity="error"),
+    invalid("endpoint/openvpn-address-invalid", "OpenVPN address",
+            "a CIDR prefix like \"10.8.0.1/24\"",
+            "像 \"10.8.0.1/24\" 这样的 CIDR 前缀",
+            '"address": ["10.8.0.1/24"]'),
+    note("endpoint/openvpn-users-in-static-key",
+         "User authentication is not supported in static_key mode",
+         "static_key 模式不支持用户认证",
+         "A static_key server serves one peer with the shared key; "
+         "a users list there makes sing-box refuse to start.",
+         "static_key 服务器只用共用密钥服务一个对端；"
+         "在那里写 users 列表，sing-box 会拒绝启动。",
+         "Remove users, or switch to tls mode for user logins.",
+         "删掉 users，或改用 tls 模式做用户登录。",
+         '"mode": "tls", "users": [{ "username": "alice", '
+         '"password": "secret" }]', severity="error"),
+    note("endpoint/openvpn-push-in-static-key",
+         "Push options are not supported in static_key mode",
+         "static_key 模式不支持 push 选项",
+         "Routes/DNS can only be pushed in tls mode; push options "
+         "in static_key mode make sing-box refuse to start.",
+         "路由/DNS 只能在 tls 模式下发；static_key 模式写 push，"
+         "sing-box 会拒绝启动。",
+         "Remove push, or switch to tls mode.",
+         "删掉 push，或改用 tls 模式。",
+         '"mode": "tls", "push": { "dns": ["1.1.1.1"] }',
+         severity="error"),
+    note("endpoint/openvpn-static-remote-required",
+         "UDP static_key server needs a fixed remote peer",
+         "UDP static_key 服务器需要固定对端",
+         "A UDP static_key server only answers one fixed peer: "
+         "remote (remote_address in newer versions) and remote_port "
+         "are required, otherwise sing-box refuses to start.",
+         "UDP static_key 服务器只应答一个固定对端：必须写 remote"
+         "（新版叫 remote_address）和 remote_port，"
+         "不写 sing-box 起不来。",
+         "Add remote and remote_port of the single peer.",
+         "补上那个唯一对端的 remote 和 remote_port。",
+         '"remote": "203.0.113.10", "remote_port": 1194',
+         severity="error"),
+    note("endpoint/openvpn-server-tls-certificate-required",
+         "OpenVPN server TLS has no certificate",
+         "OpenVPN 服务器 TLS 没写证书",
+         "In tls mode the server needs tls.certificate or "
+         "tls.certificate_path; sing-box refuses to start without one.",
+         "tls 模式下服务器需要 tls.certificate 或 "
+         "tls.certificate_path，不写 sing-box 起不来。",
+         "Add the server certificate (content or path).",
+         "补上服务器证书（内容或路径）。",
+         '"tls": { "certificate_path": "server.pem", '
+         '"key_path": "server.key" }', severity="error"),
+    note("endpoint/openvpn-server-tls-key-required",
+         "OpenVPN server TLS has no private key",
+         "OpenVPN 服务器 TLS 没写私钥",
+         "In tls mode the server needs tls.key or tls.key_path; "
+         "sing-box refuses to start without one.",
+         "tls 模式下服务器需要 tls.key 或 tls.key_path，"
+         "不写 sing-box 起不来。",
+         "Add the server private key (content or path).",
+         "补上服务器私钥（内容或路径）。",
+         '"tls": { "certificate_path": "server.pem", '
+         '"key_path": "server.key" }', severity="error"),
+    note("endpoint/openvpn-server-tls-material-conflict",
+         "Certificate/key content and path are both set",
+         "证书/私钥的内容和路径同时写了",
+         "tls.certificate conflicts with tls.certificate_path, and "
+         "tls.key conflicts with tls.key_path; sing-box refuses to "
+         "start when both forms are set.",
+         "tls.certificate 和 tls.certificate_path 冲突，tls.key 和 "
+         "tls.key_path 也冲突；两种形式同时写 sing-box 会拒绝启动。",
+         "Keep only the content form or only the path form.",
+         "只保留内容形式，或只保留路径形式。",
+         '"tls": { "certificate_path": "server.pem", '
+         '"key_path": "server.key" }', severity="error"),
+    enum("endpoint/openvpn-verify-client-certificate-unknown",
+         "OpenVPN tls.verify_client_certificate",
+         "require, optional, none",
+         '"verify_client_certificate": "require"'),
+    note("endpoint/openvpn-user-credentials-incomplete",
+         "OpenVPN user is missing username or password",
+         "OpenVPN 用户缺用户名或密码",
+         "A users entry without both username and password can "
+         "never log in as written.",
+         "users 里有一条缺 username 或 password，"
+         "按现在的写法永远登录不了。",
+         "Give every user both username and password.",
+         "给每个用户都写上 username 和 password。",
+         '"users": [{ "username": "alice", "password": "secret" }]',
+         severity="warn"),
+    note("endpoint/openvpn-max-clients-static-key",
+         "max_clients above 1 has no effect in static_key mode",
+         "static_key 模式下 max_clients 大于 1 不起作用",
+         "A static_key server serves exactly one peer, so "
+         "max_clients must be 0 or 1; a larger value is silently "
+         "ignored and does not allow more clients.",
+         "static_key 服务器只服务一个对端，max_clients 只能是 0 或 1；"
+         "写得更大会被悄悄忽略，并不能多接客户端。",
+         "Remove max_clients, or use tls mode for many clients.",
+         "删掉 max_clients，或改用 tls 模式接多个客户端。",
+         '"max_clients": 1', severity="warn"),
+    invalid("endpoint/openvpn-push-routes-invalid", "push.routes",
+            "CIDR prefixes like \"192.168.1.0/24\"",
+            "像 \"192.168.1.0/24\" 这样的 CIDR 前缀",
+            '"push": { "routes": ["192.168.1.0/24"] }'),
+    invalid("endpoint/openvpn-push-dns-invalid", "push.dns",
+            "IP addresses like \"1.1.1.1\"",
+            "像 \"1.1.1.1\" 这样的 IP 地址",
+            '"push": { "dns": ["1.1.1.1"] }'),
+    note("endpoint/openconnect-server-url-parts",
+         "OpenConnect server URL has unsupported parts",
+         "OpenConnect 服务器 URL 带了不支持的部分",
+         "The server value must be an HTTPS host (scheme optional, "
+         "path allowed); URL user information, queries and fragments "
+         "are not supported and sing-box refuses to start.",
+         "server 只能是 HTTPS 主机（可以不写 scheme，可以带路径）；"
+         "URL 里的用户信息、查询串和片段都不支持，"
+         "sing-box 会拒绝启动。",
+         "Write just the host (and optional group path).",
+         "只写主机（最多再带分组路径）。",
+         '"server": "vpn.example.com/group"', severity="error"),
+    req("endpoint/openconnect-token-mode-required",
+        "OpenConnect token", "OpenConnect token", "token.mode",
+        "token.mode（令牌模式）",
+        '"token": { "mode": "totp", "secret_path": "token.txt" }'),
+    enum("endpoint/openconnect-token-mode-unknown",
+         "OpenConnect token.mode", "totp, hotp, stoken, oidc",
+         '"token": { "mode": "totp", "secret_path": "token.txt" }'),
+    note("endpoint/openconnect-token-secret-required",
+         "OpenConnect token has no secret",
+         "OpenConnect token 没写 secret",
+         "A token block needs token.secret or token.secret_path; "
+         "sing-box refuses to start without one.",
+         "token 块需要 token.secret 或 token.secret_path，"
+         "不写 sing-box 起不来。",
+         "Add secret_path pointing at the token secret file.",
+         "补上 secret_path，指向令牌密钥文件。",
+         '"token": { "mode": "totp", "secret_path": "token.txt" }',
+         severity="error"),
+    conflict("endpoint/openconnect-token-secret-conflict",
+             "token.secret", "token.secret_path",
+             '"token": { "mode": "totp", '
+             '"secret_path": "token.txt" }', severity="error"),
 ]
 
 # code -> definition (codes are unique; enforced by tests)

@@ -561,9 +561,9 @@ newer-than-sitemap fields are marked U). See `docs/COVERAGE.md`.
 | service `hysteria-realm`: listen fields, `tls`, http2 fields, `users[]{name,token}` required | list | name+token required per user | 1.14+ | V |
 | hysteria2 inbound/outbound `realm{server_url,token,realm_id,stun_servers,stun_domain_resolver,ip_version,port_mapping{enabled,timeout},http_client}` | object | server_url+realm_id required; ip_version 4\|6; outbound conflicts with server/server_port/server_ports | 1.14+ | V |
 | hysteria2 `bbr_profile`, `disable_chrome_parrot`, obfs `gecko{min_packet_size,max_packet_size}`, `hop_interval_max` | mixed | inventoried; gecko/hop checks not yet derived | 1.14+ | V/U |
-| endpoint `openvpn-client`: `mode` tls\|static_key, `server`/`servers[]`, `on_demand` | enum/string | basic checks only | 1.14+/1.15+ | V/U |
-| endpoint `openvpn-server`: listen fields, `push`, routes, `block_outside_dns` | mixed | inventoried only | 1.14+ | U |
-| endpoint `openconnect`: `server` https URL required, `flavor` anyconnect\|gp\|fortinet\|f5\|pulse\|nc, `token{mode,secret,secret_path}`, `on_demand` | enum/string | basic checks only | 1.14+/1.15+ | V/U |
+| endpoint `openvpn-client`: `mode` tls\|static_key, `server`/`servers[]`, `network`, `topology`, `auth_retry`, `compression`, `address`/`peer_address(_ipv6)`, `static_key(_path)`, `key_direction`, `tls` CA, `on_demand` | enum/string | semantic checks v0.52.0, kernel A/B 1.14.10 | 1.14+/1.15+ | V |
+| endpoint `openvpn-server`: listen fields, `address` pools, `users`, `push` routes/dns, `remote`/`remote_address`, `max_clients`, `tls` cert/key/verify, `block_outside_dns` | mixed | semantic checks v0.52.0, kernel A/B 1.14.10 | 1.14+ | V |
+| endpoint `openconnect`: `server` HTTPS host (scheme optional), `flavor` anyconnect\|gp\|fortinet\|f5\|pulse\|nc, `token{mode,secret,secret_path}`, `on_demand` | enum/string | semantic checks v0.52.0, kernel A/B 1.14.10 | 1.14+/1.15+ | V |
 | service `ccm` / `ocm`, endpoint `masque-client`/`masque-server` | - | existence confirmed, fields not extracted | newer | U |
 
 ## Schema-derived pass 2026-12-14 (official schema.json denominator)
