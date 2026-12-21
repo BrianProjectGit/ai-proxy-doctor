@@ -713,3 +713,14 @@ class NativeDriftTest(unittest.TestCase):
                 cfg, resolved, Intent(domestic_direct=False))]
             self.assertIn("intent/domestic-direct-unexpected",
                           codes, core)
+
+
+class BrowserWebrtcGuideTest(unittest.TestCase):
+    def test_desktop_guide_has_webrtc_ios_does_not(self):
+        from ai_proxy_doctor.clients import render_guide
+        for plat in ("windows", "macos", "linux"):
+            guide = render_guide(None, "mihomo", plat, None, "en")
+            self.assertIn("WebRTC host candidates", guide, plat)
+            self.assertIn("disable non-proxied", guide, plat)
+        guide = render_guide(None, "sing-box", "ios", None, "en")
+        self.assertNotIn("WebRTC host candidates", guide)

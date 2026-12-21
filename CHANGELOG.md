@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-21
+
+### Added: browser WebRTC host-candidate guide item (desktop)
+
+- Field-finding landed: WebRTC enumerates local/TUN interface
+  addresses as host candidates for pages/peers; no proxy config
+  can stop the browser, and the TUN address itself is a
+  recognisable trait. The companion guide for Windows/macOS/
+  Linux now carries the browser-side fix (Chrome WebRTC IP
+  handling policy = disable non-proxied UDP; Firefox
+  `media.peerconnection.ice.no_host`), bilingual, plus a
+  symptom->cause row. iOS/Android guides are unchanged
+  (platform-scoped, tested). Registry unchanged at 3,294
+  codes; 864 tests.
+
 ## [0.47.0] - 2026-12-21
 
 ### Fixed: intent drift false positives on native clients

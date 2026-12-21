@@ -1013,6 +1013,25 @@ _reg2("throne", "Throne", ("windows", "linux", "macos"),
 
 CLIENT_NAMES = tuple(CLIENTS)
 
+_BROWSER_WEBRTC = _s(
+    "browser-webrtc", "Browser WebRTC host candidates",
+    "浏览器 WebRTC host 候选",
+    "Chrome: WebRTC IP handling policy = disable non-proxied "
+    "UDP; Firefox: media.peerconnection.ice.no_host = true "
+    "(or disable peerconnection if calls are not needed)",
+    "Chrome：WebRTC IP 处理策略设为 disable non-proxied UDP；"
+    "Firefox：media.peerconnection.ice.no_host = true"
+    "（不需要通话可直接关 peerconnection）",
+    "WebRTC enumerates local/TUN interface addresses as host "
+    "candidates and hands them to pages/peers; the proxy config "
+    "cannot stop the browser doing this, and the TUN address "
+    "itself becomes a recognisable trait even when traffic is "
+    "captured.",
+    "WebRTC 会枚举本地/TUN 网卡地址作 host 候选交给网页/对方；"
+    "代理配置管不了浏览器这样做，即使流量被接管，TUN 地址"
+    "本身也会成为可识别特征。",
+    "leaks", "community")
+
 _PLATFORM_SETTINGS: dict[str, tuple[Setting, ...]] = {
     "ios": _IOS_NE_SETTINGS,
     "android": (
@@ -1054,6 +1073,7 @@ _PLATFORM_SETTINGS: dict[str, tuple[Setting, ...]] = {
            "Allowing on public networks exposes local proxy ports "
            "on café Wi-Fi.", "在公用网络允许，会在咖啡馆 Wi-Fi 暴露本地代理端口。",
            "exposes", "community"),
+        _BROWSER_WEBRTC,
     ),
     "macos": (
         _s("macos-system-proxy", "System proxy vs TUN/enhanced",
@@ -1062,6 +1082,7 @@ _PLATFORM_SETTINGS: dict[str, tuple[Setting, ...]] = {
            "要全接管用 TUN/增强模式",
            "System proxy misses UDP and apps ignoring proxy "
            "settings.", "系统代理漏 UDP 和不理代理设置的应用。", "leaks"),
+        _BROWSER_WEBRTC,
     ),
     "linux": (
         _s("linux-caps", "TUN privileges (root / CAP_NET_ADMIN)",
@@ -1076,6 +1097,7 @@ _PLATFORM_SETTINGS: dict[str, tuple[Setting, ...]] = {
            "把系统 DNS 指向核心的 DNS 入站",
            "Otherwise local apps resolve outside the config rules.",
            "否则本地应用在配置规则外解析。", "leaks", "community"),
+        _BROWSER_WEBRTC,
     ),
     "router": CLIENTS["openwrt"].settings,
 }
@@ -1638,6 +1660,12 @@ _TROUBLESHOOTING = (
      "Wi-Fi 正常、移动网络坏（或反过来）",
      "IPv6 prefix differences between networks; config assumes "
      "one family's routing.", "两个网络的 IPv6 前缀不同；配置只假设了一个地址族的路由。"),
+    ("WebRTC test shows local/TUN address despite tunnel",
+     "隧道开着 WebRTC 测试仍显示本地/TUN 地址",
+     "Browser host-candidate enumeration; set the browser WebRTC "
+     "IP handling policy (see checklist), config cannot fix it.",
+     "浏览器枚举 host 候选；按清单设浏览器 WebRTC IP 处理策略，"
+     "配置改不了。"),
     ("LAN devices unreachable with tunnel on",
      "开隧道后局域网设备不可达",
      "Include-all-networks on iOS, or missing private-range "
@@ -1652,6 +1680,7 @@ _TROUBLESHOOTING_PLATFORMS = (
     (),                                     # apps bypass: all
     (),                                     # DNS leak: all
     ("ios", "android"),                     # Wi-Fi vs cellular
+    ("windows", "macos", "linux"),          # browser WebRTC
     ("ios", "macos"),                       # include-all-networks / LAN
 )
 
