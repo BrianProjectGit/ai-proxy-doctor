@@ -2445,6 +2445,7 @@ TITLES.update({
     "intent/apple-direct-mismatch": "Config does not match declared intent: Apple routing differs",
     "intent/leak-guards-missing": "Config does not match declared intent: leak-guard reject rules missing",
     "intent/webrtc-blocked": "Config does not match declared intent: WebRTC allowed but STUN rejected",
+    "intent/direct-fallback-present": "Config does not match declared intent: DIRECT fallback in a fail-closed selector",
 })
 ZH.update({
     "intent/domestic-direct-missing": ("配置与声明意图不一致：缺国内直连规则", "意图声明国内站点直连，但配置里找不到 CN geosite/geoip 直连规则，国内流量可能走了代理。", "在兜底规则前加 CN 直连规则（geosite-cn/geoip-cn 或 GEOSITE,cn,DIRECT），或修改声明的意图。"),
@@ -2452,6 +2453,7 @@ ZH.update({
     "intent/apple-direct-mismatch": ("配置与声明意图不一致：Apple 路由不同", "配置里的 Apple 直连规则与意图声明的 Apple 路由不一致。", "按意图调整 Apple 直连规则，或修改意图里的 apple_via_proxy。"),
     "intent/leak-guards-missing": ("配置与声明意图不一致：缺防泄漏拒绝规则", "意图保持防泄漏加固，但配置里找不到 QUIC/STUN 拒绝规则；除非有其他机制（如 TUN 全量 UDP 捕获）覆盖，WebRTC/QUIC 可能绕过域名规则。", "在其他规则前加 QUIC/STUN 拒绝规则，或在意图里带明确确认关闭防泄漏加固。"),
     "intent/webrtc-blocked": ("配置与声明意图不一致：允许 WebRTC 但 STUN 被拒绝", "意图允许 WebRTC，但配置里有 STUN 拒绝规则，通话/游戏打洞会失败。", "删掉 STUN 拒绝规则，或在意图里去掉 allow_webrtc。"),
+    "intent/direct-fallback-present": ("配置与声明意图不一致：fail-closed 选择器里有直连兜底", "意图是断开保安全，但代理选择器/策略组里有 DIRECT 成员；节点挂了流量可能静默直连，暴露真实地址。", "从代理选择器/策略组删掉 DIRECT，或在意图里明确设 fail_closed=false 作为可用性取舍。"),
 })
 FIXES.update({
     "intent/domestic-direct-missing": "Add a CN direct rule before the catch-all, or change the declared intent.",
@@ -2459,6 +2461,7 @@ FIXES.update({
     "intent/apple-direct-mismatch": "Align the Apple direct rule with the declared apple_via_proxy intent.",
     "intent/leak-guards-missing": "Add QUIC/STUN reject rules, or disable leak guards in the intent with explicit acknowledgement.",
     "intent/webrtc-blocked": "Remove the STUN reject rule, or drop allow_webrtc from the intent.",
+    "intent/direct-fallback-present": "Remove DIRECT from proxy selectors/groups, or declare fail_closed=false in the intent.",
 })
 EXAMPLES.update({
     "intent/domestic-direct-missing": '"rule_set": ["geosite-cn"], "outbound": "direct"',
@@ -5500,7 +5503,8 @@ for _drift_code in ("intent/domestic-direct-missing",
                     "intent/domestic-direct-unexpected",
                     "intent/apple-direct-mismatch",
                     "intent/leak-guards-missing",
-                    "intent/webrtc-blocked"):
+                    "intent/webrtc-blocked",
+                    "intent/direct-fallback-present"):
     SEVERITIES.setdefault(_drift_code, "warn")
 del _drift_code
 for _ctx, _field, _suffix, _sev, *_rest in _XRAY_SPECS:

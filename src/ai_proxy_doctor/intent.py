@@ -36,10 +36,12 @@ INTENT_SCHEMA_VERSION = 1
 _INTENT_FIELDS = ("schema_version", "use", "domestic_direct",
                   "apple_via_proxy", "allow_webrtc",
                   "disable_leak_guards", "acknowledge_leak_risk",
+                  "fail_closed",
                   "server_version", "platform", "client",
                   "client_version")
 _BOOL_FIELDS = ("domestic_direct", "apple_via_proxy", "allow_webrtc",
-                "disable_leak_guards", "acknowledge_leak_risk")
+                "disable_leak_guards", "acknowledge_leak_risk",
+                "fail_closed")
 # Uses where STUN/WebRTC is load-bearing: hardened profiles reject
 # STUN ports, which breaks peer discovery for calls and some games.
 _WEBRTC_USES = ("gaming", "video-call")
@@ -61,6 +63,12 @@ class Intent:
     allow_webrtc: bool = False
     disable_leak_guards: bool = False
     acknowledge_leak_risk: bool = False
+    # Fail-closed policy groups: no DIRECT member in the proxy
+    # selector, so a dead node means no connection instead of a
+    # silent direct fallback that exposes the real address.
+    # Default on (leak-safe); turning it off is a trade-off
+    # question, not a silent default.
+    fail_closed: bool = True
     # Declared server core version (e.g. Xray "26.11.9") when known.
     # It is an intent input, not a config field: knowing it turns
     # version-conditional warnings into deterministic errors
@@ -98,6 +106,7 @@ class IntentPlan:
     platform: str | None = None
     client: str | None = None
     guide_required: bool = False
+    fail_closed: bool = True
     acknowledgements: tuple[dict, ...] = ()
     provenance: tuple[tuple[str, str], ...] = ()
 
@@ -136,6 +145,7 @@ class IntentPlan:
             "platform": self.platform,
             "client": self.client,
             "guide_required": self.guide_required,
+            "fail_closed": self.fail_closed,
             "provenance": dict(self.provenance),
         }
 
@@ -283,6 +293,12 @@ def resolve_intent(intent: Intent,
     if hardened:
         spec_notes.append(
             "QUIC (UDP/443) and STUN (UDP/3478,5349) rejected")
+    spec_notes.append(
+        "fail-closed selectors: no DIRECT fallback member, a dead "
+        "node fails instead of going direct"
+        if intent.fail_closed else
+        "DIRECT fallback allowed in selectors (availability over "
+        "fail-closed)")
     if intent.server_version:
         spec_notes.append(
             f"server version {intent.server_version} declared: "
@@ -320,6 +336,7 @@ def resolve_intent(intent: Intent,
         platform=platform, client=intent.client,
         guide_required=guide_required,
         acknowledgements=tuple(acknowledgements),
+        fail_closed=intent.fail_closed,
         provenance=tuple(sorted((provenance or {}).items())))
 
 
@@ -355,7 +372,8 @@ def parse_intent(data: object) -> Intent:
             f"use must be one of {', '.join(USES)}, got {use!r}")
     values: dict[str, bool] = {}
     for name in _BOOL_FIELDS:
-        value = data.get(name, name == "domestic_direct")
+        value = data.get(name, name in ("domestic_direct",
+                                        "fail_closed"))
         if not isinstance(value, bool):
             raise IntentError(
                 f"{name} must be true or false, got {value!r}")
@@ -388,6 +406,7 @@ def intent_to_dict(intent: Intent) -> dict:
         "allow_webrtc": intent.allow_webrtc,
         "disable_leak_guards": intent.disable_leak_guards,
         "acknowledge_leak_risk": intent.acknowledge_leak_risk,
+        "fail_closed": intent.fail_closed,
         "server_version": intent.server_version,
         "platform": intent.platform,
         "client": intent.client,
@@ -437,6 +456,11 @@ def intent_json_schema() -> dict:
             "type": "boolean", "default": False,
             "description": "Explicit acknowledgement of the "
                            "leak-guard-off consequence."},
+        "fail_closed": {
+            "type": "boolean", "default": True,
+            "description": "No DIRECT fallback in proxy "
+                           "selectors: a dead node fails closed "
+                           "instead of silently going direct."},
         "server_version": {
             "type": ["string", "null"], "default": None,
             "pattern": r"^\d+(\.\d+){1,3}$",
@@ -489,10 +513,16 @@ def intent_json_schema() -> dict:
 
 def _rule_evidence(config: object, core: str) -> dict[str, bool]:
     ev = {"cn_direct": False, "apple_direct": False,
-          "quic_reject": False, "stun_reject": False}
+          "quic_reject": False, "stun_reject": False,
+          "direct_fallback": False}
     if not isinstance(config, dict):
         return ev
     if core == "mihomo":
+        for group in config.get("proxy-groups") or []:
+            if isinstance(group, dict) and "DIRECT" in [
+                    str(m).upper() for m in
+                    group.get("proxies") or []]:
+                ev["direct_fallback"] = True
         rules = config.get("rules") or []
         for rule in rules if isinstance(rules, list) else []:
             text = str(rule).upper()
@@ -528,6 +558,12 @@ def _rule_evidence(config: object, core: str) -> dict[str, bool]:
                     ev["stun_reject"] = True
         return ev
     # sing-box (default shape)
+    for outbound in config.get("outbounds") or []:
+        if isinstance(outbound, dict) and outbound.get(
+                "type") in ("selector", "urltest") and "direct" in [
+                str(m).lower() for m in
+                outbound.get("outbounds") or []]:
+            ev["direct_fallback"] = True
     route = config.get("route") or {}
     rules = route.get("rules") or [] if isinstance(route, dict) else []
     for rule in rules if isinstance(rules, list) else []:
@@ -611,6 +647,14 @@ def audit_intent_drift(config: object, core: str,
             "Add QUIC/STUN reject rules before other rules, or "
             "disable leak guards in the intent with the explicit "
             "acknowledgement.")
+    if intent.fail_closed and ev["direct_fallback"]:
+        add("intent/direct-fallback-present",
+            "Intent is fail-closed, but a proxy selector/group "
+            "contains a DIRECT member; when nodes fail, traffic "
+            "can silently go direct and expose the real address.",
+            "Remove DIRECT from proxy selectors/groups, or set "
+            "fail_closed=false in the intent as an explicit "
+            "availability trade-off.")
     if intent.allow_webrtc and ev["stun_reject"]:
         add("intent/webrtc-blocked",
             "Intent allows WebRTC, but a STUN reject rule is "
@@ -663,6 +707,18 @@ def questions_for_intent(intent: Intent) -> list[IntentQuestion]:
             options=("allow", "keep-guards"),
             current="allow" if intent.allow_webrtc else "keep-guards",
             resolved=intent.allow_webrtc))
+    questions.append(IntentQuestion(
+        key="fail-closed",
+        question_en=("If every node is down, fail closed (no "
+                     "connection, nothing exposed) or fall back "
+                     "to direct (sites load, real address "
+                     "exposed)?"),
+        question_zh=("节点全挂时，断开保安全（连不上但不暴露）"
+                     "还是直连兜底（能打开但暴露真实地址）？"),
+        options=("fail-closed", "fallback-direct"),
+        current="fail-closed" if intent.fail_closed
+        else "fallback-direct",
+        resolved=intent.fail_closed))
     if intent.domestic_direct:
         questions.append(IntentQuestion(
             key="apple",
@@ -680,7 +736,9 @@ def questions_for_intent(intent: Intent) -> list[IntentQuestion]:
 
 
 _ANSWER_VALUES = {"webrtc": ("allow", "keep-guards"),
-                  "apple": ("proxy", "direct")}
+                  "apple": ("proxy", "direct"),
+                  "fail-closed": ("fail-closed",
+                                  "fallback-direct")}
 
 
 def apply_answers(intent: Intent, answers: object) -> Intent:
@@ -704,6 +762,8 @@ def apply_answers(intent: Intent, answers: object) -> Intent:
             updates["allow_webrtc"] = value == "allow"
         elif key == "apple":
             updates["apple_via_proxy"] = value == "proxy"
+        elif key == "fail-closed":
+            updates["fail_closed"] = value == "fail-closed"
     return replace(intent, **updates)
 
 
@@ -869,6 +929,12 @@ def explain_intent(intent: Intent, lang: str = "en") -> list[str]:
         lines.append("防泄漏加固关（已明确确认后果）" if zh else
                      "leak guards off (consequence explicitly "
                      "acknowledged)")
+    lines.append("节点全挂时断开（不直连兜底）" if zh else
+                 "fails closed when nodes are down (no direct "
+                 "fallback)") if intent.fail_closed else lines.append(
+                 "节点全挂时直连兜底（暴露真实地址）" if zh else
+                 "falls back to direct when nodes are down "
+                 "(real address exposed)")
     if plan.platform or plan.client:
         where = "/".join(x for x in (plan.platform, plan.client)
                          if x)
@@ -913,14 +979,25 @@ _FIELD_CONSEQUENCES = {
          "允许 WebRTC：真实网卡地址可能暴露给通话/游戏对方"),
         ("WebRTC blocked again by leak guards",
          "WebRTC 恢复被防泄漏加固拒绝")),
+    "fail_closed": (
+        ("selectors fail closed: no DIRECT fallback, dead nodes "
+         "mean no connection instead of silent direct",
+         "选择器改为断开保安全：无直连兜底，节点挂了就断开，"
+         "不静默直连"),
+        ("DIRECT fallback returns to selectors: dead nodes can "
+         "silently go direct and expose the real address",
+         "选择器恢复直连兜底：节点挂了可能静默直连，暴露"
+         "真实地址")),
     "disable_leak_guards": (
         ("leak guards off: QUIC/STUN no longer rejected",
          "防泄漏加固关：不再拒绝 QUIC/STUN"),
         ("leak guards back on", "防泄漏加固恢复开")),
 }
-_RISK_UP = {("allow_webrtc", True), ("disable_leak_guards", True)}
+_RISK_UP = {("allow_webrtc", True), ("disable_leak_guards", True),
+            ("fail_closed", False)}
 _RISK_DOWN = {("allow_webrtc", False),
-              ("disable_leak_guards", False)}
+              ("disable_leak_guards", False),
+              ("fail_closed", True)}
 
 
 def diff_intents(before: Intent, after: Intent) -> dict:

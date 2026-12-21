@@ -306,8 +306,9 @@ class TradeOffQATests(unittest.TestCase):
                                          allow_webrtc=True))
         self.assertTrue([q for q in qs
                          if q.key == "webrtc"][0].resolved)
-        self.assertEqual(questions_for_intent(
-            Intent(domestic_direct=False)), [])
+        self.assertEqual(
+            [q.key for q in questions_for_intent(
+                Intent(domestic_direct=False))], ["fail-closed"])
 
     def test_apply_answers_and_validation(self):
         from ai_proxy_doctor.intent import apply_answers
@@ -615,3 +616,56 @@ class IntentSchemaAndFuzzTest(unittest.TestCase):
         for junk in (None, 0, "x", [], [{}], 1.5, True):
             with self.assertRaises(IntentError):
                 parse_intent(junk)
+
+
+class FailClosedTest(unittest.TestCase):
+    def test_default_fail_closed_and_question(self):
+        from ai_proxy_doctor.intent import questions_for_intent
+        self.assertTrue(Intent().fail_closed)
+        plan = resolve_intent(Intent())
+        self.assertTrue(plan.fail_closed)
+        q = [q for q in questions_for_intent(Intent())
+             if q.key == "fail-closed"][0]
+        self.assertTrue(q.resolved)
+        self.assertEqual(q.current, "fail-closed")
+
+    def test_answers_and_diff_risk(self):
+        from ai_proxy_doctor.intent import apply_answers, diff_intents
+        intent = apply_answers(Intent(),
+                               {"fail-closed": "fallback-direct"})
+        self.assertFalse(intent.fail_closed)
+        result = diff_intents(Intent(), intent)
+        self.assertTrue(result["risk_increased"])
+        change = [c for c in result["changes"]
+                  if c["field"] == "fail_closed"][0]
+        self.assertEqual(change["risk"], "increase")
+
+    def test_drift_direct_fallback(self):
+        from ai_proxy_doctor.intent import audit_intent_drift
+        config = {"proxy-groups": [{"name": "PROXY",
+                                    "type": "select",
+                                    "proxies": ["node", "DIRECT"]}],
+                  "rules": ["GEOSITE,cn,DIRECT", "MATCH,PROXY"]}
+        codes = [f.code for f in audit_intent_drift(
+            config, "mihomo", Intent())]
+        self.assertIn("intent/direct-fallback-present", codes)
+        codes = [f.code for f in audit_intent_drift(
+            config, "mihomo", Intent(fail_closed=False))]
+        self.assertNotIn("intent/direct-fallback-present", codes)
+
+    def test_mihomo_generation_fail_closed(self):
+        from ai_proxy_doctor.generate import parse_link
+        nodes = [parse_link(LINK)]
+        text, findings = generate_and_verify(
+            nodes, core="mihomo", profile="anti-leak",
+            fail_closed=True)
+        self.assertNotIn("- DIRECT\nrules:", text)
+        group_section = text.split("proxy-groups:")[1].split(
+            "rules:")[0]
+        self.assertNotIn("DIRECT", group_section)
+        text, _ = generate_and_verify(
+            nodes, core="mihomo", profile="anti-leak",
+            fail_closed=False)
+        group_section = text.split("proxy-groups:")[1].split(
+            "rules:")[0]
+        self.assertIn("DIRECT", group_section)

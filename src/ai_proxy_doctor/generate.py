@@ -2239,7 +2239,8 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
 
 
 def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
-                   platform: str, apple_direct: bool = True) -> dict[str, Any]:
+                   platform: str, apple_direct: bool = True,
+                   fail_closed: bool = True) -> dict[str, Any]:
     split = profile in ("split", "anti-leak")
     hardened = profile in HARDENED_PROFILES
     fakeip = profile in ("split", "global", "robust", "anti-leak")
@@ -2334,7 +2335,8 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         # iOS: no strict-route, no external-controller exposure.
         config["tun"] = tun
     config["proxies"] = [_mihomo_proxy(n, t) for n, t in zip(nodes, names)]
-    members = list(names) + (["DIRECT"] if split else [])
+    members = list(names) + (["DIRECT"] if split
+                             and not fail_closed else [])
     config["proxy-groups"] = [{"name": "PROXY", "type": "select",
                                "proxies": members}]
     reject_rules = (["AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
@@ -2675,10 +2677,12 @@ def _build_singbox(nodes, names, profile, platform, apple_direct=True):
     return _singbox_config(nodes, names, profile, platform, apple_direct)
 
 
-def _build_mihomo(nodes, names, profile, platform, apple_direct=True):
+def _build_mihomo(nodes, names, profile, platform, apple_direct=True,
+                  fail_closed=True):
     if profile == "acl4ssr":
         return _mihomo_acl4ssr_config(nodes, names, platform)
-    return _mihomo_config(nodes, names, profile, platform, apple_direct)
+    return _mihomo_config(nodes, names, profile, platform,
+                          apple_direct, fail_closed)
 
 
 
@@ -3284,7 +3288,8 @@ _BUILDERS = {"sing-box": _build_singbox, "mihomo": _build_mihomo,
 def generate_config(nodes: list[Node], core: str = "sing-box",
                     profile: str = "split",
                     platform: str = "desktop",
-                    apple_direct: bool = True) -> dict[str, Any]:
+                    apple_direct: bool = True,
+                    fail_closed: bool = True) -> dict[str, Any]:
     """Build the config object for a core/profile/platform combination."""
     if core not in CORES:
         raise GenerateError(f"unknown core '{core}' "
@@ -3324,6 +3329,10 @@ def generate_config(nodes: list[Node], core: str = "sing-box",
     if core == "egern":
         return build_egern_config(nodes, _unique_names(nodes),
                                   profile, apple_direct)
+    if core == "mihomo":
+        return _build_mihomo(nodes, _unique_names(nodes), profile,
+                             _PLATFORM_CLASS.get(platform, platform),
+                             apple_direct, fail_closed)
     return _BUILDERS[core](nodes, _unique_names(nodes), profile,
                            _PLATFORM_CLASS.get(platform, platform),
                            apple_direct)
@@ -3343,6 +3352,7 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
                         platform: str = "desktop",
                         client: str | None = None,
                         apple_direct: bool = True,
+                        fail_closed: bool = True,
                         server_version: str | None = None,
                         client_version: str | None = None
                         ) -> tuple[str, list[Finding]]:
@@ -3353,7 +3363,7 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
     be emitted.
     """
     config = generate_config(nodes, core, profile, platform,
-                             apple_direct)
+                             apple_direct, fail_closed)
     if core == "mihomo":
         # Audit the rendered YAML as parsed back, so emitter bugs are
         # caught by the same loop.
@@ -4217,6 +4227,7 @@ def generate_main(argv: list[str] | None = None) -> int:
         text, findings = generate_and_verify(
             nodes, args.core, args.profile, args.platform,
             args.client, apple_direct,
+            fail_closed=(plan.fail_closed if plan else False),
             server_version=(plan.server_version if plan else None),
             client_version=intent_client_version)
     except AuditFailed as exc:

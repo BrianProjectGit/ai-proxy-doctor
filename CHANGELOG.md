@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-21
+
+### Added: fail-closed intent decision (no DIRECT fallback)
+
+- New intent field `fail_closed` (default on): proxy selectors
+  carry no DIRECT member, so dead nodes fail closed instead of
+  silently going direct and exposing the real address. It is a
+  consequence-language trade-off question (`fail-closed` answer
+  key), appears in explain/diff with explicit risk direction
+  (turning it off is risk increase), and is in the published
+  JSON Schema.
+- Generation honours it: intent/MCP generation drops DIRECT from
+  the mihomo PROXY group (sing-box selectors were already
+  fail-closed); non-intent generation is unchanged.
+- New drift check `intent/direct-fallback-present` (warn,
+  bilingual): a fail-closed intent whose config selector/group
+  still contains DIRECT. Registry 3,292 -> 3,293 codes; 861
+  tests. Fail-closed mihomo config passes the official 1.19.35
+  kernel check.
+
 ## [0.44.0] - 2026-12-21
 
 ### Added: MCP intent tools, published intent JSON Schema, fuzz proof

@@ -48,6 +48,11 @@
       "default": false,
       "description": "Explicit acknowledgement of the leak-guard-off consequence."
     },
+    "fail_closed": {
+      "type": "boolean",
+      "default": true,
+      "description": "No DIRECT fallback in proxy selectors: a dead node fails closed instead of silently going direct."
+    },
     "server_version": {
       "type": [
         "string",

@@ -724,6 +724,8 @@ def _tool_generate_config(args: dict) -> tuple[dict, bool]:
         config_text, findings = generate_and_verify(
             nodes, core=core, profile=profile, platform=platform,
             client=client, apple_direct=apple_direct,
+            fail_closed=(intent_plan.fail_closed
+                         if intent_plan else False),
             server_version=server_version,
             client_version=client_version)
     except GenerateError as exc:
