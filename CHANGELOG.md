@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-21
+
+### Fixed: Xray quicParams truth audit vs official kernel
+
+- Settles the archived external-mining candidate on xhttp/h3
+  finalmask congestion `brutal` currency, measured against the
+  official Xray 26.11.9 kernel (`run -test`, placeholder
+  configs): `brutal` itself loads fine; the defects were around
+  it. New `xray/quic-force-brutal-up-required` error:
+  `congestion: "force-brutal"` without a positive `brutalUp`
+  (missing, empty or zero) makes Xray refuse the config at load
+  ("force-brutal requires up") on inbounds, outbounds and xhttp
+  `downloadSettings` alike -- previously silent.
+- False positives fixed: `congestion`/`bbrProfile` are compared
+  case-insensitively by the kernel and `""` means unset, but drew
+  enum errors. `brutalUp`/`brutalDown` bandwidth parsing now
+  matches the kernel exactly: only `mbps`/`gbps`/`tbps` units
+  (any case, `.5`/`5.` numbers, `""` = unset) load; `kbps`/`bps`/
+  `Bps`, bare numbers and non-string values reject at load --
+  previously kbps/bare were accepted and `""`/`tbps`/`.5` were
+  flagged. `quicParams` under xhttp
+  `downloadSettings.finalmask` now reaches the field specs and
+  cross checks (it was never visited).
+  Registry 3,417 -> 3,418 codes; 1,050 tests.
+
 ## [0.61.0] - 2026-12-21
 
 ### Added: external-mining batch (upstream issues, locally reproduced)

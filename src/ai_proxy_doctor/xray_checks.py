@@ -1582,13 +1582,16 @@ FIELD_SPECS += [
      "dict", {"good": {}},
      "FinalMask item settings must be an object",
      "finalmask 条目 settings 必须是对象"),
+    # congestion/bbrProfile: kernel compares case-insensitively and
+    # "" means unset (measured, Xray 26.11.9 run -test).
     ("quicParams", "congestion", "quic-congestion-unknown", E,
-     "enum", _en(("reno", "bbr", "brutal", "force-brutal"), "bbr"),
+     "enum", _en(("reno", "bbr", "brutal", "force-brutal", ""),
+                 "bbr", ci=True),
      "quicParams congestion is not known",
      "quicParams congestion 不认识"),
     ("quicParams", "bbrProfile", "quic-bbr-profile-unknown", E,
-     "enum", _en(("conservative", "standard", "aggressive"),
-                 "standard"),
+     "enum", _en(("conservative", "standard", "aggressive", ""),
+                 "standard", ci=True),
      "quicParams bbrProfile is not known",
      "quicParams bbrProfile 不认识"),
     ("quicParams", "debug", "quic-debug-type", E, "bool",
@@ -2986,6 +2989,24 @@ CROSS_CATALOG += [
      "这个 finalmask 类型不在文档列出的该方向类型里；Xray 可能拒绝它，或它属于更新版本。",
      "对照 FinalMask 文档检查拼写（tcp：header-custom/proxy-protocol/fragment/sudoku/filter；udp：header-custom/mkcp-legacy/noise/salamander/sudoku/xdns/xicmp/realm/udphop/filter）。",
      '"finalmask": { "udp": [{ "type": "salamander", "settings": { "password": "..." } }] }'),
+    ("quic-force-brutal-up-required", E,
+     "force-brutal congestion has no positive brutalUp",
+     "force-brutal 没有正数 brutalUp",
+     "quicParams congestion force-brutal requires a positive "
+     "brutalUp; missing, empty or zero makes Xray refuse the "
+     "config at load (\"force-brutal requires up\"), on inbounds, "
+     "outbounds and xhttp downloadSettings alike. Plain brutal "
+     "has no such requirement.",
+     "Set brutalUp to your measured uplink, e.g. \"100 mbps\", or "
+     "use congestion brutal/bbr.",
+     "quicParams 的 congestion 用 force-brutal 时必须给正数 "
+     "brutalUp；缺失、空字符串或 0 会让 Xray 加载时拒绝配置"
+     "（force-brutal requires up），入站、出站和 xhttp "
+     "downloadSettings 都一样。普通 brutal 没有这个要求。",
+     "把 brutalUp 设为实测上行，如 \"100 mbps\"，或改用 "
+     "brutal/bbr。",
+     '"finalmask": { "quicParams": { "congestion": "force-brutal", '
+     '"brutalUp": "100 mbps" } }'),
     # FinalMask settings cross checks (official FinalMask page,
     # checked 2026-12-15).
     ("finalmask-filter-not-last", W, "FinalMask filter is not outermost",
@@ -3672,10 +3693,15 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
     if kind == "dict":
         return isinstance(v, dict)
     if kind == "bandwidth":
-        if _is_int(v):
-            return v >= 65535 or v == 0
+        # quicParams brutalUp/brutalDown only (sole user of this
+        # kind). Kernel-measured (Xray 26.11.9): string with an
+        # mbps/gbps/tbps unit in any case, ".5"/"5." numbers and
+        # surrounding space load; "" means unset. kbps/bps/Bps, a
+        # bare number, "1e2"/"+5" and non-string values reject.
+        if v == "":
+            return True
         return isinstance(v, str) and bool(re.fullmatch(
-            r"\d+(\.\d+)?\s*(bps|kbps|mbps|gbps|B/s|KB/s|MB/s|GB/s)?",
+            r"(\d+(\.\d*)?|\.\d+)\s*(mbps|gbps|tbps)",
             v.strip(), re.IGNORECASE))
     if kind == "stropt":
         return isinstance(v, str)
@@ -3977,6 +4003,18 @@ def _xhttp_contexts(xhttp: dict, path: str, meta):
                 if sub == "sockopt":
                     yield from _sockopt_contexts(
                         sobj, f"{dpath}.sockopt", meta)
+                if sub == "finalmask":
+                    # download quicParams gets the same field specs
+                    # and cross checks as the main stream's.
+                    qp = sobj.get("quicParams")
+                    if isinstance(qp, dict):
+                        yield ("quicParams", qp,
+                               f"{dpath}.finalmask.quicParams", meta)
+                        hop = qp.get("udpHop")
+                        if isinstance(hop, dict):
+                            yield ("quic-udphop", hop,
+                                   f"{dpath}.finalmask.quicParams"
+                                   ".udpHop", meta)
         dx = download.get("xhttpSettings")
         if isinstance(dx, dict):
             yield "xhttpSettings", dx, f"{dpath}.xhttpSettings", meta
@@ -5806,12 +5844,36 @@ def _cross_finalmask_item(sink, item, direction, index, total, side,
                 sink.cross("finalmask-noise-exp-invalid", epath)
 
 
+def _cross_quic_params(sink, contexts) -> None:
+    """force-brutal requires a positive brutalUp (kernel-measured:
+    missing/empty/zero rejects at load on every side, including
+    xhttp downloadSettings). An unparseable brutalUp is left to
+    the field-spec error so it is not reported twice."""
+    for ctx, obj, path, _meta in contexts:
+        if ctx != "quicParams":
+            continue
+        congestion = obj.get("congestion")
+        if not (isinstance(congestion, str)
+                and congestion.lower() == "force-brutal"):
+            continue
+        up = obj.get("brutalUp")
+        if up is None or up == "":
+            sink.cross("quic-force-brutal-up-required",
+                       f"{path}.brutalUp")
+        elif isinstance(up, str) and _valid("bandwidth", up, {}):
+            number = re.match(r"\s*(\d+(?:\.\d*)?|\.\d+)", up)
+            if number and float(number.group(1)) == 0:
+                sink.cross("quic-force-brutal-up-required",
+                           f"{path}.brutalUp")
+
+
 def audit_xray_extra(cfg: dict, inbounds: list,
                      outbounds: list) -> list[Finding]:
     """All inventory-driven + cross-field Xray findings."""
     sink = _ExtraSink()
     contexts = list(_iter_contexts(cfg, inbounds, outbounds))
     _run_field_specs(sink, contexts)
+    _cross_quic_params(sink, contexts)
     _cross_top(sink, cfg, inbounds, outbounds)
     dns_tag = _cross_dns(sink, cfg, inbounds)
     _cross_routing(sink, cfg, inbounds, outbounds, dns_tag)

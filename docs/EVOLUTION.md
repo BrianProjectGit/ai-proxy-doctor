@@ -1,7 +1,17 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.61.0 更新）：
-> 实际版本 v0.61.0，1,037 测试，注册表 3,417。v0.61.0 完成
+> 状态（2026-12-21 v0.62.0 更新）：
+> 实际版本 v0.62.0，1,050 测试，注册表 3,418。v0.62.0 结清
+> 归档挖掘候选 Xray finalmask quicParams brutal 时效性：
+> 官方内核 26.11.9 对照实测 brutal 本身可加载，真实缺陷在
+> 周边——force-brutal 缺正数 brutalUp 加载即拒（新增 error，
+> 含 downloadSettings）、congestion/bbrProfile 大小写与空串
+> 误报、brutalUp/Down 带宽解析与内核不一致（kbps/裸数字
+> 漏报、空串/tbps/.5 误报）、downloadSettings quicParams
+> 从未进入字段检查，见 CHANGELOG。剩余归档候选仍待更强
+> 证据/平台信号（sing-box QUIC reject 非 fail-closed、
+> mihomo ip-version 预解析、route-exclude 截断等）。
+> v0.61.0 完成
 > 外部挖掘新批次（sing-box/mihomo/Xray/Hysteria2 近三月
 > issue 只读扫描、与注册表及既往挖掘记录去重、占位符配置
 > 本地官方内核复现）：Xray dns 字符串端口、MLKEM 密钥段
