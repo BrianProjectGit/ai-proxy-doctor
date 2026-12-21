@@ -91,6 +91,11 @@ CASES = {
     "endpoint/unknown-type": EP(type="bogus"),
     "dns/unknown-server-type": SRV(type="bogus"),
     "service/unknown-type": SVC(type="bogus"),
+    "inbound/beta-only-type": I(type="tailcat"),
+    "outbound/beta-only-type": O(type="tailcat"),
+    "endpoint/beta-only-type": EP(type="ikev2-client"),
+    "dns/beta-only-type": SRV(type="ikev2"),
+    "outbound/dns-outbound-removed": O(type="dns"),
     "schema/field-type-invalid": {"certificate": {"store": 123}},
     "schema/field-enum-unknown": {"certificate": {"store": "bogus"}},
     # outbounds

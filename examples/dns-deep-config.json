@@ -69,9 +69,13 @@
         "type": "fakeip"
       },
       {
-        "rcode": "refused",
+        "predefined": {
+          "blocked.example": [
+            "0.0.0.0"
+          ]
+        },
         "tag": "dns-block",
-        "type": "rcode"
+        "type": "hosts"
       },
       {
         "predefined": {

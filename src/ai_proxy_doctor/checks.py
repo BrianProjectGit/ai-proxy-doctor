@@ -2268,14 +2268,22 @@ _KNOWN_IN = {"direct", "mixed", "socks", "http", "shadowsocks", "vmess",
              "hysteria2", "vless", "anytls", "tun", "tproxy", "redirect",
              "cloudflared", "snell", "tailcat"}
 _KNOWN_DNS = {"udp", "tcp", "tls", "https", "quic", "h3", "local", "hosts",
-              "fakeip", "dhcp", "mdns", "rcode", "tailscale", "resolved",
+              "fakeip", "dhcp", "mdns", "tailscale", "resolved",
               "openvpn", "openconnect", "ikev2"}
 _KNOWN_ENDPOINT = {"wireguard", "tailscale", "openvpn-client",
                    "openvpn-server", "openconnect", "masque-client",
                    "masque-server", "ikev2-client", "ikev2-server"}
 _KNOWN_SERVICE = {"api", "derp", "resolved", "ssm-api", "ccm", "ocm",
-                  "hysteria-realm", "observability", "oom-killer",
+                  "hysteria-realm", "oom-killer",
                   "usbip-client", "usbip-server"}
+# Types that exist only in the 1.15 beta line (official testing docs /
+# schema): the current stable kernel (1.14.10, A/B-verified) rejects
+# them as unknown, so flag them info instead of staying silent.
+_BETA_ONLY_IN = {"tailcat"}
+_BETA_ONLY_OUT = {"tailcat"}
+_BETA_ONLY_ENDPOINT = {"ikev2-client", "ikev2-server",
+                       "masque-client", "masque-server"}
+_BETA_ONLY_DNS = {"ikev2"}
 _TOP_KEYS = {"log", "dns", "ntp", "inbounds", "outbounds", "endpoints",
              "route", "experimental", "services", "certificate",
              "certificate_providers", "http_clients", "network_namespaces",
@@ -2492,6 +2500,8 @@ def _deep_outbounds(ctx, outbounds, S):
         t = str(ob.get("type", "")).lower()
         if t and t not in _KNOWN_OUT:
             _deep_add(ctx, "outbound/unknown-type", f"{p}.type", value=t)
+        if t in _BETA_ONLY_OUT:
+            _deep_add(ctx, "outbound/beta-only-type", f"{p}.type", value=t)
         if t == "hysteria2":
             _deep_realm(ctx, ob, p, outbound=True)
         if t in _SERVER_OUT:
@@ -2701,8 +2711,13 @@ def _deep_outbounds(ctx, outbounds, S):
                           value=addr or port)
         if t == "wireguard":
             _deep_add(ctx, "outbound/wireguard-outbound-deprecated", p)
-        if t in ("block", "dns"):
+        if t == "block":
             _deep_add(ctx, "outbound/block-dns-outbound-deprecated", p)
+        if t == "dns":
+            # Removed in sing-box 1.13.0: the stable kernel rejects the
+            # config at startup (A/B-verified on 1.14.10), unlike block
+            # which still loads.
+            _deep_add(ctx, "outbound/dns-outbound-removed", p)
         if t == "naive":
             cc = ob.get("quic_congestion_control")
             if cc and str(cc) not in ("bbr", "bbr2", "cubic", "reno"):
@@ -2763,6 +2778,8 @@ def _deep_inbounds(ctx, inbounds, S):
         t = str(ib.get("type", "")).lower()
         if t and t not in _KNOWN_IN:
             _deep_add(ctx, "inbound/unknown-type", f"{p}.type", value=t)
+        if t in _BETA_ONLY_IN:
+            _deep_add(ctx, "inbound/beta-only-type", f"{p}.type", value=t)
         if t == "hysteria2":
             _deep_realm(ctx, ib, p, outbound=False)
         if t != "tun":
@@ -3392,6 +3409,8 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
         t = str(srv.get("type", "")).lower()
         if t and t not in _KNOWN_DNS:
             _deep_add(ctx, "dns/unknown-server-type", f"{p}.type", value=t)
+        if t in _BETA_ONLY_DNS:
+            _deep_add(ctx, "dns/beta-only-type", f"{p}.type", value=t)
         if t in _DNS_ADDRESS_TYPES and not srv.get("server"):
             _deep_add(ctx, "dns/server-address-required", f"{p}.server")
         if t in ("https", "h3"):
@@ -3966,6 +3985,8 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
         t = str(ep.get("type", "")).lower()
         if t and t not in _KNOWN_ENDPOINT:
             _deep_add(ctx, "endpoint/unknown-type", f"{p}.type", value=t)
+        if t in _BETA_ONLY_ENDPOINT:
+            _deep_add(ctx, "endpoint/beta-only-type", f"{p}.type", value=t)
         if t == "wireguard":
             if not ep.get("address"):
                 _deep_add(ctx, "endpoint/wireguard-address-required",

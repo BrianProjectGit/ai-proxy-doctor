@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-21
+
+### Fixed: type-registry truth audit vs the official stable kernel
+
+- Every type name treated as known (inbound / outbound / endpoint /
+  service / DNS server) was probed against the official sing-box
+  1.14.10 kernel check. Five new codes and three severity
+  corrections, all kernel A/B-verified:
+  - `outbound/dns-outbound-removed` (error, new): the dns outbound
+    was removed in sing-box 1.13.0 and current kernels reject the
+    config at startup; it previously shared a warn-level
+    "deprecated" code with block, which still loads and keeps the
+    warn.
+  - `outbound/wireguard-outbound-deprecated` warn -> error: same
+    removal (1.13.0), same startup rejection; code kept stable,
+    wording updated to "removed".
+  - `service/ssm-api-servers-empty` warn -> error: empty/missing
+    `servers` crashes the stable kernel on startup (verified
+    panic on 1.14.10), it is not merely useless.
+  - Non-official types no longer pass silently: service type
+    `observability` and DNS server type `rcode` are not official
+    sing-box types (kernel: unknown type / unknown transport), so
+    they now draw the existing unknown-type warnings. The bundled
+    `examples/dns-deep-config.json` used the rcode type and was
+    corrected to a hosts server.
+  - `inbound|outbound|endpoint|dns/beta-only-type` (info, new):
+    tailcat, ikev2/masque endpoints and ikev2 DNS exist only in
+    the 1.15 beta line; the stable kernel rejects them as unknown,
+    so they now get an explicit note instead of silence. Info, not
+    error: beta cores are legitimate.
+  Registry 3,388 -> 3,393 codes; 916 tests.
+
+### Plan meta-review (ships with this version, not a version itself)
+
+- Upstream reality check: sing-box stable 1.14.10 with 1.15 still
+  in beta, mihomo 1.19.35, Xray 26.11.9 -- identical to the local
+  A/B kernels, so no client `verified_up_to` refresh this round
+  (refreshing without an upstream release would be padding).
+- docs/EVOLUTION.md status header refreshed (was stale at
+  v0.47.0) and tracks re-ranked on v0.45-v0.53 evidence:
+  correctness audits (type registry, severity calibration,
+  false-positive mining) first; upstream-release compatibility
+  second (ikev2/masque/tailcat semantics wait for 1.15 stable);
+  external mining needs a fresh batch before it yields candidates;
+  anti-leak / robustness / live / generator / client-matrix tracks
+  show diminishing returns and now require measured or external
+  evidence per version instead of rotation. Retired candidates:
+  WebRTC host-candidate guide (landed v0.48.0), scheduled
+  verified_up_to refresh (now event-driven).
+
 ## [0.53.0] - 2026-12-21
 
 ### Added: USB/IP and OOM-killer service internals

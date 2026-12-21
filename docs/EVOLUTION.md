@@ -1,21 +1,35 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 元审查更新）：实际版本 v0.47.0。intent 层
-> 已从 v1 迭代到完整闭环（schema/冲突校验、服务端版本动态
-> 严重度、platform/client 连动、drift 审计含原生客户端、
-> trade-off 问答与确认记录、九核心生成、presets+provenance、
-> explain/diff、MCP 工具、已发布 JSON Schema、fail-closed
-> 决策），外部挖掘队列已清空（tlsmirror/AmneziaWG 已落地、
-> minClientVer 主张被内核 A/B 推翻）。节奏：维护者指令
-> 持续一版接一版、动态调整计划、约每 10 版元审查；选題
-> 优先级 = 真实发现/误报修复 > 上游新版兼容 > intent 与
-> 生成闭环缺口 > COVERAGE 字段队列。下一候选：WebRTC host
-> 候选指南检查、Xray masque/xhttp 内部、客户端矩阵
-> verified_up_to 刷新。
+> 状态（2026-12-21 v0.54.0 元审查更新，距 v0.44.0 约 10 版）：
+> 实际版本 v0.54.0，916 测试，注册表 3,393。上游核实（官方
+> 发布页）：sing-box 稳定 1.14.10、1.15 仍 beta（beta.3/4）；
+> mihomo 1.19.35；Xray 26.11.9——与本地 A/B 内核一致，无新
+> 稳定版，故本轮不刷新客户端 verified_up_to（无新版可刷，
+> 硬刷即凑数）。v0.45–v0.53 回顾：intent 漂移误报修复、
+> WebRTC 指南、Xray fragment/noises 与 sockopt 内部、mihomo
+> listener 碰撞、OpenVPN/OpenConnect 与 USB/IP/OOM service
+> 语义——收益主要来自「已识别类型/字段无语义检查」与「误报
+> 修复」，不是新增覆盖面。轨道重排（证据驱动）：
+> 1. **正确性审计升第一**：类型注册表、严重度校准、误报
+>    挖掘——v0.54.0 全类型 kernel 探测即证明静默放行与
+>    严重度低估仍存在，这类修复价值高于新检查数量。
+> 2. **上游新版兼容**：等 sing-box 1.15 稳定后做 ikev2/
+>    masque/tailcat 语义（现只有 beta-only info 标记）；
+>    mihomo/Xray 有新版再 diff。
+> 3. **外部挖掘**：队列已空，需新一轮挖掘才有候选；挖掘
+>    本身不算版本，落地检查才算。
+> 4. **防泄漏/协议形态/live/生成器**：边际收益递减中——
+>    主要向量已覆盖，新版本须有实测或外部证据，不为凑
+>    轨道轮换而加检查。客户端矩阵同理：无上游新版不刷。
+> 退役候选：「WebRTC host 候选指南」（v0.48.0 已落地）、
+> 「Xray masque/xhttp 内部」（xhttp 已深、masque 等上游
+> 形态稳定）、「verified_up_to 定期刷新」（改为事件驱动）。
+> 选题优先级不变：真实发现/误报修复 > 上游新版兼容 >
+> intent 与生成闭环缺口 > COVERAGE 字段队列。
 >
 > **维护顺序（2026-12-15 维护者指令）**：9 个核心、42 个客户端
 > 按使用量分层维护，顺序从最多人使用的开始——见
-> [PRIORITY.md](PRIORITY.md)。每日进化选題先看 Tier 1
+> [PRIORITY.md](PRIORITY.md)。每日进化选题先看 Tier 1
 > （Xray/sing-box/mihomo/Hysteria2/QX 引擎 + 主流客户端）有无
 > 上游新版/新字段/误报，有则优先；Tier 2 维持，Tier 3 只监控。
 > 分层每季度重跑数据复核。

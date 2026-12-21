@@ -164,7 +164,7 @@ DEFS: list[Def] = [
          "masque-client/masque-server/ikev2-client/ikev2-server",
          '"type": "wireguard"', severity="warn"),
     enum("dns/unknown-server-type", "DNS server type",
-         "udp/tcp/tls/https/quic/h3/local/hosts/fakeip/dhcp/mdns/rcode/"
+         "udp/tcp/tls/https/quic/h3/local/hosts/fakeip/dhcp/mdns/"
          "tailscale/resolved/openvpn/openconnect/ikev2",
          '"type": "https"', severity="warn"),
     enum("service/unknown-type", "service type",
@@ -406,14 +406,71 @@ DEFS: list[Def] = [
     invalid("outbound/direct-override-invalid", "direct override_address/port",
             "an IP address and a port 1-65535", "IP 地址和 1-65535 的端口",
             '"override_address": "1.1.1.1", "override_port": 53'),
-    deprecated("outbound/wireguard-outbound-deprecated", "WireGuard outbound",
-               "a WireGuard endpoint under \"endpoints\"",
-               "endpoints 里的 WireGuard endpoint",
-               '"endpoints": [{ "type": "wireguard", "tag": "wg" }]'),
-    deprecated("outbound/block-dns-outbound-deprecated", "block/dns outbound",
-               "a route rule action (reject / hijack-dns)",
-               "路由规则动作（reject / hijack-dns）",
+    raw("outbound/wireguard-outbound-deprecated", "error",
+        "WireGuard outbound was removed", "WireGuard 出站已被删除",
+        "The WireGuard outbound was deprecated in sing-box 1.11.0 and "
+        "removed in 1.13.0; current kernels reject this config at "
+        "startup.",
+        "WireGuard 出站在 sing-box 1.11.0 已过时、1.13.0 已删除；"
+        "现在的内核会直接拒绝启动这份配置。",
+        "Move it to a WireGuard endpoint under \"endpoints\".",
+        "把它改成 endpoints 里的 WireGuard endpoint。",
+        '"endpoints": [{ "type": "wireguard", "tag": "wg" }]'),
+    deprecated("outbound/block-dns-outbound-deprecated", "block outbound",
+               "a route rule action (reject)",
+               "路由规则动作（reject）",
                '{ "action": "reject" }'),
+    raw("outbound/dns-outbound-removed", "error",
+        "dns outbound was removed", "dns 出站已被删除",
+        "The dns outbound was deprecated in sing-box 1.11.0 and removed "
+        "in 1.13.0; current kernels reject this config at startup. "
+        "(The block outbound still loads; only dns was removed.)",
+        "dns 出站在 sing-box 1.11.0 已过时、1.13.0 已删除；现在的"
+        "内核会直接拒绝启动这份配置。（block 出站还能用，只有 dns "
+        "被删。）",
+        "Use a route rule action (hijack-dns) instead.",
+        "改用路由规则动作 hijack-dns。",
+        '{ "action": "hijack-dns" }'),
+    note("inbound/beta-only-type", "Inbound type needs a beta core",
+         "入站类型需要 beta 版内核",
+         "Inbound type '{value}' exists only in the sing-box 1.15 beta "
+         "line; the current stable kernel rejects it as an unknown "
+         "type at startup.",
+         "入站类型「{value}」只在 sing-box 1.15 beta 版里有；现在的"
+         "稳定版内核会把它当未知类型，启动时直接报错。",
+         "Run a 1.15 beta core for this config, or pick a stable type.",
+         "这份配置要用 1.15 beta 内核跑，或换成稳定版有的类型。",
+         '"type": "mixed"', severity="info"),
+    note("outbound/beta-only-type", "Outbound type needs a beta core",
+         "出站类型需要 beta 版内核",
+         "Outbound type '{value}' exists only in the sing-box 1.15 beta "
+         "line; the current stable kernel rejects it as an unknown "
+         "type at startup.",
+         "出站类型「{value}」只在 sing-box 1.15 beta 版里有；现在的"
+         "稳定版内核会把它当未知类型，启动时直接报错。",
+         "Run a 1.15 beta core for this config, or pick a stable type.",
+         "这份配置要用 1.15 beta 内核跑，或换成稳定版有的类型。",
+         '"type": "vless"', severity="info"),
+    note("endpoint/beta-only-type", "Endpoint type needs a beta core",
+         "endpoint 类型需要 beta 版内核",
+         "Endpoint type '{value}' exists only in the sing-box 1.15 beta "
+         "line; the current stable kernel rejects it as an unknown "
+         "type at startup.",
+         "endpoint 类型「{value}」只在 sing-box 1.15 beta 版里有；"
+         "现在的稳定版内核会把它当未知类型，启动时直接报错。",
+         "Run a 1.15 beta core for this config, or pick a stable type.",
+         "这份配置要用 1.15 beta 内核跑，或换成稳定版有的类型。",
+         '"type": "wireguard"', severity="info"),
+    note("dns/beta-only-type", "DNS server type needs a beta core",
+         "DNS 服务器类型需要 beta 版内核",
+         "DNS server type '{value}' exists only in the sing-box 1.15 "
+         "beta line; the current stable kernel rejects it as an "
+         "unknown transport type at startup.",
+         "DNS 服务器类型「{value}」只在 sing-box 1.15 beta 版里有；"
+         "现在的稳定版内核会把它当未知传输类型，启动时直接报错。",
+         "Run a 1.15 beta core for this config, or pick a stable type.",
+         "这份配置要用 1.15 beta 内核跑，或换成稳定版有的类型。",
+         '"type": "https"', severity="info"),
     enum("outbound/naive-quic-congestion-unknown",
          "Naive quic_congestion_control", "bbr, bbr2, cubic or reno",
          '"quic_congestion_control": "bbr"'),
@@ -1574,11 +1631,16 @@ DEFS += [
              '"mesh_psk_file": "mesh-psk.txt"'),
     note("service/ssm-api-servers-empty", "SSM API manages no servers",
          "SSM API 没管理任何服务器",
-         "servers is empty, so the SSM API has nothing to manage.",
-         "servers 是空的，SSM API 没什么可管理的。",
-         "Map an endpoint path to a managed Shadowsocks inbound tag.",
-         "把一个路径映射到 managed 的 Shadowsocks 入站 tag。",
-         '"servers": { "/": "ss-in" }', severity="warn"),
+         "servers is empty or missing. The current stable kernel does "
+         "not just ignore this: it crashes on startup (verified on "
+         "sing-box 1.14.10).",
+         "servers 是空的或没写。现在的稳定版内核不会忽略它，而是"
+         "启动时直接崩溃（已在 sing-box 1.14.10 实测）。",
+         "Map an endpoint path to a managed Shadowsocks inbound tag, "
+         "or remove the ssm-api service.",
+         "把一个路径映射到 managed 的 Shadowsocks 入站 tag，或删掉 "
+         "ssm-api 服务。",
+         '"servers": { "/": "ss-in" }', severity="error"),
     note("service/ssm-api-server-undefined",
          "SSM API server inbound does not exist",
          "SSM API 的服务器入站不存在",
