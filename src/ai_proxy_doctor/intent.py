@@ -23,7 +23,10 @@ goes through the full doctor audit and is emitted only at 0 errors.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+
+_VERSION_RE = re.compile(r"^\d+(\.\d+){1,3}$")
 
 USES = ("general", "browsing", "gaming", "video-call")
 INTENT_SCHEMA_VERSION = 1
@@ -32,7 +35,8 @@ INTENT_SCHEMA_VERSION = 1
 # otherwise produce a config for a different intent than declared.
 _INTENT_FIELDS = ("schema_version", "use", "domestic_direct",
                   "apple_via_proxy", "allow_webrtc",
-                  "disable_leak_guards", "acknowledge_leak_risk")
+                  "disable_leak_guards", "acknowledge_leak_risk",
+                  "server_version")
 _BOOL_FIELDS = ("domestic_direct", "apple_via_proxy", "allow_webrtc",
                 "disable_leak_guards", "acknowledge_leak_risk")
 # Uses where STUN/WebRTC is load-bearing: hardened profiles reject
@@ -55,6 +59,11 @@ class Intent:
     allow_webrtc: bool = False
     disable_leak_guards: bool = False
     acknowledge_leak_risk: bool = False
+    # Declared server core version (e.g. Xray "26.11.9") when known.
+    # It is an intent input, not a config field: knowing it turns
+    # version-conditional warnings into deterministic errors
+    # (REALITY MLKEM share required since Xray 26.9.8).
+    server_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +84,7 @@ class IntentPlan:
     spec_notes: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
     trade_offs: tuple[TradeOff, ...] = field(default_factory=tuple)
+    server_version: str | None = None
 
     def summary_lines(self, lang: str = "en") -> list[str]:
         zh = lang == "zh"
@@ -97,6 +107,11 @@ class IntentPlan:
 def resolve_intent(intent: Intent) -> IntentPlan:
     """Derive the professional spec from intent by rule (no templates
     per platform x use; platform stays an explicit generator input)."""
+    if intent.server_version is not None and not _VERSION_RE.match(
+            intent.server_version):
+        raise IntentError(
+            f"server_version must look like '26.11.9', got "
+            f"{intent.server_version!r}")
     if intent.use not in USES:
         raise IntentError(
             f"unknown use '{intent.use}' (expected {', '.join(USES)})")
@@ -191,6 +206,12 @@ def resolve_intent(intent: Intent) -> IntentPlan:
     if hardened:
         spec_notes.append(
             "QUIC (UDP/443) and STUN (UDP/3478,5349) rejected")
+    if intent.server_version:
+        spec_notes.append(
+            f"server version {intent.server_version} declared: "
+            "version-conditional checks use deterministic severity "
+            "(REALITY MLKEM share is an error, not a warning, "
+            "against Xray >= 26.9.8)")
     return IntentPlan(
         profile=profile,
         apple_direct=not (intent.apple_via_proxy
@@ -198,7 +219,8 @@ def resolve_intent(intent: Intent) -> IntentPlan:
         hardened=hardened,
         spec_notes=tuple(spec_notes),
         warnings=tuple(warnings),
-        trade_offs=tuple(trade_offs))
+        trade_offs=tuple(trade_offs),
+        server_version=intent.server_version)
 
 
 def parse_intent(data: object) -> Intent:
@@ -238,7 +260,14 @@ def parse_intent(data: object) -> Intent:
             raise IntentError(
                 f"{name} must be true or false, got {value!r}")
         values[name] = value
-    return Intent(use=use, **values)
+    server_version = data.get("server_version")
+    if server_version is not None and (
+            not isinstance(server_version, str)
+            or not _VERSION_RE.match(server_version)):
+        raise IntentError(
+            f"server_version must look like '26.11.9', got "
+            f"{server_version!r}")
+    return Intent(use=use, server_version=server_version, **values)
 
 
 def intent_to_dict(intent: Intent) -> dict:
@@ -252,4 +281,5 @@ def intent_to_dict(intent: Intent) -> dict:
         "allow_webrtc": intent.allow_webrtc,
         "disable_leak_guards": intent.disable_leak_guards,
         "acknowledge_leak_risk": intent.acknowledge_leak_risk,
+        "server_version": intent.server_version,
     }

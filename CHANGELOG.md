@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-21
+
+### Added: declared server version makes MLKEM severity deterministic
+
+- Intent gains `server_version` (JSON schema field, CLI
+  `--intent-server-version`; check gains `--server-version`). It is
+  a declared input about the server the config connects to, never
+  read from the config itself.
+- With a declared Xray >= 26.9.8, the REALITY MLKEM findings
+  upgrade: `mihomo/reality-mlkem-not-enabled`,
+  `mihomo/reality-mlkem-fingerprint` and
+  `xray/reality-mlkem-fingerprint` warn -> error (the server
+  rejects such ClientHellos deterministically; measured locally
+  against the official 26.11.9 kernel on 2026-12-18), and
+  `outbound/reality-mlkem-upstream` info -> warn (patched forks
+  exist, so error would blame the config for the build). Unknown
+  or older server versions keep the previous severities; nothing
+  is ever downgraded.
+- Generation fails closed: an intent declaring a new server with
+  a node lacking the MLKEM share emits nothing instead of a config
+  that cannot connect.
+- Registry unchanged at 3,287 codes; 826 tests. Official kernel
+  checks pass for intent-generated sing-box/mihomo/Xray configs.
+
 ## [0.36.0] - 2026-12-21
 
 ### Added: versioned JSON intent schema with strict parsing

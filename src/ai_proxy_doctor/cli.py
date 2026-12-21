@@ -94,6 +94,15 @@ def build_parser() -> argparse.ArgumentParser:
              "verified client knowledge base (client/kb-stale)",
     )
     parser.add_argument(
+        "--server-version",
+        default=None,
+        metavar="VER",
+        help="declared server core version the config connects to "
+             "(e.g. Xray 26.11.9): version-conditional warnings "
+             "become deterministic errors (REALITY MLKEM share "
+             "required since Xray 26.9.8)",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="emit findings as JSON (for CI / tooling)",
@@ -824,7 +833,8 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"ai-proxy-doctor: {error}", file=sys.stderr)
         return 2
 
-    findings = audit_config(config, core=resolved_core)
+    findings = audit_config(config, core=resolved_core,
+                            server_version=args.server_version)
     if getattr(args, "platform", None) or getattr(args, "client", None):
         from .clients import audit_client
         findings = findings + audit_client(

@@ -3300,7 +3300,9 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
                         profile: str = "split",
                         platform: str = "desktop",
                         client: str | None = None,
-                        apple_direct: bool = True) -> tuple[str, list[Finding]]:
+                        apple_direct: bool = True,
+                        server_version: str | None = None
+                        ) -> tuple[str, list[Finding]]:
     """Generate, audit with the doctor, and return (text, findings).
 
     Raises AuditFailed when the audit reports any error: a generated
@@ -3318,9 +3320,11 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
         except ValueError as exc:
             raise GenerateError(f"generated YAML did not re-parse: {exc}") \
                 from None
-        findings = audit_config(parsed, core=core)
+        findings = audit_config(parsed, core=core,
+                                server_version=server_version)
     else:
-        findings = audit_config(config, core=core)
+        findings = audit_config(config, core=core,
+                                server_version=server_version)
     if client or platform not in ("desktop",):
         from .clients import audit_client
         findings = findings + audit_client(
@@ -3767,6 +3771,11 @@ def build_generate_server_parser() -> argparse.ArgumentParser:
     parser.add_argument("--client-output", metavar="FILE",
                         help="write the client share link to FILE "
                              "(mode 0600, atomic, .bak kept)")
+    parser.add_argument("--intent-server-version", default=None,
+                        metavar="VER",
+                        help="intent: declared server core version "
+                             "(e.g. 26.11.9); version-conditional "
+                             "checks become deterministic errors")
     parser.add_argument("--intent-file", default=None, metavar="FILE",
                         help="intent layer: versioned JSON intent "
                              "document (schema_version 1; unknown "
@@ -3950,6 +3959,11 @@ def build_generate_parser() -> argparse.ArgumentParser:
                         action="store_true",
                         help="confirm you accept the leak consequence "
                              "of --intent-disable-leak-guards")
+    parser.add_argument("--intent-server-version", default=None,
+                        metavar="VER",
+                        help="intent: declared server core version "
+                             "(e.g. 26.11.9); version-conditional "
+                             "checks become deterministic errors")
     parser.add_argument("--intent-file", default=None, metavar="FILE",
                         help="intent layer: versioned JSON intent "
                              "document (schema_version 1; unknown "
@@ -4003,7 +4017,8 @@ def generate_main(argv: list[str] | None = None) -> int:
                  or args.intent_apple_via_proxy
                  or args.intent_allow_webrtc
                  or args.intent_disable_leak_guards
-                 or args.intent_acknowledge_leak_risk)
+                 or args.intent_acknowledge_leak_risk
+                 or args.intent_server_version)
     doc_mode = bool(args.intent_file or args.intent_json)
     if doc_mode and flag_mode:
         print("ai-proxy-doctor generate: --intent-file/--intent-json "
@@ -4016,6 +4031,7 @@ def generate_main(argv: list[str] | None = None) -> int:
         return 2
     intent_mode = flag_mode or doc_mode
     apple_direct = True
+    plan = None
     if intent_mode:
         from .intent import INTENT_CORES, Intent, IntentError, \
             parse_intent, resolve_intent
@@ -4042,7 +4058,8 @@ def generate_main(argv: list[str] | None = None) -> int:
                     allow_webrtc=args.intent_allow_webrtc,
                     disable_leak_guards=args.intent_disable_leak_guards,
                     acknowledge_leak_risk=(
-                        args.intent_acknowledge_leak_risk))
+                        args.intent_acknowledge_leak_risk),
+                    server_version=args.intent_server_version)
             plan = resolve_intent(intent)
         except (IntentError, ValueError, OSError) as exc:
             print(f"ai-proxy-doctor generate: bad intent: {exc}",
@@ -4056,9 +4073,10 @@ def generate_main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
     try:
         nodes = load_nodes(args.source)
-        text, findings = generate_and_verify(nodes, args.core, args.profile,
-                                             args.platform, args.client,
-                                             apple_direct)
+        text, findings = generate_and_verify(
+            nodes, args.core, args.profile, args.platform,
+            args.client, apple_direct,
+            server_version=(plan.server_version if plan else None))
     except AuditFailed as exc:
         print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
         for finding in exc.findings:

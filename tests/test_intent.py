@@ -147,3 +147,58 @@ class IntentSchemaTests(unittest.TestCase):
                                 "--intent-json", "{}",
                                 "--intent-use", "gaming"])
         self.assertEqual(rc, 2)
+
+
+class ServerVersionSeverityTests(unittest.TestCase):
+    MIHOMO = {"proxies": [{"name": "n", "type": "vless",
+                           "server": "node.example.com", "port": 443,
+                           "uuid": "11111111-2222-3333-4444-"
+                                   "555555555555",
+                           "tls": True, "servername": "www.example.com",
+                           "reality-opts": {
+                               "public-key": "A" * 43,
+                               "short-id": "abcd"}}],
+              "rules": ["MATCH,DIRECT"]}
+
+    def _sev(self, findings, code):
+        return [f.severity.name for f in findings if f.code == code]
+
+    def test_mlkem_warn_without_version_error_with_new_server(self):
+        from ai_proxy_doctor.checks import audit_config
+        base = audit_config(self.MIHOMO, core="mihomo")
+        self.assertEqual(
+            self._sev(base, "mihomo/reality-mlkem-not-enabled"),
+            ["WARN"])
+        new = audit_config(self.MIHOMO, core="mihomo",
+                           server_version="26.11.9")
+        self.assertEqual(
+            self._sev(new, "mihomo/reality-mlkem-not-enabled"),
+            ["ERROR"])
+        old = audit_config(self.MIHOMO, core="mihomo",
+                           server_version="26.9.7")
+        self.assertEqual(
+            self._sev(old, "mihomo/reality-mlkem-not-enabled"),
+            ["WARN"])
+
+    def test_intent_carries_server_version(self):
+        from ai_proxy_doctor.intent import parse_intent
+        intent = parse_intent({"server_version": "26.11.9"})
+        self.assertEqual(resolve_intent(intent).server_version,
+                         "26.11.9")
+        with self.assertRaises(IntentError):
+            parse_intent({"server_version": "latest"})
+        with self.assertRaises(IntentError):
+            resolve_intent(Intent(server_version="26.x"))
+
+    def test_generate_fails_closed_when_node_lacks_mlkem(self):
+        from ai_proxy_doctor.generate import AuditFailed
+        nodes = [parse_link(LINK.replace(
+            "flow=xtls-rprx-vision",
+            "flow=xtls-rprx-vision&support-x25519mlkem768=false"))]
+        with self.assertRaises(AuditFailed):
+            generate_and_verify(nodes, "mihomo", "anti-leak", "windows",
+                                server_version="26.11.9")
+        # Same node, old/unknown server: warning only, emitted.
+        text, _ = generate_and_verify(nodes, "mihomo", "anti-leak",
+                                      "windows")
+        self.assertTrue(text)

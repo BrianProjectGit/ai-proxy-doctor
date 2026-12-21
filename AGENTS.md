@@ -47,6 +47,7 @@ ai-proxy-doctor generate --from "vless://..." --core sing-box --profile split --
 ai-proxy-doctor generate --from https://example.com/sub --core mihomo --profile split --platform desktop
 ai-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o config.yaml
 ai-proxy-doctor generate --from "vless://..." --core sing-box --platform ios --intent-use video-call --intent-apple-via-proxy -o config.json  # intent layer: profile derived by rule, plan + trade-offs on stderr
+ai-proxy-doctor --server-version 26.11.9 config.yaml  # declared server version: MLKEM warning becomes error
 ai-proxy-doctor generate --from "vless://..." --intent-json '{"schema_version":1,"use":"video-call"}' -o config.json  # versioned JSON intent; unknown fields/types are errors, never coerced
 ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ```

@@ -1050,12 +1050,69 @@ _DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)(ms|s|m|h|d)$")
 _DURATION_MULT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
-def audit_config(config: Any, core: str = "auto") -> list[Finding]:
+# REALITY MLKEM: Xray servers >= 26.9.8 reject ClientHellos without
+# the X25519MLKEM768 share (measured locally 2026-12-18 against the
+# official 26.11.9 kernel: no share -> handshake refused, with share
+# -> accepted). Without a declared server version that is a warning;
+# with one, it is deterministic and upgrades. The sing-box upstream
+# case only upgrades to warn: patched forks exist and no config
+# field controls it, so error would blame the config for the build.
+_MLKEM_ERROR_CODES = frozenset({
+    "mihomo/reality-mlkem-not-enabled",
+    "mihomo/reality-mlkem-fingerprint",
+    "xray/reality-mlkem-fingerprint",
+})
+_MLKEM_WARN_CODES = frozenset({"outbound/reality-mlkem-upstream"})
+_MLKEM_REQUIRED_SINCE = (26, 9, 8)
+
+
+def _version_tuple(version: str | None) -> tuple[int, ...] | None:
+    if not version:
+        return None
+    try:
+        return tuple(int(part) for part in str(version).split("."))
+    except ValueError:
+        return None
+
+
+def _apply_server_version(findings: list[Finding],
+                          server_version: str | None) -> list[Finding]:
+    parsed = _version_tuple(server_version)
+    if parsed is None or parsed < _MLKEM_REQUIRED_SINCE:
+        return findings
+    from dataclasses import replace
+    out = []
+    for f in findings:
+        if f.code in _MLKEM_ERROR_CODES and f.severity is Severity.WARN:
+            f = replace(
+                f, severity=Severity.ERROR,
+                message=f.message + f" Declared server version "
+                f"{server_version} (>= 26.9.8) rejects this hello "
+                f"deterministically, so this is an error, not a "
+                f"warning.")
+        elif f.code in _MLKEM_WARN_CODES and f.severity is Severity.INFO:
+            f = replace(
+                f, severity=Severity.WARN,
+                message=f.message + f" Declared server version "
+                f"{server_version} (>= 26.9.8) makes this the "
+                f"likely connection failure, not a remote "
+                f"possibility.")
+        out.append(f)
+    return out
+
+
+def audit_config(config: Any, core: str = "auto",
+                 server_version: str | None = None) -> list[Finding]:
     """Audit, de-duplicating exact duplicate findings (same code,
-    path and message from overlapping check groups)."""
+    path and message from overlapping check groups).
+
+    ``server_version`` is a declared intent input (the server core
+    version the config will connect to); it only ever upgrades
+    version-conditional severities, never downgrades."""
     seen: set[tuple] = set()
     out: list[Finding] = []
-    for finding in _audit_config_impl(config, core):
+    for finding in _apply_server_version(
+            _audit_config_impl(config, core), server_version):
         key = (finding.code, finding.path, finding.message)
         if key not in seen:
             seen.add(key)
