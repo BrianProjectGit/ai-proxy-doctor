@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-21
+
+### Fixed: Hysteria2 / TUIC enum-registry truth audit vs official kernels
+
+- The v0.54.0/v0.55.0 method applied to the remaining cores with
+  official binaries: every enum value treated as merely unknown
+  was probed against Hysteria2 2.14.1 (server load and client
+  initialise; release digest verified) and the TUIC reference
+  client/server 1.0.0 (published sha256sums verified), placeholder
+  configs only. Twelve severity corrections warn -> error, two
+  false-positive fixes, no new codes:
+  - Hysteria2 rejects at startup: unknown `resolver.type`,
+    `congestion.type`, `congestion.bbrProfile` (when BBR applies),
+    `tls.sniGuard`, `acme.ca`, `acme.type`,
+    `outbounds[].direct.mode`, client `transport.type`, and
+    bandwidth values that are not an integer plus unit — bare
+    numbers (`100`, `"100"`) and decimals (`"1.5 gbps"`) are
+    rejected, `"0 mbps"` loads. The matching codes
+    (`hysteria2/resolver-type-unknown`,
+    `hysteria2/congestion-type-unknown`,
+    `hysteria2/congestion-bbr-profile-unknown`,
+    `hysteria2/tls-sni-guard-unknown`, `hysteria2/acme-ca-unknown`,
+    `hysteria2/acme-type-unknown`,
+    `hysteria2/outbound-direct-mode-unknown`,
+    `hysteria2/transport-type-unknown`,
+    `hysteria2/bandwidth-invalid`) are now errors.
+  - TUIC reference rejects at startup: unknown
+    `congestion_control`, `udp_relay_mode` and `log_level`
+    (`tuic/congestion-unknown`, `tuic/udp-relay-mode-unknown`,
+    `tuic/log-level-unknown` now errors).
+  - False positives fixed: enum values are case-insensitive in
+    both cores, but `direct.mode: AUTO` drew a finding; and with
+    `congestion.type: reno` the BBR profile is ignored entirely
+    (even a bogus value loads), so it now draws the info note
+    instead of the unknown-profile finding.
+  - Kept warn on measured evidence: Hysteria2 `realm.ipMode` with
+    a bogus value loads (silently defaulted), unknown top-level
+    keys load; TUIC unknown fields are rejected by the reference
+    core but the code stays warn because fork/panel spellings
+    exist — its wording no longer claims the key is ignored.
+  Registry unchanged at 3,401 codes; 951 tests.
+
 ## [0.56.0] - 2026-12-21
 
 ### Fixed: external-mining batch (upstream issues, kernel-reproduced)

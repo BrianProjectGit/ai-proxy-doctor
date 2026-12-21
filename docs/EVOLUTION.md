@@ -1,10 +1,13 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.56.0 更新）：
-> 实际版本 v0.56.0，939 测试，注册表 3,401。v0.56.0 完成
-> 外部挖掘新一轮（上游 issue 只读扫描+本地内核复现，见
-> CHANGELOG）；下一候选：其他核心（Hysteria2/TUIC/原生客户端）
-> 类型注册表/严重度审计、sing-box 1.15
+> 状态（2026-12-21 v0.57.0 更新）：
+> 实际版本 v0.57.0，951 测试，注册表 3,401。v0.57.0 完成
+> Hysteria2 2.14.1 + TUIC 参考实现 1.0.0 枚举注册表/严重度
+> 审计（官方二进制 A/B，12 条 warn 改 error、2 条误报修复，
+> 见 CHANGELOG）；下一候选：原生客户端（Surge/Loon/
+> Shadowrocket/Stash/Egern/QX）类型/规则注册表审计（无官方
+> 内核二进制，证据等级低于核心审计，须以官方文档为准）、
+> sing-box 1.15
 > 稳定后 ikev2/masque/tailcat 语义。上游核实（官方
 > 发布页）：sing-box 稳定 1.14.10、1.15 仍 beta（beta.3/4）；
 > mihomo 1.19.35；Xray 26.11.9——与本地 A/B 内核一致，无新

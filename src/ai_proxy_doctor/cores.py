@@ -3798,6 +3798,17 @@ def _parse_bandwidth(value: Any) -> float | None:
     return float(m.group(1)) * _BW_UNITS[unit]
 
 
+def _hy2_bandwidth_format_ok(value: Any) -> bool:
+    # Official Hysteria2 (measured 2.14.1, server and client):
+    # bandwidth must be a string of an integer plus a unit.  A bare
+    # number (YAML int or quoted) and decimals such as "1.5 gbps"
+    # are rejected at startup; "0 mbps" loads (no limit).
+    if not isinstance(value, str):
+        return False
+    m = re.fullmatch(r"\s*([0-9]+)\s*([a-zA-Z]+)\s*", value)
+    return bool(m) and m.group(2).lower() in _BW_UNITS
+
+
 def audit_hysteria2(config: Any) -> list[Finding]:
     sink = _Sink()
     if not isinstance(config, dict):
@@ -3952,7 +3963,7 @@ def _hy2_server(sink: _Sink, cfg: dict) -> None:
                      "DNS server.", f"resolver.{rtype}.insecure",
                      "Remove insecure and set the correct sni.")
         elif rtype not in ("udp", "tcp", "tls", "https"):
-            sink.add(Severity.WARN, "hysteria2/resolver-type-unknown",
+            sink.add(Severity.ERROR, "hysteria2/resolver-type-unknown",
                      f"resolver.type '{resolver.get('type')}' is not one "
                      "of udp/tcp/tls/https.", "resolver.type",
                      "Use https for encrypted DNS.")
@@ -4088,13 +4099,16 @@ def _hy2_common(sink: _Sink, cfg: dict) -> None:
         for direction in ("up", "down"):
             if direction not in bandwidth:
                 continue
-            bps = _parse_bandwidth(bandwidth.get(direction))
-            if bps is None:
-                sink.add(Severity.WARN, "hysteria2/bandwidth-invalid",
+            raw_bw = bandwidth.get(direction)
+            bps = _parse_bandwidth(raw_bw)
+            if bps is None or not _hy2_bandwidth_format_ok(raw_bw):
+                sink.add(Severity.ERROR, "hysteria2/bandwidth-invalid",
                          f"bandwidth.{direction} "
-                         f"'{bandwidth.get(direction)}' cannot be parsed "
-                         "(use e.g. '100 mbps').", f"bandwidth.{direction}",
-                         "Write it as a number plus unit: bps/kbps/mbps/gbps.")
+                         f"'{bandwidth.get(direction)}' is not an integer "
+                         "plus unit (use e.g. '100 mbps'); the core "
+                         "rejects it at startup.", f"bandwidth.{direction}",
+                         "Write it as an integer plus unit: bps/kbps/mbps/gbps "
+                         "(bare numbers and decimals are rejected).")
             elif bps > 10 * 10**9:
                 sink.add(Severity.WARN, "hysteria2/bandwidth-absurd",
                          f"bandwidth.{direction} is over 10 Gbps. Brutal "
@@ -4120,7 +4134,7 @@ def _hy2_common(sink: _Sink, cfg: dict) -> None:
     congestion = cfg.get("congestion")
     if isinstance(congestion, dict) and congestion.get("type"):
         if str(congestion["type"]).lower() not in ("bbr", "reno"):
-            sink.add(Severity.WARN, "hysteria2/congestion-type-unknown",
+            sink.add(Severity.ERROR, "hysteria2/congestion-type-unknown",
                      f"congestion.type '{congestion['type']}' is not bbr "
                      "or reno.", "congestion.type",
                      "Use bbr (default) or reno.")
@@ -4186,9 +4200,9 @@ def audit_tuic(config: Any) -> list[Finding]:
 def _tuic_common(sink: _Sink, node: dict, base: str) -> None:
     cc = node.get("congestion_control", node.get("congestion-controller"))
     if cc is not None and str(cc).lower() not in _TUIC_CC:
-        sink.add(Severity.WARN, "tuic/congestion-unknown",
+        sink.add(Severity.ERROR, "tuic/congestion-unknown",
                  f"congestion_control '{cc}' is not cubic, new_reno or "
-                 "bbr; the core may reject it or fall back silently.",
+                 "bbr; the reference core rejects it at startup.",
                  f"{base}.congestion_control" if base else "congestion_control",
                  "Use bbr or cubic.")
     alpn = node.get("alpn")
@@ -4207,7 +4221,7 @@ def _tuic_common(sink: _Sink, node: dict, base: str) -> None:
                  "Add \"h3\" to alpn.")
     mode = node.get("udp_relay_mode", node.get("udp-relay-mode"))
     if mode is not None and str(mode).lower() not in ("native", "quic"):
-        sink.add(Severity.WARN, "tuic/udp-relay-mode-unknown",
+        sink.add(Severity.ERROR, "tuic/udp-relay-mode-unknown",
                  f"udp_relay_mode '{mode}' is not native or quic.",
                  f"{base}.udp_relay_mode" if base else "udp_relay_mode",
                  "Use native (faster) or quic (through strict middleboxes).")
