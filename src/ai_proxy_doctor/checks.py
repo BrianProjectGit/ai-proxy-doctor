@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable
 
+from .cidr_literal import is_mapped, parse_prefix_literal
+
 
 class Severity(str, Enum):
     ERROR = "error"
@@ -1352,9 +1354,11 @@ def _check_route_v2(ctx, route, rules, rule_sets, outbound_tags) -> None:
 
         for field_name in ("ip_cidr", "source_ip_cidr"):
             for cidr in _as_list(rule.get(field_name)):
-                try:
-                    ipaddress.ip_network(str(cidr), strict=False)
-                except ValueError:
+                # kernel-measured (1.14.10): bare IPs and IPv6 zones
+                # load here, but netmask form and leading-zero
+                # prefix bits are rejected at router init.
+                if parse_prefix_literal(
+                        cidr, allow_bare=True, allow_zone=True) is None:
                     ctx.add(Severity.ERROR, "route/invalid-cidr",
                             f"Route rule {field_name} value '{cidr}' is not a valid CIDR.",
                             path=path)
@@ -1464,6 +1468,15 @@ def _check_dns_v2(ctx, dns, servers, rules, outbound_tags) -> None:
         elif _is_catch_all(rule, dns=True):
             catch_all_at = index
         # domain_suffix ".cn" is the documented official style; no check.
+        for field_name in ("ip_cidr", "source_ip_cidr"):
+            for cidr in _as_list(rule.get(field_name)):
+                # kernel-measured (1.14.10): same literal grammar as
+                # route ip_cidr; previously unvalidated here.
+                if parse_prefix_literal(
+                        cidr, allow_bare=True, allow_zone=True) is None:
+                    _deep_add(ctx, "dns/invalid-cidr",
+                              f"dns.rules[{index}].{field_name}",
+                              value=cidr)
 
 
 def _check_inbounds_v2(ctx, inbounds) -> None:
@@ -2871,7 +2884,9 @@ def _deep_inbounds(ctx, inbounds, S):
                               ("route_exclude_address",
                                "inbound/tun-route-exclude-invalid")):
                 for entry in _as_list(ib.get(key)):
-                    if not _cidr_ok(entry):
+                    # kernel-measured (1.14.10): netip.Prefix decode
+                    # rejects bare IPs and netmask form here.
+                    if parse_prefix_literal(entry) is None:
                         _deep_add(ctx, code, f"{p}.{key}", value=entry)
             for entry in _as_list(ib.get("loopback_address")):
                 if not _is_ip(str(entry)):
@@ -3451,16 +3466,22 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
                     fakeip_v4 = True
                 else:
                     fakeip_v6 = True
-                try:
-                    net = ipaddress.ip_network(str(v), strict=False)
-                except ValueError:
+                # kernel-measured (1.14.10): strict prefix only --
+                # bare IP, netmask form, leading-zero bits and IPv6
+                # zones are rejected at decode; an IPv4-mapped
+                # inet4_range loads (mapped counts as IPv4).
+                parsed = parse_prefix_literal(v)
+                if parsed is None:
                     _deep_add(ctx, "fakeip/range-invalid", f"{p}.{key}",
                               value=v)
                     continue
-                if (key == "inet4_range") != (net.version == 4):
+                net, addr = parsed
+                family4 = net.version == 4 or is_mapped(addr)
+                if (key == "inet4_range") != family4 and not (
+                        key == "inet6_range" and is_mapped(addr)):
                     _deep_add(ctx, "fakeip/range-family-mismatch",
                               f"{p}.{key}", value=v)
-                elif str(v).split("/")[0] != str(net.network_address):
+                elif int(addr) & int(net.hostmask):
                     _deep_add(ctx, "fakeip/range-host-bits", f"{p}.{key}",
                               value=v)
                 elif net.num_addresses < 256:

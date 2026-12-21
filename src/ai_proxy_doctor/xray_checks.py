@@ -32,6 +32,7 @@ import ipaddress
 import re
 from typing import Any
 
+from .cidr_literal import parse_prefix_literal
 from .checks import Finding, Severity, _clean, _dicts, _scalar_str
 
 E, W, I = Severity.ERROR, Severity.WARN, Severity.INFO
@@ -3588,13 +3589,11 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         except ValueError:
             return False
     if kind == "cidr":
-        if not isinstance(v, str) or "/" not in v:
-            return False
-        try:
-            ipaddress.ip_network(v, strict=False)
-            return True
-        except ValueError:
-            return False
+        # kernel-measured (26.11.9 routing ip): netmask form and
+        # IPv6 zones are rejected, leading-zero bits (/024) load,
+        # and IPv4-mapped prefix bits are capped at 32.
+        return parse_prefix_literal(
+            v, leading_zero_bits=True, mapped_bits_cap=True) is not None
     if kind == "cidrlist":
         return isinstance(v, list) and bool(v) and all(
             _valid("cidr", x, {}) or _valid("ip", x, {}) for x in v)
@@ -3609,7 +3608,9 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
                 if len(y.split(":", 1)[1]) < 2:
                     return False
                 continue
-            if not (_valid("cidr", y, {}) or _valid("ip", y, {})):
+            if parse_prefix_literal(
+                    y, allow_bare=True, leading_zero_bits=True,
+                    mapped_bits_cap=True) is None:
                 return False
         return True
     if kind == "hostport":

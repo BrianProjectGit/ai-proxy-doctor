@@ -580,6 +580,7 @@ CASES.update({
     "fakeip/range-family-mismatch": SRV(type="fakeip",
                                         inet4_range="fc00::/18"),
     "fakeip/range-invalid": SRV(type="fakeip", inet4_range="bogus"),
+    "dns/invalid-cidr": DRULE(ip_cidr=["1.2.3.0/255.255.255.0"]),
     "dns/tailscale-endpoint-required": SRV(type="tailscale"),
     "dns/tailscale-endpoint-undefined": SRV(type="tailscale",
                                             endpoint="ghost"),

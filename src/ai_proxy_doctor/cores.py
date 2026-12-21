@@ -30,6 +30,7 @@ import ipaddress
 import re
 from typing import Any
 
+from .cidr_literal import is_mapped, parse_prefix_literal
 from .checks import (Finding, Severity, _clean, _dicts, _enrich,
                      _scalar_str, is_server_config)
 from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
@@ -2074,6 +2075,19 @@ def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
     if (cfg.get("lan-allowed-ips") or cfg.get("lan-disallowed-ips")) \
             and cfg.get("allow-lan") is not True:
         _add(sink, "mihomo/lan-ips-without-allow-lan", "lan-allowed-ips")
+    # kernel-measured (1.19.35): these lists take strict prefixes;
+    # bare IPs, netmask form and IPv6 zones fail config load.
+    for key, code in (("lan-allowed-ips", "mihomo/lan-allowed-ips-invalid"),
+                      ("lan-disallowed-ips",
+                       "mihomo/lan-disallowed-ips-invalid"),
+                      ("skip-auth-prefixes",
+                       "mihomo/skip-auth-prefix-invalid")):
+        entries = cfg.get(key)
+        if isinstance(entries, list):
+            for i, entry in enumerate(entries):
+                if isinstance(entry, str) and not _is_anchor_ref(entry) \
+                        and parse_prefix_literal(entry) is None:
+                    _add(sink, code, f"{key}[{i}]", f"Entry '{entry}'.")
 
     if isinstance(auth, list):
         seen_users: set[str] = set()
@@ -2205,8 +2219,18 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                      "dns.fake-ip-range",
                      "Set fake-ip-range explicitly, e.g. 198.18.0.1/16.")
         elif isinstance(rng, str) and not _is_anchor_ref(rng):
-            try:
-                net = ipaddress.ip_network(rng, strict=False)
+            # kernel-measured (1.19.35): strict IPv4 prefix only;
+            # bare IP, netmask form, /024, zones and IPv4-mapped or
+            # IPv6 ranges all fail config load.
+            parsed = parse_prefix_literal(rng)
+            if parsed is None or parsed[0].version != 4:
+                sink.add(Severity.ERROR, "mihomo/fake-ip-range-invalid",
+                         f"fake-ip-range '{rng}' is not a valid IPv4 "
+                         "CIDR range.",
+                         "dns.fake-ip-range",
+                         "Write it as network/prefix, e.g. 198.18.0.1/16.")
+            else:
+                net = parsed[0]
                 private = [ipaddress.ip_network(x) for x in
                            ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
                 if any(net.overlaps(p) for p in private):
@@ -2216,15 +2240,17 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                              "fake addresses.", "dns.fake-ip-range",
                              "Use 198.18.0.1/16; it is reserved for "
                              "benchmarking and rarely used on LANs.")
-                elif isinstance(net, ipaddress.IPv4Network) \
-                        and net.prefixlen > 24:
+                elif net.prefixlen > 24:
                     _add(sink, "mihomo/fake-ip-range-too-small",
                          "dns.fake-ip-range", f"Range {rng}.")
-            except ValueError:
-                sink.add(Severity.ERROR, "mihomo/fake-ip-range-invalid",
-                         f"fake-ip-range '{rng}' is not a valid CIDR range.",
-                         "dns.fake-ip-range",
-                         "Write it as network/prefix, e.g. 198.18.0.1/16.")
+    rng6 = dns.get("fake-ip-range6")
+    if isinstance(rng6, str) and rng6 and not _is_anchor_ref(rng6):
+        # kernel-measured (1.19.35): strict IPv6 prefix (IPv4-mapped
+        # loads); an IPv4 range, bare IP, /018 or zone fails load.
+        parsed6 = parse_prefix_literal(rng6)
+        if parsed6 is None or parsed6[0].version != 6:
+            _add(sink, "mihomo/fake-ip-range6-invalid",
+                 "dns.fake-ip-range6", f"Range '{rng6}'.")
     if dns.get("enable") is True and not (
             _dns_entries(dns.get("nameserver"))
             or _dns_entries(dns.get("fallback"))
@@ -2360,6 +2386,17 @@ def _mihomo_tun_sniffer(sink: _Sink, ctx: _MihomoCtx) -> None:
     tun = _dict_or_none(cfg.get("tun"))
     if tun is not None:
         _run_specs(sink, "tun", tun, "tun.")
+        # kernel-measured (1.19.35): route-exclude-address entries
+        # are strict prefixes; bare IP, netmask form, /024 and
+        # zones fail config load.
+        excl = tun.get("route-exclude-address")
+        if isinstance(excl, list):
+            for i, entry in enumerate(excl):
+                if isinstance(entry, str) and not _is_anchor_ref(entry) \
+                        and parse_prefix_literal(entry) is None:
+                    _add(sink, "mihomo/tun-route-exclude-invalid",
+                         f"tun.route-exclude-address[{i}]",
+                         f"Entry '{entry}'.")
         dns = _dict_or_none(cfg.get("dns")) or {}
         if tun.get("enable") is True and tun.get("auto-route") is not True:
             sink.add(Severity.WARN, "mihomo/tun-no-auto-route",
@@ -3432,16 +3469,22 @@ def _audit_rule_payload(sink: _Sink, ctx: _MihomoCtx, rtype: str,
                  f"Rule '{rule}'.")
     elif rtype in ("IP-CIDR", "IP-CIDR6", "IP-SUFFIX", "SRC-IP-CIDR",
                    "SRC-IP-SUFFIX"):
-        try:
-            net = ipaddress.ip_network(payload, strict=False)
+        # kernel-measured (1.19.35): payloads are strict prefixes
+        # (bare IP, netmask form, /024 and zones fail load; rule
+        # whitespace is trimmed by the parser). An IPv4-mapped
+        # IP-CIDR payload loads and matches as IPv4.
+        parsed = parse_prefix_literal(payload)
+        if parsed is None:
+            _add(sink, "mihomo/rule-cidr-invalid", path, f"Rule '{rule}'.")
+        else:
+            net, addr = parsed
             if rtype == "IP-CIDR6" and net.version != 6:
                 _add(sink, "mihomo/rule-cidr-family-mismatch", path,
                      f"Rule '{rule}'.")
-            elif rtype in ("IP-CIDR", "SRC-IP-CIDR") and net.version != 4:
+            elif rtype in ("IP-CIDR", "SRC-IP-CIDR") \
+                    and net.version != 4 and not is_mapped(addr):
                 _add(sink, "mihomo/rule-cidr-family-mismatch", path,
                      f"Rule '{rule}'.")
-        except ValueError:
-            _add(sink, "mihomo/rule-cidr-invalid", path, f"Rule '{rule}'.")
     elif rtype in ("GEOIP", "SRC-GEOIP"):
         if not re.fullmatch(r"[A-Za-z0-9_!.\-]+", payload or ""):
             _add(sink, "mihomo/rule-geoip-payload-invalid", path,

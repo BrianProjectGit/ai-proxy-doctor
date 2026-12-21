@@ -1,7 +1,19 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.63.0 更新）：
-> 实际版本 v0.63.0，1,062 测试，注册表 3,419。v0.63.0 结清
+> 状态（2026-12-21 v0.64.0 更新）：
+> 实际版本 v0.64.0，1,075 测试，注册表 3,425。v0.64.0 做
+> CIDR/IP 字面量真值审计（防泄漏轨）：官方内核 sing-box
+> 1.14.10 / mihomo 1.19.35 / Xray 26.11.9 占位符配置对照
+> 实测，Python ipaddress 接受而 Go 解析器拒绝的字面量
+> （掩码写法、/024 前导零、需前缀处的裸 IP、IPv6 zone、
+> Xray mapped 前缀 >32）此前 doctor 静默放行、配置实际
+> 起不来；新增共享严格字面量解析器按表面实测文法接线
+> （route/DNS ip_cidr、fakeip 范围、tun 前缀、mihomo 规则/
+> fake-ip-range(6)/route-exclude/lan-allowed/disallowed/
+> skip-auth、Xray routing ip），并修复 sing-box inet4_range
+> mapped 误报。Xray fakedns ipPool 惰性解析（-test 连垃圾
+> 值都接受）只对齐文法、保留意图 error，运行时未验证。
+> v0.63.0 结清
 > 归档挖掘候选 mihomo ip-version 预解析失效：官方内核
 > 1.19.35 对照实测（本地 DNS 双栈答案 + VLESS 出站记录
 > XUDP 目标），ip-version ipv6/ipv6-prefer 的 UDP 域名目标

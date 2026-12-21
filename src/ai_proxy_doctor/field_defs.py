@@ -2007,6 +2007,13 @@ DEFS += [
 ]
 
 DEFS += [
+    invalid("dns/invalid-cidr", "DNS rule ip_cidr",
+            "a CIDR range like \"192.168.0.0/16\" (bare IPs and IPv6 "
+            "zones load; netmask form and leading-zero prefix bits "
+            "like /024 are rejected by sing-box)",
+            "像 \"192.168.0.0/16\" 这样的 CIDR 网段（裸 IP 和 IPv6 zone "
+            "可以加载；掩码写法和 /024 这类前导零前缀会被 sing-box 拒绝）",
+            '"ip_cidr": ["192.168.0.0/16"]'),
     invalid("fakeip/range-invalid", "FakeIP range",
             "a CIDR range like \"198.18.0.0/15\"",
             "像 \"198.18.0.0/15\" 这样的 CIDR 网段",

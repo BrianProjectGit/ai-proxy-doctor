@@ -2731,6 +2731,7 @@ SEVERITIES: dict[str, str] = {
     "dns/unknown-server": "warn",
     "dns/beta-only-type": "info",
     "dns/unknown-server-type": "warn",
+    "dns/invalid-cidr": "error",
     "dns/unknown-strategy": "error",
     "dns/unreachable-rule": "warn",
     "endpoint/openconnect-flavor-unknown": "warn",

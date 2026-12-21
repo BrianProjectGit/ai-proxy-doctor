@@ -608,6 +608,18 @@ EXPLICIT_CASES = {
         "IP-CIDR,999.0.0.0/8,DIRECT,no-resolve", "MATCH,DIRECT"]),
     "mihomo/rule-cidr-family-mismatch": cfg(rules=[
         "IP-CIDR6,192.168.0.0/16,DIRECT,no-resolve", "MATCH,DIRECT"]),
+    "mihomo/fake-ip-range6-invalid": cfg(dns={
+        "enable": True, "ipv6": True, "enhanced-mode": "fake-ip",
+        "fake-ip-range": "198.18.0.1/16",
+        "fake-ip-range6": "1.2.3.0/24"}),
+    "mihomo/tun-route-exclude-invalid": cfg(tun={
+        "enable": True, "route-exclude-address": ["1.2.3.4"]}),
+    "mihomo/lan-allowed-ips-invalid": cfg(**{
+        "allow-lan": True, "lan-allowed-ips": ["1.2.3.4"]}),
+    "mihomo/lan-disallowed-ips-invalid": cfg(**{
+        "allow-lan": True, "lan-disallowed-ips": ["1.2.3.4"]}),
+    "mihomo/skip-auth-prefix-invalid": cfg(**{
+        "skip-auth-prefixes": ["127.0.0.1"]}),
     "mihomo/rule-geoip-payload-invalid": cfg(rules=[
         "GEOIP,not a code!,DIRECT", "MATCH,DIRECT"]),
     "mihomo/rule-geosite-payload-invalid": cfg(rules=[

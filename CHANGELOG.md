@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-21
+
+### Fixed: CIDR/IP literal grammar aligned with the Go core parsers
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, mihomo 1.19.35
+  `-t`, Xray 26.11.9 `run -test`): Python's `ipaddress` accepts
+  literal forms all three Go parsers reject at load, so the
+  doctor was silent on configs that do not start -- netmask form
+  (`1.2.3.0/255.255.255.0`, rejected everywhere), leading-zero
+  prefix bits (`1.2.3.0/024`, rejected by sing-box/mihomo,
+  accepted by Xray), bare IPs where a prefix is required
+  (mihomo rules/fake-ip-range/tun route-exclude/lan-allowed-ips/
+  skip-auth-prefixes, sing-box fakeip ranges and tun address),
+  IPv6 zones outside sing-box `ip_cidr`, and IPv4-mapped prefix
+  bits above 32 in Xray routing `ip` (`/24` loads, `/96` and
+  `/120` do not).
+- New shared strict literal parser (`cidr_literal.py`) wired per
+  measured surface: sing-box route/DNS `ip_cidr` (bare IP and
+  zone stay legal; DNS rules were previously unvalidated, new
+  `dns/invalid-cidr`), fakeip `inet4_range`/`inet6_range`, tun
+  `address`/`route_address`/`route_exclude_address`; mihomo
+  IP-CIDR/IP-CIDR6/IP-SUFFIX/SRC-IP-* payloads (mapped IP-CIDR
+  no longer warns), `fake-ip-range` (strict IPv4),
+  `fake-ip-range6` (new `mihomo/fake-ip-range6-invalid`),
+  tun `route-exclude-address`, `lan-allowed-ips`,
+  `lan-disallowed-ips`, `skip-auth-prefixes` (four new codes);
+  Xray routing `ip`/`sourceIP`/`localIP` and CIDR fields.
+- False positive fixed: sing-box `inet4_range`
+  `::ffff:198.18.0.0/111` loads (mapped counts as IPv4) but was
+  reported as a family-mismatch error.
+- Xray fakedns `ipPool` is parsed lazily (`run -test` accepts
+  even non-IP values); only the literal grammar is aligned and
+  the intent error stays, runtime behaviour unverified.
+  Registry 3,419 -> 3,425 codes; 1,075 tests.
+
 ## [0.63.0] - 2026-12-21
 
 ### Added: mihomo UDP ip-version defeated by IP-rule pre-resolve
