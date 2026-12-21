@@ -26,6 +26,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 USES = ("general", "browsing", "gaming", "video-call")
+INTENT_SCHEMA_VERSION = 1
+# Fields accepted by the versioned JSON intent schema (v1). Unknown
+# fields are an error, never silently ignored: a typo'd key would
+# otherwise produce a config for a different intent than declared.
+_INTENT_FIELDS = ("schema_version", "use", "domestic_direct",
+                  "apple_via_proxy", "allow_webrtc",
+                  "disable_leak_guards", "acknowledge_leak_risk")
+_BOOL_FIELDS = ("domestic_direct", "apple_via_proxy", "allow_webrtc",
+                "disable_leak_guards", "acknowledge_leak_risk")
 # Uses where STUN/WebRTC is load-bearing: hardened profiles reject
 # STUN ports, which breaks peer discovery for calls and some games.
 _WEBRTC_USES = ("gaming", "video-call")
@@ -91,6 +100,12 @@ def resolve_intent(intent: Intent) -> IntentPlan:
     if intent.use not in USES:
         raise IntentError(
             f"unknown use '{intent.use}' (expected {', '.join(USES)})")
+    if intent.acknowledge_leak_risk and not intent.disable_leak_guards:
+        raise IntentError(
+            "acknowledge_leak_risk is set but leak guards are not "
+            "being disabled; a stale acknowledgement must not carry "
+            "over to a later intent -- remove it or set "
+            "disable_leak_guards")
     if intent.disable_leak_guards and not intent.acknowledge_leak_risk:
         raise IntentError(
             "disabling leak guards can expose the real address/DNS "
@@ -99,6 +114,15 @@ def resolve_intent(intent: Intent) -> IntentPlan:
             "that consequence")
     warnings: list[str] = []
     trade_offs: list[TradeOff] = []
+    if intent.apple_via_proxy and not intent.domestic_direct:
+        warnings.append(
+            "apple_via_proxy has no effect when domestic_direct is "
+            "off: the global profile already routes Apple services "
+            "via proxy")
+    if intent.allow_webrtc and intent.disable_leak_guards:
+        warnings.append(
+            "allow_webrtc is redundant when leak guards are "
+            "disabled: QUIC/STUN rejection is already off")
     hardened = not intent.disable_leak_guards
     if intent.disable_leak_guards:
         warnings.append(
@@ -175,3 +199,57 @@ def resolve_intent(intent: Intent) -> IntentPlan:
         spec_notes=tuple(spec_notes),
         warnings=tuple(warnings),
         trade_offs=tuple(trade_offs))
+
+
+def parse_intent(data: object) -> Intent:
+    """Parse a versioned JSON intent document strictly.
+
+    Unknown fields, wrong types (including 0/1 or "true" for a
+    boolean), an unsupported schema_version, or a non-object document
+    are errors with the offending field named. Nothing is coerced:
+    silent coercion is how a declared intent becomes a different
+    config than the user asked for.
+    """
+    if not isinstance(data, dict):
+        raise IntentError(
+            f"intent document must be a JSON object, got "
+            f"{type(data).__name__}")
+    unknown = sorted(set(data) - set(_INTENT_FIELDS))
+    if unknown:
+        raise IntentError(
+            f"unknown intent field(s): {', '.join(unknown)} "
+            f"(schema v{INTENT_SCHEMA_VERSION} fields: "
+            f"{', '.join(_INTENT_FIELDS)})")
+    version = data.get("schema_version", INTENT_SCHEMA_VERSION)
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise IntentError("schema_version must be an integer")
+    if version != INTENT_SCHEMA_VERSION:
+        raise IntentError(
+            f"unsupported intent schema_version {version} "
+            f"(this build supports {INTENT_SCHEMA_VERSION})")
+    use = data.get("use", "general")
+    if not isinstance(use, str) or use not in USES:
+        raise IntentError(
+            f"use must be one of {', '.join(USES)}, got {use!r}")
+    values: dict[str, bool] = {}
+    for name in _BOOL_FIELDS:
+        value = data.get(name, name == "domestic_direct")
+        if not isinstance(value, bool):
+            raise IntentError(
+                f"{name} must be true or false, got {value!r}")
+        values[name] = value
+    return Intent(use=use, **values)
+
+
+def intent_to_dict(intent: Intent) -> dict:
+    """Serialize intent to the versioned JSON schema (round-trips
+    through parse_intent unchanged)."""
+    return {
+        "schema_version": INTENT_SCHEMA_VERSION,
+        "use": intent.use,
+        "domestic_direct": intent.domestic_direct,
+        "apple_via_proxy": intent.apple_via_proxy,
+        "allow_webrtc": intent.allow_webrtc,
+        "disable_leak_guards": intent.disable_leak_guards,
+        "acknowledge_leak_risk": intent.acknowledge_leak_risk,
+    }

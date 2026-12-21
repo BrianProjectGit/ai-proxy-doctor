@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-21
+
+### Added: versioned JSON intent schema with strict parsing
+
+- `parse_intent` / `intent_to_dict` (schema_version 1): unknown
+  fields, wrong types (including `1`/`"true"` for a boolean), an
+  unsupported schema version, and non-object documents are errors
+  naming the field -- nothing is silently coerced or ignored, so a
+  typo cannot turn the declared intent into a different config.
+  Round-trip is exact.
+- Conflict validation in `resolve_intent`: a stale
+  `acknowledge_leak_risk` without disabling leak guards is an
+  error (acknowledgements must not carry over); no-op combinations
+  (`apple_via_proxy` under the global profile, `allow_webrtc` with
+  guards already off) now warn instead of passing silently.
+- CLI: `generate --intent-file FILE` / `--intent-json JSON`,
+  mutually exclusive with each other and with `--intent-*` flags.
+- Registry unchanged at 3,287 codes; 823 tests. Intent-generated
+  sing-box/mihomo/Xray configs pass the official kernel checks
+  locally (sing-box 1.14.10, mihomo 1.19.35, Xray 26.11.9).
+
 ## [0.35.0] - 2026-12-20
 
 ### Added: intent layer v1 (plain-language request -> professional spec)

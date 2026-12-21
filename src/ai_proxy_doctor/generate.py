@@ -3767,6 +3767,15 @@ def build_generate_server_parser() -> argparse.ArgumentParser:
     parser.add_argument("--client-output", metavar="FILE",
                         help="write the client share link to FILE "
                              "(mode 0600, atomic, .bak kept)")
+    parser.add_argument("--intent-file", default=None, metavar="FILE",
+                        help="intent layer: versioned JSON intent "
+                             "document (schema_version 1; unknown "
+                             "fields are an error). Mutually exclusive "
+                             "with the --intent-* flags")
+    parser.add_argument("--intent-json", default=None, metavar="JSON",
+                        help="intent layer: inline versioned JSON "
+                             "intent document; mutually exclusive "
+                             "with --intent-file and --intent-* flags")
     parser.add_argument("--client", default=None, metavar="NAME",
                         help="client app (sing-box-mt, clash-verge, "
                              "v2rayn, nekobox, hiddify, ...): "
@@ -3941,6 +3950,15 @@ def build_generate_parser() -> argparse.ArgumentParser:
                         action="store_true",
                         help="confirm you accept the leak consequence "
                              "of --intent-disable-leak-guards")
+    parser.add_argument("--intent-file", default=None, metavar="FILE",
+                        help="intent layer: versioned JSON intent "
+                             "document (schema_version 1; unknown "
+                             "fields are an error). Mutually exclusive "
+                             "with the --intent-* flags")
+    parser.add_argument("--intent-json", default=None, metavar="JSON",
+                        help="intent layer: inline versioned JSON "
+                             "intent document; mutually exclusive "
+                             "with --intent-file and --intent-* flags")
     parser.add_argument("--client", default=None, metavar="NAME",
                         help="client app (sing-box-mt, clash-verge, "
                              "v2rayn, nekobox, hiddify, ...): "
@@ -3980,33 +3998,55 @@ def _write_output(path: str, text: str) -> str | None:
 
 def generate_main(argv: list[str] | None = None) -> int:
     args = build_generate_parser().parse_args(argv)
-    intent_mode = (args.intent_use is not None
-                   or args.intent_domestic_direct is not None
-                   or args.intent_apple_via_proxy
-                   or args.intent_allow_webrtc
-                   or args.intent_disable_leak_guards)
+    flag_mode = (args.intent_use is not None
+                 or args.intent_domestic_direct is not None
+                 or args.intent_apple_via_proxy
+                 or args.intent_allow_webrtc
+                 or args.intent_disable_leak_guards
+                 or args.intent_acknowledge_leak_risk)
+    doc_mode = bool(args.intent_file or args.intent_json)
+    if doc_mode and flag_mode:
+        print("ai-proxy-doctor generate: --intent-file/--intent-json "
+              "cannot be combined with --intent-* flags; declare "
+              "the intent in exactly one place", file=sys.stderr)
+        return 2
+    if args.intent_file and args.intent_json:
+        print("ai-proxy-doctor generate: --intent-file and "
+              "--intent-json are mutually exclusive", file=sys.stderr)
+        return 2
+    intent_mode = flag_mode or doc_mode
     apple_direct = True
     if intent_mode:
         from .intent import INTENT_CORES, Intent, IntentError, \
-            resolve_intent
+            parse_intent, resolve_intent
         if args.core not in INTENT_CORES:
             print("ai-proxy-doctor generate: intent mode supports "
                   f"{', '.join(INTENT_CORES)} (got {args.core}); "
                   "use --profile for native clients", file=sys.stderr)
             return 2
         try:
-            plan = resolve_intent(Intent(
-                use=args.intent_use or "general",
-                domestic_direct=(True if args.intent_domestic_direct
-                                 is None
-                                 else args.intent_domestic_direct),
-                apple_via_proxy=args.intent_apple_via_proxy,
-                allow_webrtc=args.intent_allow_webrtc,
-                disable_leak_guards=args.intent_disable_leak_guards,
-                acknowledge_leak_risk=(
-                    args.intent_acknowledge_leak_risk)))
-        except IntentError as exc:
-            print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
+            if doc_mode:
+                if args.intent_file:
+                    raw = Path(args.intent_file).read_text(
+                        encoding="utf-8")
+                else:
+                    raw = args.intent_json
+                intent = parse_intent(json.loads(raw))
+            else:
+                intent = Intent(
+                    use=args.intent_use or "general",
+                    domestic_direct=(
+                        True if args.intent_domestic_direct is None
+                        else args.intent_domestic_direct),
+                    apple_via_proxy=args.intent_apple_via_proxy,
+                    allow_webrtc=args.intent_allow_webrtc,
+                    disable_leak_guards=args.intent_disable_leak_guards,
+                    acknowledge_leak_risk=(
+                        args.intent_acknowledge_leak_risk))
+            plan = resolve_intent(intent)
+        except (IntentError, ValueError, OSError) as exc:
+            print(f"ai-proxy-doctor generate: bad intent: {exc}",
+                  file=sys.stderr)
             return 2
         args.profile = plan.profile
         apple_direct = plan.apple_direct

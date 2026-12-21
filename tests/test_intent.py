@@ -81,3 +81,69 @@ class IntentGenerateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IntentSchemaTests(unittest.TestCase):
+    def test_round_trip(self):
+        from ai_proxy_doctor.intent import intent_to_dict, parse_intent
+        for intent in (Intent(), Intent(use="gaming", allow_webrtc=True),
+                       Intent(domestic_direct=False),
+                       Intent(disable_leak_guards=True,
+                              acknowledge_leak_risk=True)):
+            self.assertEqual(parse_intent(intent_to_dict(intent)), intent)
+
+    def test_unknown_field_rejected(self):
+        from ai_proxy_doctor.intent import parse_intent
+        with self.assertRaises(IntentError):
+            parse_intent({"domestic_direkt": True})
+
+    def test_wrong_types_not_coerced(self):
+        from ai_proxy_doctor.intent import parse_intent
+        for bad in ({"domestic_direct": "true"}, {"domestic_direct": 1},
+                    {"use": 3}, {"schema_version": "1"},
+                    {"schema_version": True}):
+            with self.assertRaises(IntentError, msg=str(bad)):
+                parse_intent(bad)
+
+    def test_unsupported_schema_version(self):
+        from ai_proxy_doctor.intent import parse_intent
+        with self.assertRaises(IntentError):
+            parse_intent({"schema_version": 99})
+
+    def test_non_object_rejected(self):
+        from ai_proxy_doctor.intent import parse_intent
+        for bad in ([], "general", None, 1):
+            with self.assertRaises(IntentError):
+                parse_intent(bad)
+
+    def test_stale_acknowledgement_rejected(self):
+        with self.assertRaises(IntentError):
+            resolve_intent(Intent(acknowledge_leak_risk=True))
+
+    def test_noop_flags_warn_instead_of_silent(self):
+        plan = resolve_intent(Intent(domestic_direct=False,
+                                     apple_via_proxy=True))
+        self.assertTrue(any("no effect" in w for w in plan.warnings))
+        plan = resolve_intent(Intent(allow_webrtc=True,
+                                     disable_leak_guards=True,
+                                     acknowledge_leak_risk=True))
+        self.assertTrue(any("redundant" in w for w in plan.warnings))
+
+    def test_cli_intent_json_and_conflict(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from ai_proxy_doctor.generate import generate_main
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = generate_main(["--from", LINK, "--core", "sing-box",
+                                "--intent-json",
+                                '{"use":"video-call",'
+                                '"apple_via_proxy":true}'])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertIn('"outbounds"', out.getvalue())
+        with redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()):
+            rc = generate_main(["--from", LINK,
+                                "--intent-json", "{}",
+                                "--intent-use", "gaming"])
+        self.assertEqual(rc, 2)
