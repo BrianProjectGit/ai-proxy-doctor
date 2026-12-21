@@ -36,7 +36,8 @@ INTENT_SCHEMA_VERSION = 1
 _INTENT_FIELDS = ("schema_version", "use", "domestic_direct",
                   "apple_via_proxy", "allow_webrtc",
                   "disable_leak_guards", "acknowledge_leak_risk",
-                  "server_version")
+                  "server_version", "platform", "client",
+                  "client_version")
 _BOOL_FIELDS = ("domestic_direct", "apple_via_proxy", "allow_webrtc",
                 "disable_leak_guards", "acknowledge_leak_risk")
 # Uses where STUN/WebRTC is load-bearing: hardened profiles reject
@@ -64,6 +65,14 @@ class Intent:
     # version-conditional warnings into deterministic errors
     # (REALITY MLKEM share required since Xray 26.9.8).
     server_version: str | None = None
+    # Where it will run. Platform/client are intent-level inputs
+    # (the user can answer them); they drive the companion
+    # app/OS-settings guide and verified_up_to staleness warnings,
+    # because a correct config in the wrong client settings still
+    # leaks or breaks.
+    platform: str | None = None
+    client: str | None = None
+    client_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +94,9 @@ class IntentPlan:
     warnings: tuple[str, ...] = ()
     trade_offs: tuple[TradeOff, ...] = field(default_factory=tuple)
     server_version: str | None = None
+    platform: str | None = None
+    client: str | None = None
+    guide_required: bool = False
 
     def summary_lines(self, lang: str = "en") -> list[str]:
         zh = lang == "zh"
@@ -129,6 +141,46 @@ def resolve_intent(intent: Intent) -> IntentPlan:
             "that consequence")
     warnings: list[str] = []
     trade_offs: list[TradeOff] = []
+    platform = intent.platform
+    guide_required = False
+    if platform is not None or intent.client is not None:
+        from .clients import CLIENTS, normalize_platform, \
+            version_newer
+        if platform is not None:
+            platform = normalize_platform(platform)
+            if platform is None:
+                raise IntentError(
+                    f"unknown platform {intent.platform!r} "
+                    "(expected ios/android/windows/macos/linux/"
+                    "router/desktop)")
+        cli = None
+        if intent.client is not None:
+            cli = CLIENTS.get(intent.client)
+            if cli is None:
+                raise IntentError(
+                    f"unknown client {intent.client!r}; known "
+                    f"clients: {', '.join(sorted(CLIENTS))}")
+            if platform is not None and platform not in cli.platforms:
+                raise IntentError(
+                    f"client {intent.client} does not run on "
+                    f"{platform} (platforms: "
+                    f"{', '.join(cli.platforms)})")
+            if platform is None and len(cli.platforms) == 1:
+                platform = cli.platforms[0]
+        guide_required = True
+        if cli is not None and intent.client_version:
+            if not _VERSION_RE.match(intent.client_version):
+                raise IntentError(
+                    "client_version must look like '1.14.12', got "
+                    f"{intent.client_version!r}")
+            if cli.verified_up_to and version_newer(
+                    intent.client_version, cli.verified_up_to):
+                warnings.append(
+                    f"client {cli.display} {intent.client_version} "
+                    f"is newer than the verified knowledge base "
+                    f"({cli.verified_up_to}); app/OS settings "
+                    f"guidance may be stale -- check the client "
+                    f"changelog before trusting toggle names")
     if intent.apple_via_proxy and not intent.domestic_direct:
         warnings.append(
             "apple_via_proxy has no effect when domestic_direct is "
@@ -220,7 +272,9 @@ def resolve_intent(intent: Intent) -> IntentPlan:
         spec_notes=tuple(spec_notes),
         warnings=tuple(warnings),
         trade_offs=tuple(trade_offs),
-        server_version=intent.server_version)
+        server_version=intent.server_version,
+        platform=platform, client=intent.client,
+        guide_required=guide_required)
 
 
 def parse_intent(data: object) -> Intent:
@@ -267,7 +321,14 @@ def parse_intent(data: object) -> Intent:
         raise IntentError(
             f"server_version must look like '26.11.9', got "
             f"{server_version!r}")
-    return Intent(use=use, server_version=server_version, **values)
+    strings: dict[str, str | None] = {}
+    for name in ("platform", "client", "client_version"):
+        value = data.get(name)
+        if value is not None and not isinstance(value, str):
+            raise IntentError(f"{name} must be a string, got {value!r}")
+        strings[name] = value
+    return Intent(use=use, server_version=server_version,
+                  **strings, **values)
 
 
 def intent_to_dict(intent: Intent) -> dict:
@@ -282,4 +343,7 @@ def intent_to_dict(intent: Intent) -> dict:
         "disable_leak_guards": intent.disable_leak_guards,
         "acknowledge_leak_risk": intent.acknowledge_leak_risk,
         "server_version": intent.server_version,
+        "platform": intent.platform,
+        "client": intent.client,
+        "client_version": intent.client_version,
     }

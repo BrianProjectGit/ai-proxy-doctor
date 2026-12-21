@@ -49,7 +49,7 @@ is newer than the verified knowledge base. Docs: docs/CLIENT-SETTINGS.md.
    Still failing: stop, show remaining findings, ask the user.
 5. Report: final score, changes made, anything left and why.
 
-Generate from plain-language intent (flags, or a versioned JSON document via `--intent-file`/`--intent-json`, schema_version 1, strict: unknown fields and wrong types error out): `ai-proxy-doctor generate --from <link> --intent-use general|browsing|gaming|video-call [--no-intent-domestic-direct] [--intent-apple-via-proxy] [--intent-allow-webrtc]` derives the profile/spec by rule and prints trade-offs in consequence language; declared `server_version` makes version-conditional warnings deterministic errors (MLKEM since Xray 26.9.8); leak guards need `--intent-disable-leak-guards --intent-acknowledge-leak-risk` to turn off.
+Generate from plain-language intent (flags, or a versioned JSON document via `--intent-file`/`--intent-json`, schema_version 1, strict: unknown fields and wrong types error out): `ai-proxy-doctor generate --from <link> --intent-use general|browsing|gaming|video-call [--no-intent-domestic-direct] [--intent-apple-via-proxy] [--intent-allow-webrtc]` derives the profile/spec by rule and prints trade-offs in consequence language; declared `server_version` makes version-conditional warnings deterministic errors (MLKEM since Xray 26.9.8); leak guards need `--intent-disable-leak-guards --intent-acknowledge-leak-risk` to turn off. Intent `platform`/`client`/`client_version` validate against the client knowledge base and require the companion settings guide.
 
 Also: `ai-proxy-doctor convert config --to sing-box|mihomo|xray` converts
 between cores via the unified node model (nodes preserved, routing/DNS

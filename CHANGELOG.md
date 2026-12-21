@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-21
+
+### Added: platform/client intent drives guide and staleness warnings
+
+- Intent gains `platform`, `client`, `client_version` (JSON fields
+  and `--intent-platform/--intent-client/--intent-client-version`).
+  They validate against the client knowledge base: unknown
+  platform/client and client/platform mismatches are errors, a
+  single-platform client implies its platform.
+- A declared platform/client makes the companion app/OS settings
+  guide required: generation prints the exact guide command when
+  `--guide-output` was not given, instead of silently emitting a
+  config whose other half (client toggles) is unexamined.
+- `client_version` newer than the knowledge base's
+  `verified_up_to` warns in the plan and reaches the client audit
+  (`client/kb-stale`); `--platform`/`--client` conflicting with the
+  declared intent are errors, not silent overrides.
+- Registry unchanged at 3,287 codes; 830 tests. Official kernel
+  checks pass for intent-generated sing-box/mihomo/Xray configs.
+
 ## [0.37.0] - 2026-12-21
 
 ### Added: declared server version makes MLKEM severity deterministic

@@ -202,3 +202,46 @@ class ServerVersionSeverityTests(unittest.TestCase):
         text, _ = generate_and_verify(nodes, "mihomo", "anti-leak",
                                       "windows")
         self.assertTrue(text)
+
+
+class PlatformClientIntentTests(unittest.TestCase):
+    def test_client_implies_platform_and_guide(self):
+        plan = resolve_intent(Intent(client="sing-box-mt"))
+        self.assertEqual(plan.platform, "ios")
+        self.assertTrue(plan.guide_required)
+
+    def test_unknown_client_and_platform_mismatch(self):
+        with self.assertRaises(IntentError):
+            resolve_intent(Intent(client="no-such-client"))
+        with self.assertRaises(IntentError):
+            resolve_intent(Intent(platform="windows",
+                                  client="sing-box-mt"))
+        with self.assertRaises(IntentError):
+            resolve_intent(Intent(platform="plan9"))
+
+    def test_kb_stale_warning(self):
+        plan = resolve_intent(Intent(client="sing-box-mt",
+                                     client_version="99.0.0"))
+        self.assertTrue(any("newer than the verified" in w
+                            for w in plan.warnings))
+        plan = resolve_intent(Intent(client="sing-box-mt",
+                                     client_version="1.0.0"))
+        self.assertFalse(any("newer than the verified" in w
+                             for w in plan.warnings))
+
+    def test_cli_conflict_and_guide_hint(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from ai_proxy_doctor.generate import generate_main
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = generate_main(["--from", LINK, "--core", "sing-box",
+                                "--intent-client", "sing-box-mt"])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertIn("guide required", err.getvalue())
+        with redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()):
+            rc = generate_main(["--from", LINK, "--platform",
+                                "windows", "--intent-client",
+                                "sing-box-mt"])
+        self.assertEqual(rc, 2)

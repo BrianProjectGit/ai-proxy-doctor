@@ -3301,7 +3301,8 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
                         platform: str = "desktop",
                         client: str | None = None,
                         apple_direct: bool = True,
-                        server_version: str | None = None
+                        server_version: str | None = None,
+                        client_version: str | None = None
                         ) -> tuple[str, list[Finding]]:
     """Generate, audit with the doctor, and return (text, findings).
 
@@ -3329,7 +3330,8 @@ def generate_and_verify(nodes: list[Node], core: str = "sing-box",
         from .clients import audit_client
         findings = findings + audit_client(
             config, core,
-            None if platform == "desktop" else platform, client)
+            None if platform == "desktop" else platform, client,
+            client_version)
     if any(f.severity is Severity.ERROR for f in findings):
         raise AuditFailed(findings)
     return render_config(config, core), findings
@@ -3776,6 +3778,17 @@ def build_generate_server_parser() -> argparse.ArgumentParser:
                         help="intent: declared server core version "
                              "(e.g. 26.11.9); version-conditional "
                              "checks become deterministic errors")
+    parser.add_argument("--intent-platform", default=None,
+                        metavar="PLATFORM",
+                        help="intent: where it runs (ios/android/"
+                             "windows/macos/linux/router)")
+    parser.add_argument("--intent-client", default=None, metavar="NAME",
+                        help="intent: client app; drives the "
+                             "companion settings guide requirement")
+    parser.add_argument("--intent-client-version", default=None,
+                        metavar="VER",
+                        help="intent: client version; warns when "
+                             "newer than the verified knowledge base")
     parser.add_argument("--intent-file", default=None, metavar="FILE",
                         help="intent layer: versioned JSON intent "
                              "document (schema_version 1; unknown "
@@ -3925,7 +3938,7 @@ def build_generate_parser() -> argparse.ArgumentParser:
                              "style groups (节点选择/自动选择/故障转移/"
                              "广告拦截/漏网之鱼) + rule-providers, "
                              "mihomo/sing-box only (default split)")
-    parser.add_argument("--platform", choices=PLATFORMS, default="desktop",
+    parser.add_argument("--platform", choices=PLATFORMS, default=None,
                         help="target platform (default desktop)")
     parser.add_argument("--intent-use", default=None,
                         choices=("general", "browsing", "gaming",
@@ -3964,6 +3977,17 @@ def build_generate_parser() -> argparse.ArgumentParser:
                         help="intent: declared server core version "
                              "(e.g. 26.11.9); version-conditional "
                              "checks become deterministic errors")
+    parser.add_argument("--intent-platform", default=None,
+                        metavar="PLATFORM",
+                        help="intent: where it runs (ios/android/"
+                             "windows/macos/linux/router)")
+    parser.add_argument("--intent-client", default=None, metavar="NAME",
+                        help="intent: client app; drives the "
+                             "companion settings guide requirement")
+    parser.add_argument("--intent-client-version", default=None,
+                        metavar="VER",
+                        help="intent: client version; warns when "
+                             "newer than the verified knowledge base")
     parser.add_argument("--intent-file", default=None, metavar="FILE",
                         help="intent layer: versioned JSON intent "
                              "document (schema_version 1; unknown "
@@ -4018,7 +4042,8 @@ def generate_main(argv: list[str] | None = None) -> int:
                  or args.intent_allow_webrtc
                  or args.intent_disable_leak_guards
                  or args.intent_acknowledge_leak_risk
-                 or args.intent_server_version)
+                 or args.intent_server_version or args.intent_platform
+                 or args.intent_client or args.intent_client_version)
     doc_mode = bool(args.intent_file or args.intent_json)
     if doc_mode and flag_mode:
         print("ai-proxy-doctor generate: --intent-file/--intent-json "
@@ -4032,6 +4057,7 @@ def generate_main(argv: list[str] | None = None) -> int:
     intent_mode = flag_mode or doc_mode
     apple_direct = True
     plan = None
+    intent_client_version = None
     if intent_mode:
         from .intent import INTENT_CORES, Intent, IntentError, \
             parse_intent, resolve_intent
@@ -4059,24 +4085,47 @@ def generate_main(argv: list[str] | None = None) -> int:
                     disable_leak_guards=args.intent_disable_leak_guards,
                     acknowledge_leak_risk=(
                         args.intent_acknowledge_leak_risk),
-                    server_version=args.intent_server_version)
+                    server_version=args.intent_server_version,
+                    platform=args.intent_platform,
+                    client=args.intent_client,
+                    client_version=args.intent_client_version)
             plan = resolve_intent(intent)
+            intent_client_version = intent.client_version
         except (IntentError, ValueError, OSError) as exc:
             print(f"ai-proxy-doctor generate: bad intent: {exc}",
                   file=sys.stderr)
             return 2
         args.profile = plan.profile
         apple_direct = plan.apple_direct
+        if plan.platform:
+            if args.platform and args.platform != plan.platform:
+                print("ai-proxy-doctor generate: --platform "
+                      f"{args.platform} conflicts with intent "
+                      f"platform {plan.platform}; declare it once",
+                      file=sys.stderr)
+                return 2
+            args.platform = plan.platform
+        if plan.client:
+            if args.client and args.client != plan.client:
+                print("ai-proxy-doctor generate: --client "
+                      f"{args.client} conflicts with intent client "
+                      f"{plan.client}; declare it once",
+                      file=sys.stderr)
+                return 2
+            args.client = plan.client
         from .cli import resolve_lang
         for line in plan.summary_lines(resolve_lang(args.lang)):
             print(f"ai-proxy-doctor generate: {line}",
                   file=sys.stderr)
+    if not args.platform:
+        args.platform = "desktop"
     try:
         nodes = load_nodes(args.source)
         text, findings = generate_and_verify(
             nodes, args.core, args.profile, args.platform,
             args.client, apple_direct,
-            server_version=(plan.server_version if plan else None))
+            server_version=(plan.server_version if plan else None),
+            client_version=intent_client_version)
     except AuditFailed as exc:
         print(f"ai-proxy-doctor generate: {exc}", file=sys.stderr)
         for finding in exc.findings:
@@ -4148,6 +4197,15 @@ def generate_main(argv: list[str] | None = None) -> int:
               f"({detail})", file=sys.stderr)
         if status == "fail":
             return 1
+    if plan is not None and plan.guide_required \
+            and not args.guide_output:
+        print("ai-proxy-doctor generate: companion app/OS settings "
+              "guide required for this platform/client; re-run "
+              "with --guide-output guide.md or run "
+              f"`ai-proxy-doctor guide --platform "
+              f"{plan.platform or args.platform}"
+              + (f" --client {plan.client}" if plan.client else "")
+              + " <config>`", file=sys.stderr)
     for finding in findings:
         if finding.severity is Severity.WARN:
             print(f"  warning {finding.code} at {finding.path or '-'}",
