@@ -245,3 +245,50 @@ class PlatformClientIntentTests(unittest.TestCase):
                                 "windows", "--intent-client",
                                 "sing-box-mt"])
         self.assertEqual(rc, 2)
+
+
+class IntentDriftTests(unittest.TestCase):
+    def setUp(self):
+        self.nodes = [parse_link(LINK)]
+
+    def test_generated_matches_declared_intent(self):
+        from ai_proxy_doctor.generate import generate_config
+        from ai_proxy_doctor.intent import audit_intent_drift
+        for core, plat in (("sing-box", "ios"),
+                           ("mihomo", "windows"),
+                           ("xray", "desktop")):
+            cfg = generate_config(self.nodes, core, "anti-leak", plat)
+            self.assertEqual(
+                audit_intent_drift(cfg, core, Intent()), [], core)
+
+    def test_drift_detected_each_direction(self):
+        from ai_proxy_doctor.generate import generate_config
+        from ai_proxy_doctor.intent import audit_intent_drift
+        cfg = generate_config(self.nodes, "sing-box", "anti-leak",
+                              "ios")
+        codes = [f.code for f in audit_intent_drift(
+            cfg, "sing-box", Intent(domestic_direct=False))]
+        self.assertIn("intent/domestic-direct-unexpected", codes)
+        codes = [f.code for f in audit_intent_drift(
+            cfg, "sing-box", Intent(apple_via_proxy=True))]
+        self.assertIn("intent/apple-direct-mismatch", codes)
+        codes = [f.code for f in audit_intent_drift(
+            cfg, "sing-box", Intent(use="gaming",
+                                    allow_webrtc=True))]
+        self.assertIn("intent/webrtc-blocked", codes)
+        bare = {"route": {"rules": [], "final": "proxy"}}
+        codes = [f.code for f in audit_intent_drift(
+            bare, "sing-box", Intent())]
+        self.assertIn("intent/domestic-direct-missing", codes)
+        self.assertIn("intent/leak-guards-missing", codes)
+
+    def test_drift_codes_registered_bilingual(self):
+        from ai_proxy_doctor.present import SEVERITIES, TITLES, ZH
+        for code in ("intent/domestic-direct-missing",
+                     "intent/domestic-direct-unexpected",
+                     "intent/apple-direct-mismatch",
+                     "intent/leak-guards-missing",
+                     "intent/webrtc-blocked"):
+            self.assertIn(code, TITLES)
+            self.assertIn(code, ZH)
+            self.assertEqual(SEVERITIES[code], "warn")

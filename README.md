@@ -111,7 +111,7 @@ Gate your dotfiles repo in CI:
 
 ## How many checks? (honest counting)
 
-**3,287 finding codes** in the registry (mihomo 1,440 incl. clash/*; Xray 729; sing-box 470; cross-core leak/robust/client/live 153; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
+**3,292 finding codes** in the registry (mihomo 1,440 incl. clash/*; Xray 729; sing-box 470; cross-core leak/robust/client/live/intent 158; Hysteria2 127; Shadowsocks 92; TUIC 69; WireGuard 68; Quantumult X 33; Surge/Loon/Shadowrocket/Stash/Egern 89; V2Ray 17). The 42 `live/*` codes are emitted only by live mode but are registered like the rest.
 
 That headline needs its denominator: **roughly a quarter of the codes are generated field-shape checks** ("field X has the wrong type / is not a string|number|…"), one per field per failure shape, derived from official schemas/docs. They are useful (AI configs get field shapes wrong constantly) but they are schema-shape validation, not hundreds of distinct semantic insights. The semantic layer — DNS-leak paths, FakeIP/routing contradictions, Clash Mode consistency, exposure, anti-leak/protocol-robustness, client/platform, REALITY MLKEM — is a few hundred hand-written checks. Coverage methodology and per-core denominators: [docs/COVERAGE.md](docs/COVERAGE.md).
 
@@ -146,7 +146,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap / status
 
-Current release v0.38.0 (830 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer v1 (`generate --intent-use ...`: plain-language intent mapped by rule to a professional spec, trade-offs in consequence language, leak guards need explicit acknowledgement to disable). Not shipped: GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
+Current release v0.39.0 (833 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer v1 (`generate --intent-use ...`: plain-language intent mapped by rule to a professional spec, trade-offs in consequence language, leak guards need explicit acknowledgement to disable). Not shipped: GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
 
 ## Contributing
 

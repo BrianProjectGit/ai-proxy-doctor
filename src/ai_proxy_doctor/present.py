@@ -2438,6 +2438,33 @@ EXAMPLES.update({
     "xray/reality-mlkem-fingerprint": '"fingerprint": "chrome"',
 })
 
+# --- Intent drift checks (intent.py) --------------------------------------- #
+TITLES.update({
+    "intent/domestic-direct-missing": "Config does not match declared intent: domestic direct rule missing",
+    "intent/domestic-direct-unexpected": "Config does not match declared intent: unexpected domestic direct rule",
+    "intent/apple-direct-mismatch": "Config does not match declared intent: Apple routing differs",
+    "intent/leak-guards-missing": "Config does not match declared intent: leak-guard reject rules missing",
+    "intent/webrtc-blocked": "Config does not match declared intent: WebRTC allowed but STUN rejected",
+})
+ZH.update({
+    "intent/domestic-direct-missing": ("配置与声明意图不一致：缺国内直连规则", "意图声明国内站点直连，但配置里找不到 CN geosite/geoip 直连规则，国内流量可能走了代理。", "在兜底规则前加 CN 直连规则（geosite-cn/geoip-cn 或 GEOSITE,cn,DIRECT），或修改声明的意图。"),
+    "intent/domestic-direct-unexpected": ("配置与声明意图不一致：有意外的国内直连规则", "意图声明全部走代理，但配置里有 CN 直连规则，国内流量绕过了代理。", "删掉 CN 直连规则，或在意图里声明 domestic_direct。"),
+    "intent/apple-direct-mismatch": ("配置与声明意图不一致：Apple 路由不同", "配置里的 Apple 直连规则与意图声明的 Apple 路由不一致。", "按意图调整 Apple 直连规则，或修改意图里的 apple_via_proxy。"),
+    "intent/leak-guards-missing": ("配置与声明意图不一致：缺防泄漏拒绝规则", "意图保持防泄漏加固，但配置里找不到 QUIC/STUN 拒绝规则；除非有其他机制（如 TUN 全量 UDP 捕获）覆盖，WebRTC/QUIC 可能绕过域名规则。", "在其他规则前加 QUIC/STUN 拒绝规则，或在意图里带明确确认关闭防泄漏加固。"),
+    "intent/webrtc-blocked": ("配置与声明意图不一致：允许 WebRTC 但 STUN 被拒绝", "意图允许 WebRTC，但配置里有 STUN 拒绝规则，通话/游戏打洞会失败。", "删掉 STUN 拒绝规则，或在意图里去掉 allow_webrtc。"),
+})
+FIXES.update({
+    "intent/domestic-direct-missing": "Add a CN direct rule before the catch-all, or change the declared intent.",
+    "intent/domestic-direct-unexpected": "Remove the CN direct rule, or declare domestic_direct in the intent.",
+    "intent/apple-direct-mismatch": "Align the Apple direct rule with the declared apple_via_proxy intent.",
+    "intent/leak-guards-missing": "Add QUIC/STUN reject rules, or disable leak guards in the intent with explicit acknowledgement.",
+    "intent/webrtc-blocked": "Remove the STUN reject rule, or drop allow_webrtc from the intent.",
+})
+EXAMPLES.update({
+    "intent/domestic-direct-missing": '"rule_set": ["geosite-cn"], "outbound": "direct"',
+    "intent/leak-guards-missing": '"network": "udp", "port": [443, 3478], "action": "reject"',
+})
+
 # --- Client/platform checks (clients.py) ---------------------------------- #
 from .clients import CLIENT_CHECK_DEFS as _CLIENT_DEFS  # noqa: E402
 
@@ -5469,6 +5496,13 @@ SEVERITIES: dict[str, str] = {
 # Severities for xray codes added after the generated block above
 # (same single-source catalogs as TITLES registration): field specs
 # and cross checks carry their severity; unknown-field is info.
+for _drift_code in ("intent/domestic-direct-missing",
+                    "intent/domestic-direct-unexpected",
+                    "intent/apple-direct-mismatch",
+                    "intent/leak-guards-missing",
+                    "intent/webrtc-blocked"):
+    SEVERITIES.setdefault(_drift_code, "warn")
+del _drift_code
 for _ctx, _field, _suffix, _sev, *_rest in _XRAY_SPECS:
     SEVERITIES.setdefault(f"xray/{_suffix}", _sev.value)
 for _row in _XRAY_CROSS:
@@ -5710,6 +5744,7 @@ DOCS_URL_BY_PREFIX: dict[str, str] = {
     # ai-proxy-doctor semantic layer: this repo's docs
     "robust": _REPO_DOCS + "/docs/PROTOCOL-ROBUSTNESS.md",
     "client": _REPO_DOCS + "/docs/CLIENT-SETTINGS.md",
+    "intent": _REPO_DOCS + "/docs/EVOLUTION.md",
     "leak": _REPO_DOCS + "/docs/ANTI-LEAK.md",
     "live": _REPO_DOCS + "/docs/live-verification.md",
     "qx": _REPO_DOCS + "/docs/QUANTUMULTX-GEOSITE.md",

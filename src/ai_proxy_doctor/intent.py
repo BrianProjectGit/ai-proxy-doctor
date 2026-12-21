@@ -347,3 +347,143 @@ def intent_to_dict(intent: Intent) -> dict:
         "client": intent.client,
         "client_version": intent.client_version,
     }
+
+
+# --------------------------------------------------------------------------- #
+# Drift audit: does an existing config still match the declared intent?
+# Evidence is rule-level and conservative: only clear rule evidence
+# counts, absence of evidence is a warning (another mechanism may
+# implement the intent), never an error.
+# --------------------------------------------------------------------------- #
+
+def _rule_evidence(config: object, core: str) -> dict[str, bool]:
+    ev = {"cn_direct": False, "apple_direct": False,
+          "quic_reject": False, "stun_reject": False}
+    if not isinstance(config, dict):
+        return ev
+    if core == "mihomo":
+        rules = config.get("rules") or []
+        for rule in rules if isinstance(rules, list) else []:
+            text = str(rule).upper()
+            direct = ",DIRECT" in text
+            if direct and ("GEOSITE,CN" in text or "GEOIP,CN" in text):
+                ev["cn_direct"] = True
+            if direct and ("GEOSITE,APPLE" in text
+                           or "APPLE.COM" in text):
+                ev["apple_direct"] = True
+            if "REJECT" in text and "DST-PORT,443" in text:
+                ev["quic_reject"] = True
+            if "REJECT" in text and "DST-PORT,3478" in text:
+                ev["stun_reject"] = True
+        return ev
+    if core == "xray":
+        routing = config.get("routing") or {}
+        rules = routing.get("rules") or [] if isinstance(
+            routing, dict) else []
+        for rule in rules if isinstance(rules, list) else []:
+            if not isinstance(rule, dict):
+                continue
+            blob = " ".join(str(v) for v in rule.values()).lower()
+            outbound = str(rule.get("outboundTag", "")).lower()
+            if outbound == "direct" and ("geosite:cn" in blob
+                                         or "geoip:cn" in blob):
+                ev["cn_direct"] = True
+            if outbound == "direct" and "geosite:apple" in blob:
+                ev["apple_direct"] = True
+            if outbound in ("block", "blackhole", "reject"):
+                if "quic" in blob or str(rule.get("port")) == "443":
+                    ev["quic_reject"] = True
+                if "3478" in blob:
+                    ev["stun_reject"] = True
+        return ev
+    # sing-box (default shape)
+    route = config.get("route") or {}
+    rules = route.get("rules") or [] if isinstance(route, dict) else []
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, dict):
+            continue
+        blob = " ".join(str(v) for v in rule.values()).lower()
+        outbound = str(rule.get("outbound", "")).lower()
+        action = str(rule.get("action", "")).lower()
+        if outbound == "direct" and ("geosite-cn" in blob
+                                     or "geoip-cn" in blob):
+            ev["cn_direct"] = True
+        if outbound == "direct" and ("apple.com" in blob
+                                     or "geosite-apple" in blob):
+            ev["apple_direct"] = True
+        if action == "reject":
+            ports = rule.get("port")
+            port_set = {ports} if isinstance(ports, int) else set(
+                ports or []) if isinstance(ports, list) else set()
+            if 443 in port_set or "quic" in blob:
+                ev["quic_reject"] = True
+            if 3478 in port_set:
+                ev["stun_reject"] = True
+    return ev
+
+
+def audit_intent_drift(config: object, core: str,
+                       intent: Intent) -> list:
+    """Findings where the config contradicts the declared intent.
+
+    Generation and verification stay independent: this reads rule
+    evidence from the config as-is, it does not assume the config
+    came from the generator."""
+    from .checks import Finding, Severity
+    plan = resolve_intent(intent)
+    ev = _rule_evidence(config, core)
+    findings = []
+
+    def add(code, message, hint):
+        findings.append(Finding(Severity.WARN, code, message,
+                                "route.rules", hint))
+
+    if intent.domestic_direct and not ev["cn_direct"]:
+        add("intent/domestic-direct-missing",
+            "Intent declares domestic sites direct, but no CN "
+            "geosite/geoip direct rule was found; domestic traffic "
+            "likely goes via proxy.",
+            "Add a CN direct rule (geosite-cn/geoip-cn or "
+            "GEOSITE,cn,DIRECT) before the catch-all, or change "
+            "the declared intent.")
+    if not intent.domestic_direct and ev["cn_direct"]:
+        add("intent/domestic-direct-unexpected",
+            "Intent declares everything via proxy, but a CN direct "
+            "rule is present; domestic traffic bypasses the proxy.",
+            "Remove the CN direct rule, or declare "
+            "domestic_direct in the intent.")
+    if intent.domestic_direct and intent.apple_via_proxy \
+            and ev["apple_direct"]:
+        add("intent/apple-direct-mismatch",
+            "Intent routes Apple services via proxy, but an Apple "
+            "direct rule is present.",
+            "Remove the Apple direct rule, or drop "
+            "apple_via_proxy from the intent.")
+    if intent.domestic_direct and not intent.apple_via_proxy \
+            and ev["cn_direct"] and not ev["apple_direct"]:
+        add("intent/apple-direct-mismatch",
+            "Intent keeps Apple services direct (default), but no "
+            "Apple direct rule was found in a split config; Apple "
+            "services likely go via proxy.",
+            "Add an Apple direct rule, or declare "
+            "apple_via_proxy in the intent.")
+    if plan.hardened and not (ev["quic_reject"]
+                              and ev["stun_reject"]):
+        missing = [name for name, ok in
+                   (("QUIC UDP/443", ev["quic_reject"]),
+                    ("STUN UDP/3478", ev["stun_reject"])) if not ok]
+        add("intent/leak-guards-missing",
+            "Intent keeps leak guards on, but no reject rule was "
+            f"found for {' and '.join(missing)}; WebRTC/QUIC can "
+            "bypass domain rules unless another mechanism (full "
+            "TUN UDP capture) covers it.",
+            "Add QUIC/STUN reject rules before other rules, or "
+            "disable leak guards in the intent with the explicit "
+            "acknowledgement.")
+    if intent.allow_webrtc and ev["stun_reject"]:
+        add("intent/webrtc-blocked",
+            "Intent allows WebRTC, but a STUN reject rule is "
+            "present; peer discovery for calls/games will fail.",
+            "Remove the STUN reject rule, or drop allow_webrtc "
+            "from the intent.")
+    return findings

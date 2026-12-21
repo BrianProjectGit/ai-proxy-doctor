@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-21
+
+### Added: intent drift audit for existing configs
+
+- `audit_intent_drift(config, core, intent)` reads rule-level
+  evidence (CN direct, Apple direct, QUIC/STUN reject) from
+  sing-box/mihomo/Xray configs as-is and reports where the config
+  contradicts the declared intent: five new registered codes
+  (`intent/domestic-direct-missing`,
+  `intent/domestic-direct-unexpected`,
+  `intent/apple-direct-mismatch`, `intent/leak-guards-missing`,
+  `intent/webrtc-blocked`), bilingual titles/problem/fix.
+  Absence of evidence is a warning, never an error: another
+  mechanism (full TUN UDP capture) may implement the intent.
+- CLI: `ai-proxy-doctor --intent-file FILE|--intent-json JSON
+  config` adds drift findings to the normal audit.
+- Generated anti-leak configs for all three cores match the
+  default intent with zero drift; each drift direction is
+  fixture-tested. Registry 3,287 -> 3,292 codes; 833 tests.
+  Official kernel checks pass for intent-generated configs.
+
 ## [0.38.0] - 2026-12-21
 
 ### Added: platform/client intent drives guide and staleness warnings

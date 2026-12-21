@@ -103,6 +103,19 @@ def build_parser() -> argparse.ArgumentParser:
              "required since Xray 26.9.8)",
     )
     parser.add_argument(
+        "--intent-file",
+        default=None,
+        metavar="FILE",
+        help="declared intent JSON document: also audit drift "
+             "between the config and the intent (intent/* codes)",
+    )
+    parser.add_argument(
+        "--intent-json",
+        default=None,
+        metavar="JSON",
+        help="declared intent as inline JSON (drift audit)",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="emit findings as JSON (for CI / tooling)",
@@ -835,6 +848,19 @@ def _main(argv: list[str] | None = None) -> int:
 
     findings = audit_config(config, core=resolved_core,
                             server_version=args.server_version)
+    if args.intent_file or args.intent_json:
+        from .intent import IntentError, audit_intent_drift, \
+            parse_intent
+        try:
+            raw = (Path(args.intent_file).read_text(encoding="utf-8")
+                   if args.intent_file else args.intent_json)
+            declared = parse_intent(json.loads(raw))
+        except (IntentError, ValueError, OSError) as exc:
+            print(f"ai-proxy-doctor: bad intent: {exc}",
+                  file=sys.stderr)
+            return 2
+        findings = findings + audit_intent_drift(
+            config, resolved_core, declared)
     if getattr(args, "platform", None) or getattr(args, "client", None):
         from .clients import audit_client
         findings = findings + audit_client(
