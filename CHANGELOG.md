@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-21
+
+### Added: Xray sockopt happyEyeballs/customSockopt internal checks
+
+- Coverage gap closed: `happyEyeballs` and `customSockopt`
+  internals were unmodelled. New contexts with field-shape
+  checks (negative happyEyeballs numbers and wrong container
+  types are decode errors, kernel-verified on 26.11.9) plus
+  seven semantic warnings from the official sockopt page:
+  happyEyeballs present but disabled (tryDelayMs 0/absent or
+  maxConcurrentTry 0), ineffective with domainStrategy AsIs,
+  neutralised by dialerProxy or by the outbound's
+  targetStrategy, and customSockopt entries that load but are
+  silently skipped (missing type, non-decimal int value,
+  non-decimal level/opt). The documented-valid shape is clean
+  and passes the official kernel check. Registry
+  3,308 -> 3,329 codes; 866 tests.
+
 ## [0.49.0] - 2026-12-21
 
 ### Added: Xray freedom fragment/noises internal checks

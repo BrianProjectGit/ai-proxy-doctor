@@ -1143,6 +1143,53 @@ FIELD_SPECS += [
      {"good": ["X-Forwarded-For"]},
      "trustedXForwardedFor list is invalid",
      "trustedXForwardedFor 列表写错了"),
+    ("sockopt", "happyEyeballs", "sockopt-happy-eyeballs-type", E,
+     "dict", {"good": {"tryDelayMs": 250}},
+     "happyEyeballs must be an object",
+     "happyEyeballs 必须是对象"),
+    ("sockopt", "customSockopt", "sockopt-custom-type", E,
+     "listtype",
+     {"good": [{"system": "linux", "network": "tcp", "type": "str",
+                "level": "6", "opt": "13", "value": "bbr"}]},
+     "customSockopt must be a list", "customSockopt 必须是列表"),
+    ("sockopt-happy-eyeballs", "tryDelayMs",
+     "happy-eyeballs-try-delay-invalid", E, "nonnegint",
+     {"good": 250}, "tryDelayMs must be >= 0",
+     "tryDelayMs 不能是负数"),
+    ("sockopt-happy-eyeballs", "prioritizeIPv6",
+     "happy-eyeballs-prioritize-ipv6-type", E, "bool",
+     {"good": False}, "prioritizeIPv6 must be true or false",
+     "prioritizeIPv6 必须是 true 或 false"),
+    ("sockopt-happy-eyeballs", "interleave",
+     "happy-eyeballs-interleave-invalid", E, "nonnegint",
+     {"good": 1}, "interleave must be >= 0",
+     "interleave 不能是负数"),
+    ("sockopt-happy-eyeballs", "maxConcurrentTry",
+     "happy-eyeballs-max-concurrent-invalid", E, "nonnegint",
+     {"good": 4}, "maxConcurrentTry must be >= 0",
+     "maxConcurrentTry 不能是负数"),
+    ("sockopt-custom", "system", "custom-sockopt-system-unknown", W,
+     "enum", _en(("linux", "windows", "darwin", "android", "")),
+     "customSockopt system is not a supported OS name",
+     "customSockopt system 不是支持的系统名"),
+    ("sockopt-custom", "network", "custom-sockopt-network-unknown", W,
+     "enum",
+     _en(("tcp", "tcp4", "tcp6", "udp", "udp4", "udp6", "")),
+     "customSockopt network is not tcp/udp (optionally 4/6)",
+     "customSockopt network 不是 tcp/udp（可带 4/6）"),
+    ("sockopt-custom", "type", "custom-sockopt-type-unknown", W,
+     "enum", _en(("int", "str", ""), "str"),
+     "customSockopt type is not int or str",
+     "customSockopt type 不是 int 或 str"),
+    ("sockopt-custom", "level", "custom-sockopt-level-type", E, "str",
+     {"good": "6"}, "customSockopt level must be a string",
+     "customSockopt level 必须是字符串"),
+    ("sockopt-custom", "opt", "custom-sockopt-opt-type", E, "str",
+     {"good": "13"}, "customSockopt opt must be a string",
+     "customSockopt opt 必须是字符串"),
+    ("sockopt-custom", "value", "custom-sockopt-value-type", E, "str",
+     {"good": "bbr"}, "customSockopt value must be a string",
+     "customSockopt value 必须是字符串"),
 ]
 
 
@@ -1186,6 +1233,15 @@ ALLOWLISTS.update({
     # A/B on 26.11.9: invalid packets range fails startup).
     "freedom-fragment": {"packets", "length", "interval", "maxSplit"},
     "freedom-noise": {"type", "packet", "delay"},
+    # Sockopt happyEyeballs/customSockopt internals (official sockopt
+    # page, xtls.github.io/en/config/transports/sockopt.html, checked
+    # 2026-12-21; kernel A/B on 26.11.9: negative happyEyeballs
+    # numbers and wrong container types fail decode, while bad
+    # customSockopt enums/values load and are silently skipped).
+    "sockopt-happy-eyeballs": {"tryDelayMs", "prioritizeIPv6",
+                              "interleave", "maxConcurrentTry"},
+    "sockopt-custom": {"system", "network", "type", "level", "opt",
+                       "value"},
     "finalmask": {"tcp", "udp", "quicParams"},
     "finalmask-item": {"type", "settings"},
     "quicParams": {"congestion", "bbrProfile", "debug", "brutalUp",
@@ -3004,6 +3060,62 @@ CROSS_CATALOG += [
      "rand 的 packet 是长度或范围（'50-150'）；hex 必须是偶数长度十六进制；base64 必须能解码。不匹配会启动失败或发出垃圾数据。",
      "让 packet 与 type 对应：rand 给长度/范围，hex 给十六进制，base64 给 base64 文本，str 给字面字符串。",
      '"noises": [{ "type": "rand", "packet": "50-150", "delay": "10-16" }]'),
+    ("happy-eyeballs-disabled", W,
+     "happyEyeballs is present but disabled",
+     "happyEyeballs 写了但没有启用",
+     "Official sockopt docs: tryDelayMs defaults to 0, which disables Happy Eyeballs, and maxConcurrentTry 0 disables it too. The object as written races nothing.",
+     "Set tryDelayMs (250 is the documented recommendation) and keep maxConcurrentTry above 0, or remove happyEyeballs.",
+     "官方 sockopt 文档：tryDelayMs 默认 0，等于关闭 Happy Eyeballs；maxConcurrentTry 为 0 也关闭。这样写不会竞速任何地址。",
+     "设置 tryDelayMs（文档推荐 250）并让 maxConcurrentTry 大于 0，或删掉 happyEyeballs。",
+     '"happyEyeballs": { "tryDelayMs": 250, "interleave": 1, "maxConcurrentTry": 4 }'),
+    ("happy-eyeballs-asis", W,
+     "happyEyeballs cannot work with domainStrategy AsIs",
+     "happyEyeballs 在 domainStrategy AsIs 下不起作用",
+     "Official sockopt docs: Happy Eyeballs only works when sockopt domainStrategy is not AsIs, because with AsIs the core hands the domain to the system dialer and never sees the address list to race.",
+     "Set sockopt domainStrategy to UseIP or ForceIP, or remove happyEyeballs.",
+     "官方 sockopt 文档：Happy Eyeballs 只在 sockopt domainStrategy 不是 AsIs 时工作；AsIs 时核心把域名交给系统拨号，根本看不到要竞速的地址列表。",
+     "把 sockopt domainStrategy 设为 UseIP 或 ForceIP，或删掉 happyEyeballs。",
+     '"sockopt": { "domainStrategy": "UseIP", "happyEyeballs": { "tryDelayMs": 250 } }'),
+    ("happy-eyeballs-dialer-proxy", W,
+     "happyEyeballs is neutralised by dialerProxy",
+     "happyEyeballs 被 dialerProxy 抵消了",
+     "Official sockopt docs: do not combine happyEyeballs with dialerProxy; the chained outbound establishes the connection, so the racing never takes effect.",
+     "Keep one of them: dialerProxy for chaining, or happyEyeballs for address racing.",
+     "官方 sockopt 文档：不要把 happyEyeballs 和 dialerProxy 一起用；连接由链式出站建立，竞速不会生效。",
+     "二选一：用 dialerProxy 做链式转发，或用 happyEyeballs 做地址竞速。",
+     '"sockopt": { "domainStrategy": "UseIP", "happyEyeballs": { "tryDelayMs": 250 } }'),
+    ("happy-eyeballs-target-strategy", W,
+     "happyEyeballs is neutralised by targetStrategy",
+     "happyEyeballs 被 targetStrategy 抵消了",
+     "Official sockopt docs: do not combine happyEyeballs with this outbound's targetStrategy; sockopt then only sees the final IP after replacement, so there is no address list left to race.",
+     "Keep one of them: targetStrategy for resolution control, or happyEyeballs for address racing.",
+     "官方 sockopt 文档：不要把 happyEyeballs 和该出站的 targetStrategy 一起用；sockopt 只看到替换后的最终 IP，没有地址列表可竞速。",
+     "二选一：用 targetStrategy 控制解析，或用 happyEyeballs 做地址竞速。",
+     '"sockopt": { "domainStrategy": "UseIP", "happyEyeballs": { "tryDelayMs": 250 } }'),
+    ("custom-sockopt-type-missing", W,
+     "customSockopt entry has no type",
+     "customSockopt 条目缺 type",
+     "Official sockopt docs: type is required (int or str). The core loads an entry without it but has no value type to apply, so the option is silently skipped (kernel-verified on 26.11.9: config loads).",
+     "Add \"type\": \"int\" or \"type\": \"str\" matching the value.",
+     "官方 sockopt 文档：type 必填（int 或 str）。缺了核心照样加载，但不知道按什么类型设置，该选项被静默跳过（26.11.9 内核实测：配置可加载）。",
+     "按 value 的类型补 \"type\": \"int\" 或 \"type\": \"str\"。",
+     '"customSockopt": [{ "type": "str", "level": "6", "opt": "13", "value": "bbr" }]'),
+    ("custom-sockopt-int-value-invalid", W,
+     "customSockopt int value is not a decimal number",
+     "customSockopt 的 int value 不是十进制数",
+     "Official sockopt docs: when type is int, value must be a decimal number (as a string). A non-decimal value loads but cannot be applied (kernel-verified on 26.11.9: config loads).",
+     "Write the integer as a decimal string, e.g. \"value\": \"1\".",
+     "官方 sockopt 文档：type 为 int 时 value 必须是十进制数（字符串形式）。非十进制值能加载但无法应用（26.11.9 内核实测：配置可加载）。",
+     "把整数写成十进制字符串，比如 \"value\": \"1\"。",
+     '"customSockopt": [{ "type": "int", "level": "6", "opt": "1", "value": "1" }]'),
+    ("custom-sockopt-number-invalid", W,
+     "customSockopt level/opt is not a decimal number",
+     "customSockopt 的 level/opt 不是十进制数",
+     "Official sockopt docs: level and opt are decimal numbers written as strings (opt 13 is TCP_CONGESTION, hex 0xd). A hex or named value loads but cannot be applied (kernel-verified on 26.11.9: config loads).",
+     "Write level and opt as decimal strings, e.g. \"level\": \"6\", \"opt\": \"13\".",
+     "官方 sockopt 文档：level 和 opt 是十进制数、写成字符串（opt 13 是 TCP_CONGESTION，十六进制 0xd）。写十六进制或名字能加载但无法应用（26.11.9 内核实测：配置可加载）。",
+     "把 level 和 opt 写成十进制字符串，比如 \"level\": \"6\"、\"opt\": \"13\"。",
+     '"customSockopt": [{ "type": "str", "level": "6", "opt": "13", "value": "bbr" }]'),
     ("xhttp-xmux-conflict", E,
      "xmux maxConcurrency and maxConnections conflict",
      "xmux maxConcurrency 与 maxConnections 冲突",
@@ -3652,6 +3764,9 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
                         continue
                     ctx = "tcpSettings" if sub == "rawSettings" else sub
                     yield ctx, obj, f"{base}.streamSettings.{sub}", meta
+                    if sub == "sockopt":
+                        yield from _sockopt_contexts(
+                            obj, f"{base}.streamSettings.sockopt", meta)
                     if sub == "xhttpSettings":
                         yield from _xhttp_contexts(
                             obj, f"{base}.streamSettings.xhttpSettings",
@@ -3712,6 +3827,16 @@ def _iter_contexts(cfg: dict, inbounds: list, outbounds: list):
 
 
 
+def _sockopt_contexts(sockopt: dict, path: str, meta):
+    """Yield happyEyeballs / customSockopt item contexts."""
+    he = sockopt.get("happyEyeballs")
+    if isinstance(he, dict):
+        yield "sockopt-happy-eyeballs", he, f"{path}.happyEyeballs", meta
+    for j, item in enumerate(_dicts(sockopt.get("customSockopt"))):
+        yield ("sockopt-custom", item,
+               f"{path}.customSockopt[{j}]", meta)
+
+
 def _xhttp_contexts(xhttp: dict, path: str, meta):
     """Yield extra/xmux/downloadSettings contexts under xhttpSettings.
 
@@ -3740,6 +3865,9 @@ def _xhttp_contexts(xhttp: dict, path: str, meta):
             sobj = download.get(sub)
             if isinstance(sobj, dict):
                 yield sub, sobj, f"{dpath}.{sub}", meta
+                if sub == "sockopt":
+                    yield from _sockopt_contexts(
+                        sobj, f"{dpath}.sockopt", meta)
         dx = download.get("xhttpSettings")
         if isinstance(dx, dict):
             yield "xhttpSettings", dx, f"{dpath}.xhttpSettings", meta
@@ -3944,6 +4072,11 @@ CONTEXT_TEMPLATES.update({
         "settings": {"fragment": _M}}]},
     "freedom-noise": {"outbounds": [{"protocol": "freedom",
         "settings": {"noises": [_M]}}]},
+    "sockopt-happy-eyeballs": {"outbounds": [{"protocol": "freedom",
+        "streamSettings": {"sockopt": {
+            "domainStrategy": "UseIP", "happyEyeballs": _M}}}]},
+    "sockopt-custom": {"outbounds": [{"protocol": "freedom",
+        "streamSettings": {"sockopt": {"customSockopt": [_M]}}}]},
     "masque-warp": {"outbounds": [{"protocol": "masque",
         "settings": {"address": "162.159.198.2", "port": 443},
         "streamSettings": {"method": "masque", "security": "tls",
@@ -5223,6 +5356,65 @@ def _cross_freedom(sink, outbounds):
                            f"{base}.noises[{j}].packet")
 
 
+def _cross_sockopt(sink, inbounds, outbounds):
+    """Sockopt happyEyeballs/customSockopt semantics (official
+    sockopt page; kernel A/B on 26.11.9 in the catalog text)."""
+    import re as _re
+    for side, nodes in (("inbounds", inbounds),
+                        ("outbounds", outbounds)):
+        for i, node in enumerate(nodes):
+            stream = _stream(node)
+            sockopt = stream.get("sockopt")
+            if not isinstance(sockopt, dict):
+                continue
+            base = f"{side}[{i}].streamSettings.sockopt"
+            he = sockopt.get("happyEyeballs")
+            if isinstance(he, dict):
+                delay = he.get("tryDelayMs")
+                enabled = isinstance(delay, (int, float)) and \
+                    not isinstance(delay, bool) and delay > 0 and \
+                    he.get("maxConcurrentTry") != 0
+                # A negative delay is the field-spec error's job;
+                # only report "disabled" for the documented
+                # 0/absent switches.
+                if delay in (None, 0) or \
+                        he.get("maxConcurrentTry") == 0:
+                    sink.cross("happy-eyeballs-disabled",
+                               f"{base}.happyEyeballs")
+                elif enabled:
+                    if sockopt.get("domainStrategy") in (
+                            None, "", "AsIs"):
+                        sink.cross("happy-eyeballs-asis",
+                                   f"{base}.happyEyeballs")
+                    if sockopt.get("dialerProxy"):
+                        sink.cross("happy-eyeballs-dialer-proxy",
+                                   f"{base}.happyEyeballs")
+                    if side == "outbounds" and \
+                            node.get("targetStrategy"):
+                        sink.cross("happy-eyeballs-target-strategy",
+                                   f"{base}.happyEyeballs")
+            for j, item in enumerate(
+                    _dicts(sockopt.get("customSockopt"))):
+                ipath = f"{base}.customSockopt[{j}]"
+                ctype = item.get("type")
+                if ctype in (None, ""):
+                    sink.cross("custom-sockopt-type-missing", ipath)
+                elif ctype == "int":
+                    value = item.get("value")
+                    if not (isinstance(value, str) and _re.fullmatch(
+                            r"-?\d+", value)):
+                        sink.cross("custom-sockopt-int-value-invalid",
+                                   f"{ipath}.value")
+                for key in ("level", "opt"):
+                    value = item.get(key)
+                    if value in (None, ""):
+                        continue
+                    if not (isinstance(value, str) and _re.fullmatch(
+                            r"-?\d+", value)):
+                        sink.cross("custom-sockopt-number-invalid",
+                                   f"{ipath}.{key}")
+
+
 def _cross_coverage(sink, cfg, inbounds, outbounds):
     """Coverage pass 2026-12-14 cross checks (env/geodata/masque/
     hysteria/finalmask)."""
@@ -5402,6 +5594,7 @@ def audit_xray_extra(cfg: dict, inbounds: list,
     _cross_nodes(sink, cfg, inbounds, outbounds)
     _cross_coverage(sink, cfg, inbounds, outbounds)
     _cross_freedom(sink, outbounds)
+    _cross_sockopt(sink, inbounds, outbounds)
     return sink.findings
 
 

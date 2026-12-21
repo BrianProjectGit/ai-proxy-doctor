@@ -574,6 +574,41 @@ CROSS_CASES = {
         "outbounds": [{"protocol": "freedom", "tag": "direct",
             "settings": {"noises": [{"type": "hex",
                 "packet": "zz"}]}}]},
+    "happy-eyeballs-disabled": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "streamSettings": {"sockopt": {
+                "domainStrategy": "UseIP",
+                "happyEyeballs": {"tryDelayMs": 0}}}}]},
+    "happy-eyeballs-asis": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "streamSettings": {"sockopt": {
+                "happyEyeballs": {"tryDelayMs": 250}}}}]},
+    "happy-eyeballs-dialer-proxy": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "streamSettings": {"sockopt": {
+                "domainStrategy": "UseIP", "dialerProxy": "proxy",
+                "happyEyeballs": {"tryDelayMs": 250}}}},
+            {"protocol": "freedom", "tag": "proxy"}]},
+    "happy-eyeballs-target-strategy": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "targetStrategy": "UseIP",
+            "streamSettings": {"sockopt": {
+                "domainStrategy": "UseIP",
+                "happyEyeballs": {"tryDelayMs": 250}}}}]},
+    "custom-sockopt-type-missing": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "streamSettings": {"sockopt": {"customSockopt": [
+                {"level": "6", "opt": "13", "value": "bbr"}]}}}]},
+    "custom-sockopt-int-value-invalid": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "streamSettings": {"sockopt": {"customSockopt": [
+                {"type": "int", "level": "6", "opt": "1",
+                 "value": "bbr"}]}}}]},
+    "custom-sockopt-number-invalid": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "freedom", "tag": "direct",
+            "streamSettings": {"sockopt": {"customSockopt": [
+                {"type": "str", "level": "6", "opt": "0xd",
+                 "value": "bbr"}]}}}]},
     "finalmask-mkcp-value-ignored": {"inbounds": [SOCKS],
         "outbounds": [vless_out(stream={
             "network": "tcp", "security": "tls",
@@ -626,6 +661,24 @@ class SamplesTest(unittest.TestCase):
             "routing": {"rules": [
                 {"network": "tcp,udp", "outboundTag": "proxy"}]},
         }
+        self.assertEqual(audit_config(cfg, core="xray"), [])
+
+    def test_sockopt_happy_eyeballs_custom_clean(self):
+        # Documented-valid shape (official sockopt page example);
+        # also passes the official 26.11.9 kernel check.
+        cfg = {"inbounds": [SOCKS],
+               "outbounds": [{"protocol": "freedom", "tag": "direct",
+                   "streamSettings": {"sockopt": {
+                       "domainStrategy": "UseIP",
+                       "happyEyeballs": {"tryDelayMs": 250,
+                           "prioritizeIPv6": False, "interleave": 1,
+                           "maxConcurrentTry": 4},
+                       "customSockopt": [{"system": "linux",
+                           "network": "tcp", "type": "str",
+                           "level": "6", "opt": "13",
+                           "value": "bbr"}]}}}],
+               "routing": {"rules": [
+                   {"network": "tcp,udp", "outboundTag": "direct"}]}}
         self.assertEqual(audit_config(cfg, core="xray"), [])
 
     def test_mutations_never_crash(self):
