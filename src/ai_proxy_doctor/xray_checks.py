@@ -2815,6 +2815,14 @@ CROSS_CATALOG += [
      "serverNames 一般应包含 dest 站点的域名（证书 SAN）；对不上会让客户端 SNI 选择混乱，还可能被 dest 拒绝。",
      "把 dest 的主机名加进 serverNames。",
      '"serverNames": ["www.example.com"]'),
+    ("reality-server-name-case", W,
+     "REALITY server name has uppercase letters",
+     "REALITY 服务器名含有大写字母",
+     "REALITY matches the client SNI against serverNames byte for byte, with no case folding. DNS names are case-insensitive and clients normally send lowercase SNI, so an entry (or a client serverName) with uppercase letters will not match the other side and the handshake falls through to dest.",
+     "Write serverNames and the client serverName in all lowercase, exactly matching each other.",
+     "REALITY 把客户端 SNI 和 serverNames 逐字节匹配，不做大小写折叠。域名本身大小写不敏感，客户端通常发送小写 SNI，所以条目（或客户端 serverName）里有大写字母就和对端对不上，握手会落到 dest。",
+     "把 serverNames 和客户端 serverName 都写成全小写，并保持完全一致。",
+     '"serverNames": ["www.example.com"]'),
     ("reality-empty-short-id-allowed", I,
      "REALITY allows an empty shortId", "REALITY 允许空 shortId",
      "shortIds containing \"\" lets clients connect with no shortId, removing that layer of access control.",
@@ -5105,9 +5113,18 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
                 sink.cross("reality-dest-no-port", rpath, dest)
                 host = dest
             if isinstance(names, list) and names and \
-                    host not in names:
+                    host.lower() not in [str(n).lower() for n in names]:
                 sink.cross("reality-dest-not-in-server-names", rpath,
                            host)
+        _case_names = [n for n in (names or [])
+                       if isinstance(n, str) and n != n.lower()]
+        _client_name = reality.get("serverName")
+        if isinstance(_client_name, str) \
+                and _client_name != _client_name.lower():
+            _case_names.append(_client_name)
+        if _case_names:
+            sink.cross("reality-server-name-case", rpath,
+                       ", ".join(_case_names))
         short_ids = reality.get("shortIds")
         if isinstance(short_ids, list) and "" in short_ids:
             sink.cross("reality-empty-short-id-allowed", rpath)

@@ -346,8 +346,12 @@ EXPLICIT_CASES = {
     "mihomo/dns-fragment-proxy-undefined": cfg(dns={
         "enable": True,
         "nameserver": ["https://1.1.1.1/dns-query#NOPE"]}),
-    "mihomo/hosts-invalid-address": cfg(hosts={"nas.lan": "not-an-ip"}),
+    "mihomo/hosts-invalid-address": cfg(hosts={"nas.lan": "not a host!!"}),
     "mihomo/hosts-empty": cfg(hosts={}),
+    "mihomo/tuic-ech-opts-ignored": cfg(proxies=[P(
+        ptype="tuic", uuid="11111111-2222-3333-4444-555555555555",
+        password="pw123456", sni="example.com", alpn=["h3"],
+        **{"ech-opts": {"enable": True, "config": "AA=="}})]),
     "mihomo/tun-auto-redirect-without-auto-route": cfg(tun={
         "enable": True, "auto-redirect": True}),
     "mihomo/tun-strict-route-without-auto-route": cfg(tun={

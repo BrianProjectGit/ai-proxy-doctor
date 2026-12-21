@@ -362,6 +362,13 @@ CROSS_CASES = {
                             "serverNames": ["www.microsoft.com"],
                             "privateKey": ZERO_KEY,
                             "shortIds": ["abcd1234"]}})]},
+    "reality-server-name-case": {"inbounds": [vless_in(
+        streamSettings={"network": "tcp", "security": "reality",
+                        "realitySettings": {
+                            "dest": "www.microsoft.com:443",
+                            "serverNames": ["WWW.MICROSOFT.COM"],
+                            "privateKey": ZERO_KEY,
+                            "shortIds": ["abcd1234"]}})]},
     "reality-empty-short-id-allowed": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": dict(

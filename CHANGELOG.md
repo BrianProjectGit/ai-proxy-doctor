@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-21
+
+### Fixed: external-mining batch (upstream issues, kernel-reproduced)
+
+- Read-only sweep of recent sing-box / mihomo / Xray issue
+  trackers (plus public web), deduped against the registry;
+  candidate shapes reproduced locally with placeholder configs
+  against mihomo 1.19.35 / Xray 26.11.9. Two new codes and one
+  false-positive fix:
+  - `mihomo/tuic-ech-opts-ignored` (warn, new): current mihomo
+    parses `ech-opts` on a tuic proxy but never applies it when
+    dialing, so the real SNI goes out in plaintext in the QUIC
+    Initial with no ECH extension. Loads and connects, previously
+    silent. Disabled ech-opts and other proxy types stay quiet.
+  - `xray/reality-server-name-case` (warn, new): REALITY matches
+    client SNI against `serverNames` byte for byte with no case
+    folding; uppercase entries (or an uppercase client
+    `serverName`) miss the lowercase other side and fall through
+    to dest. The dest-in-serverNames comparison is now
+    case-insensitive, removing the misleading info that fired
+    instead.
+  - False positive fixed: mihomo `hosts` domain-to-domain aliases
+    are legal (kernel-measured: a chain ending in an IP entry
+    dials that IP); they no longer draw
+    `mihomo/hosts-invalid-address`. Garbage values, which the
+    kernel rejects at startup, keep the error.
+  - Already-covered shapes re-verified and archived, not
+    re-added: security-none with tls/reality settings ignored,
+    TUN dns-hijack with DNS disabled, invalid tun dns-mode,
+    WebSocket Host vs TLS SNI mismatch. Kernel-internal or
+    runtime-only reports (mixed-case Host rule matching, UDP NAT
+    session reuse) have no config-side fix and were not encoded.
+  Registry 3,399 -> 3,401 codes; 939 tests.
+
 ## [0.55.0] - 2026-12-21
 
 ### Fixed: type-registry truth audit for mihomo and Xray

@@ -2164,6 +2164,13 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                 try:
                     ipaddress.ip_address(str(item).strip())
                 except ValueError:
+                    # Domain values are legal aliases (kernel-verified
+                    # 1.19.35: chain to an IP entry dials that IP);
+                    # only non-IP non-domain garbage is rejected.
+                    if isinstance(item, str) and re.fullmatch(
+                            r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.?",
+                            item.strip()):
+                        continue
                     _add(sink, "mihomo/hosts-invalid-address",
                          f"hosts.{name}",
                          f"hosts entry '{name}' has value {item!r}.")
@@ -2630,6 +2637,11 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
         if _kcp is not None:
             _run_specs(sink, "proxy-mkcp-opts", _kcp,
                        f"{path}.mekya-opts.kcp.")
+        _ech = _dict_or_none(proxy.get("ech-opts"))
+        if ptype == "tuic" and _ech is not None \
+                and _ech.get("enable") is not False:
+            _add(sink, "mihomo/tuic-ech-opts-ignored",
+                 f"{path}.ech-opts", f"{label}.")
         _mihomo_tlsmirror(sink, proxy, ptype, path, label)
         _mihomo_amnezia(sink, proxy, path, label)
         _mihomo_proxy_type_semantics(sink, proxy, ptype, path, label)

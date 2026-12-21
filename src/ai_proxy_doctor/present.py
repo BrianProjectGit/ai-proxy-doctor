@@ -3302,6 +3302,7 @@ SEVERITIES: dict[str, str] = {
     "mihomo/group-uselightgbm-type": "info",
     "mihomo/hosts-empty": "info",
     "mihomo/hosts-invalid-address": "error",
+    "mihomo/tuic-ech-opts-ignored": "warn",
     "mihomo/iptables-and-tun": "info",
     "mihomo/iptables-bypass-invalid": "error",
     "mihomo/iptables-bypass-type": "error",
