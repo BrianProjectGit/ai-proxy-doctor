@@ -1525,6 +1525,37 @@ EXPLICIT_CHECKS += [
      "节点域名改用域名模式键（例如 '+.example.com'）代替 "
      "rule-set:，或关掉 provider 启动健康检查。",
      "dns:\n  proxy-server-nameserver-policy:\n    '+.example.com': https://dns.example/dns-query"),
+    ("mihomo/proxy-ip-version-udp-preresolve", "warn",
+     "IP rule pre-resolve silently defeats ip-version for UDP targets",
+     "IP 规则预解析会让 ip-version 对 UDP 目标静默失效",
+     "{detail} A GEOIP/IP-CIDR-style rule without no-resolve makes "
+     "mihomo resolve the domain during rule matching and keep that "
+     "(IPv4-preferring) result as the destination. For UDP traffic "
+     "later sent to this proxy, the outbound then skips its own "
+     "resolution, so ip-version: ipv6/ipv6-prefer never applies to "
+     "the target and dual-stack domains go out over IPv4. Measured "
+     "against mihomo 1.19.35: the same UDP domain target is sent "
+     "as IPv6 with a DOMAIN rule or no-resolve, and as IPv4 when a "
+     "resolving IP rule runs first; dns.prefer-ipv6 and fake-ip do "
+     "not change this. TCP targets and the proxy-server dial still "
+     "honour ip-version.",
+     "Add ,no-resolve to the IP rules before this proxy (accepting "
+     "that they then only match literal-IP traffic), move the "
+     "proxy's rules above the resolving IP rules, or drop the "
+     "ip-version expectation for UDP targets.",
+     "{detail} 没加 no-resolve 的 GEOIP/IP-CIDR 类规则会让 mihomo "
+     "在规则匹配阶段先解析域名，并把这个（偏好 IPv4 的）结果留作"
+     "目标地址。之后发往这个节点的 UDP 流量，出站会跳过自己的"
+     "解析，于是 ip-version: ipv6/ipv6-prefer 对目标永远不生效，"
+     "双栈域名会走 IPv4 出去。已用 mihomo 1.19.35 实测：同一个 "
+     "UDP 域名目标，用 DOMAIN 规则或 no-resolve 时以 IPv6 发出，"
+     "有解析型 IP 规则先跑时以 IPv4 发出；dns.prefer-ipv6 和 "
+     "fake-ip 都改变不了。TCP 目标和节点服务器拨号仍遵守 "
+     "ip-version。",
+     "给这个节点之前的 IP 规则加 ,no-resolve（代价是它们只匹配"
+     "IP 字面量流量），或把指向这个节点的规则挪到解析型 IP 规则"
+     "之前，或放弃 ip-version 对 UDP 目标的预期。",
+     "rules:\n  - GEOIP,CN,DIRECT,no-resolve\n  - MATCH,p6"),
     ("mihomo/hosts-empty", "info", "hosts section is empty",
      "hosts 段是空的",
      "An empty hosts section does nothing.",

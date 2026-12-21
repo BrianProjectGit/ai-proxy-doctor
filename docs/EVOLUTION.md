@@ -1,7 +1,17 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.62.0 更新）：
-> 实际版本 v0.62.0，1,050 测试，注册表 3,418。v0.62.0 结清
+> 状态（2026-12-21 v0.63.0 更新）：
+> 实际版本 v0.63.0，1,062 测试，注册表 3,419。v0.63.0 结清
+> 归档挖掘候选 mihomo ip-version 预解析失效：官方内核
+> 1.19.35 对照实测（本地 DNS 双栈答案 + VLESS 出站记录
+> XUDP 目标），ip-version ipv6/ipv6-prefer 的 UDP 域名目标
+> 在 DOMAIN 规则或 no-resolve 下以 IPv6 发出，有解析型
+> GEOIP/IP-CIDR 规则先跑时以 IPv4 发出——规则阶段预解析
+> 结果被留作目标、出站跳过自身解析；dns.prefer-ipv6 与
+> fake-ip 均不改变。新增 warn 并按可达性/udp 开关/模式
+> 收窄防误报，见 CHANGELOG。剩余归档候选：sing-box QUIC
+> reject 非 fail-closed、mihomo route-exclude 截断等，仍待
+> 更强证据/平台信号。v0.62.0 结清
 > 归档挖掘候选 Xray finalmask quicParams brutal 时效性：
 > 官方内核 26.11.9 对照实测 brutal 本身可加载，真实缺陷在
 > 周边——force-brutal 缺正数 brutalUp 加载即拒（新增 error，

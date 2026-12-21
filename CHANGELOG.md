@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-21
+
+### Added: mihomo UDP ip-version defeated by IP-rule pre-resolve
+
+- Settles the archived external-mining candidate on mihomo
+  `ip-version` being silently defeated for UDP targets, measured
+  against the official mihomo 1.19.35 kernel with placeholder
+  configs (local DNS answering A+AAAA, VLESS outbound recording
+  the XUDP target): with `ip-version: ipv6`/`ipv6-prefer`, a UDP
+  domain target is sent as IPv6 under a DOMAIN rule or
+  `IP-CIDR,...,no-resolve`, but as IPv4 when a resolving
+  GEOIP/IP-CIDR-style rule runs first -- the rule-stage
+  pre-resolve keeps its IPv4-preferring result as the
+  destination and the outbound skips its own resolution.
+  `dns.prefer-ipv6` and fake-ip do not change this; TCP targets
+  and the proxy-server dial still honour `ip-version`.
+- New `mihomo/proxy-ip-version-udp-preresolve` warn, scoped to
+  UDP-capable proxies (including provider `override`) with
+  `ip-version: ipv6`/`ipv6-prefer` reachable at or after a
+  resolving IP rule (GEOIP/IP-CIDR/IP-CIDR6/IP-ASN, ipcidr or
+  classical RULE-SET, logical rules containing one). No warning
+  for `no-resolve` rules, proxies only matched before the first
+  resolving rule, `udp: false`, ipv4/dual values, or
+  global/direct mode.
+  Registry 3,418 -> 3,419 codes; 1,062 tests.
+
 ## [0.62.0] - 2026-12-21
 
 ### Fixed: Xray quicParams truth audit vs official kernel

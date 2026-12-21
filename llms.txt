@@ -11,7 +11,7 @@
 > `--fix=apply` (writes, .bak backup, re-audited; ambiguous fixes skipped).
 > Catches what schema checks cannot: DNS leaks, FakeIP collisions,
 > split-routing mistakes, Clash Mode route/DNS inconsistency, exposed
-> management surfaces, and dangerous defaults. 3,418 finding codes (about a quarter generated field-shape; see README honest counting), stable codes,
+> management surfaces, and dangerous defaults. 3,419 finding codes (about a quarter generated field-shape; see README honest counting), stable codes,
 > English + Simplified Chinese explanations.
 
 > Client/platform dimension: 42 clients, 99 client x platform guide combos (evidence-graded, not device-verified),

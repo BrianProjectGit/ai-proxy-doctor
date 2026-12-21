@@ -366,6 +366,11 @@ EXPLICIT_CASES = {
            "rule-providers": {"node-domains": {
                "type": "file", "behavior": "domain",
                "format": "yaml", "path": "./nd.yaml"}}}),
+    "mihomo/proxy-ip-version-udp-preresolve": cfg(
+        proxies=[P(name="p6", ptype="vless", udp=True,
+                   **{"ip-version": "ipv6",
+                      "uuid": "11111111-2222-3333-4444-555555555555"})],
+        rules=["GEOIP,CN,DIRECT", "MATCH,p6"]),
     "mihomo/tuic-ech-opts-ignored": cfg(proxies=[P(
         ptype="tuic", uuid="11111111-2222-3333-4444-555555555555",
         password="pw123456", sni="example.com", alpn=["h3"],

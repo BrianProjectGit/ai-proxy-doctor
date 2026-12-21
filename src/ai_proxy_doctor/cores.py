@@ -1794,6 +1794,7 @@ def audit_mihomo(config: Any) -> list[Finding]:
         lambda: _mihomo_proxies(sink, ctx),
         lambda: _mihomo_groups(sink, ctx),
         lambda: _mihomo_rules(sink, ctx),
+        lambda: _mihomo_ip_version_preresolve(sink, ctx),
         lambda: _mihomo_providers(sink, ctx),
         lambda: _mihomo_listeners_tunnels(sink, ctx),
         lambda: _mihomo_schema_fields(sink, ctx),
@@ -3220,6 +3221,116 @@ def _mihomo_rules(sink: _Sink, ctx: _MihomoCtx) -> None:
         if isinstance(sub, list):
             _audit_rule_list(sink, ctx, sub, f"sub-rules.{sub_name}",
                              require_match=False)
+
+
+_RESOLVING_RULE_TYPES = ("GEOIP", "IP-CIDR", "IP-CIDR6", "IP-ASN")
+
+
+def _rule_resolves_dst(ctx: _MihomoCtx, rule: str) -> bool:
+    """True when matching this rule pre-resolves the destination
+    domain (measured on mihomo 1.19.35; see
+    tests/test_mihomo_ip_version_preresolve.py)."""
+    parsed = _parse_rule(rule)
+    if parsed is None:
+        return False
+    rtype, payload, _target, options = parsed
+    if "no-resolve" in options:
+        return False
+    if rtype in _RESOLVING_RULE_TYPES:
+        return True
+    if rtype == "RULE-SET":
+        provider = _dict_or_none(ctx.rule_providers.get(payload)) or {}
+        return str(provider.get("behavior", "")).lower() in (
+            "ipcidr", "classical")
+    if rtype in ("AND", "OR", "NOT"):
+        for inner in re.findall(r"\(([^()]*)\)", payload):
+            parts = [p.strip() for p in inner.split(",")]
+            if parts and parts[0].upper() in _RESOLVING_RULE_TYPES \
+                    and "no-resolve" not in [p.lower() for p in parts]:
+                return True
+    return False
+
+
+def _mihomo_ip_version_preresolve(sink: _Sink, ctx: _MihomoCtx) -> None:
+    """ip-version ipv6/ipv6-prefer + resolving IP rule before the
+    proxy is reached: UDP domain targets keep the rule-stage
+    IPv4-preferring result, so ip-version silently does not apply
+    to them (measured; TCP and server dial are unaffected)."""
+    if str(ctx.cfg.get("mode", "rule")).lower() in ("global", "direct"):
+        return
+    rules = ctx.cfg.get("rules")
+    if not isinstance(rules, list):
+        return
+    parsed_rules = []
+    first_resolving = None
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, str):
+            parsed_rules.append(None)
+            continue
+        parsed = _parse_rule(rule)
+        parsed_rules.append(parsed)
+        if parsed is not None and parsed[0] == "MATCH":
+            break
+        if first_resolving is None and _rule_resolves_dst(ctx, rule):
+            first_resolving = i
+    if first_resolving is None:
+        return
+    # Targets reachable at/after the first resolving rule, expanding
+    # groups recursively (proxies + provider use).
+    group_by_name = {}
+    for group in ctx.groups:
+        name = _name_of(group)
+        if name is not None and isinstance(group, dict):
+            group_by_name[name] = group
+    reachable_proxies: set[str] = set()
+    reachable_providers: set[str] = set()
+
+    def expand(target: str, seen: set[str]) -> None:
+        if target in seen:
+            return
+        seen.add(target)
+        group = group_by_name.get(target)
+        if group is None:
+            reachable_proxies.add(target)
+            return
+        for member in _list_or_empty(group.get("proxies")):
+            if isinstance(member, str):
+                expand(member, seen)
+        for provider in _list_or_empty(group.get("use")):
+            if isinstance(provider, str):
+                reachable_providers.add(provider)
+
+    for parsed in parsed_rules[first_resolving:]:
+        if parsed is not None and parsed[2]:
+            expand(parsed[2], set())
+    resolving_rule = rules[first_resolving]
+    for i, proxy in enumerate(ctx.proxies):
+        if not isinstance(proxy, dict):
+            continue
+        ip_version = str(proxy.get("ip-version", "")).lower()
+        if ip_version not in ("ipv6", "ipv6-prefer") \
+                or proxy.get("udp") is False:
+            continue
+        name = _name_of(proxy)
+        if name is not None and name in reachable_proxies:
+            _add(sink, "mihomo/proxy-ip-version-udp-preresolve",
+                 f"proxies[{i}].ip-version",
+                 f"Proxy '{name}' sets ip-version: {ip_version}, "
+                 f"but rule {first_resolving + 1} "
+                 f"('{resolving_rule}') resolves domains first.")
+    for provider_name, provider in ctx.proxy_providers.items():
+        if provider_name not in reachable_providers \
+                or not isinstance(provider, dict):
+            continue
+        override = _dict_or_none(provider.get("override")) or {}
+        ip_version = str(override.get("ip-version", "")).lower()
+        if ip_version in ("ipv6", "ipv6-prefer") \
+                and override.get("udp") is not False:
+            _add(sink, "mihomo/proxy-ip-version-udp-preresolve",
+                 f"proxy-providers.{provider_name}.override.ip-version",
+                 f"Provider '{provider_name}' overrides ip-version: "
+                 f"{ip_version}, but rule {first_resolving + 1} "
+                 f"('{resolving_rule}') resolves domains first.")
 
 
 def _audit_rule_list(sink: _Sink, ctx: _MihomoCtx, rules: list,
