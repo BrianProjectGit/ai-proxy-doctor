@@ -34,6 +34,7 @@ from typing import Any
 
 from .cidr_literal import parse_prefix_literal
 from .duration_literal import parse_duration_literal
+from .regex_literal import regex_error
 from .checks import Finding, Severity, _clean, _dicts, _scalar_str
 
 E, W, I = Severity.ERROR, Severity.WARN, Severity.INFO
@@ -2451,9 +2452,9 @@ CROSS_CATALOG: list[tuple] = [
     ("routing-domain-regexp-invalid", E,
      "Routing domain regexp does not compile",
      "路由 domain 正则写错了",
-     "A regexp: domain pattern is not a valid regular expression; Xray will reject the config.",
+     "A regexp: domain pattern is not a valid Go RE2 regular expression (no lookahead, backreferences or possessive quantifiers); Xray will reject the config.",
      "Fix the regular expression (remember JSON backslash escaping).",
-     "regexp: 的域名模式不是合法正则，Xray 会拒绝这份配置。",
+     "regexp: 的域名模式不是合法的 Go RE2 正则（不支持前瞻、反向引用和占有量词），Xray 会拒绝这份配置。",
      "修好正则（注意 JSON 里反斜杠要转义）。",
      '"domain": ["regexp:\\\\.example\\\\.com$"]'),
     ("routing-geosite-case", W, "geosite/geoip prefix must be lowercase",
@@ -4739,9 +4740,11 @@ def _cross_routing(sink, cfg, inbounds, outbounds, dns_tag):
                     if not isinstance(value, str):
                         continue
                     if value.startswith("regexp:"):
-                        try:
-                            re.compile(value[len("regexp:"):])
-                        except re.error:
+                        # Xray compiles with Go RE2 (measured
+                        # 26.11.9): lookahead/backreferences
+                        # refuse the start, \Q...\E loads.
+                        if regex_error(value[len("regexp:"):],
+                                       "re2") is not None:
                             sink.cross("routing-domain-regexp-invalid",
                                        path, value)
                     if re.match(r"(?i)(geosite|geoip):", value) and \

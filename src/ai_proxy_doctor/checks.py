@@ -26,6 +26,7 @@ from typing import Any, Iterable
 
 from .cidr_literal import is_mapped, parse_prefix_literal
 from .duration_literal import parse_duration_literal
+from .regex_literal import regex_error
 
 
 class Severity(str, Enum):
@@ -3793,6 +3794,10 @@ def _deep_dns_rule(ctx, rule, p, S, depth):
             if not _port_range_ok(entry):
                 _deep_add(ctx, "dns/port-range-invalid", f"{p}.{key}",
                           value=entry)
+    for entry in _as_list(rule.get("domain_regex")):
+        if regex_error(str(entry), "re2") is not None:
+            _deep_add(ctx, "dns/domain-regex-invalid",
+                      f"{p}.domain_regex", value=entry)
     # network is listable in sing-box (official route/DNS rule
     # structure shows "network": ["tcp", ...]); a list of valid
     # values is legal, only unknown entries error.
@@ -3912,12 +3917,18 @@ def _deep_route_rule(ctx, rule, p, S, depth):
             if "://" in text or "/" in text or " " in text or not text:
                 _deep_add(ctx, "route/domain-invalid", f"{p}.{key}",
                           value=entry)
-    for entry in _as_list(rule.get("domain_regex")):
-        try:
-            re.compile(str(entry))
-        except re.error:
-            _deep_add(ctx, "route/domain-regex-invalid", f"{p}.domain_regex",
-                      value=entry)
+    # Regex fields compile with Go RE2 in the kernel (measured
+    # 1.14.10): lookahead/backreferences/possessive quantifiers
+    # refuse the start, while \Q...\E and \p{...} load. Python
+    # re diverged in both directions (v0.71.0).
+    for key, code in (("domain_regex", "route/domain-regex-invalid"),
+                      ("process_path_regex",
+                       "route/process-path-regex-invalid"),
+                      ("package_name_regex",
+                       "route/package-name-regex-invalid")):
+        for entry in _as_list(rule.get(key)):
+            if regex_error(str(entry), "re2") is not None:
+                _deep_add(ctx, code, f"{p}.{key}", value=entry)
     for key in ("geosite", "geoip"):
         if rule.get(key):
             _deep_add(ctx, "route/geosite-geoip-deprecated", f"{p}.{key}",
@@ -4024,6 +4035,29 @@ def _deep_route(ctx, cfg, route, rules, rule_sets, S):
                           f"{p}.http_client", value=client)
         if t == "inline" and not rs.get("rules"):
             _deep_add(ctx, "route/rule-set-inline-empty", f"{p}.rules")
+        if t == "inline":
+            # Headless rules compile their regex fields at load
+            # too (measured 1.14.10); same codes as route rules.
+            def _scan_inline(items, base, depth=0):
+                if depth > 8:
+                    return
+                for j, item in enumerate(items):
+                    ip = f"{base}[{j}]"
+                    for key, code in (
+                            ("domain_regex",
+                             "route/domain-regex-invalid"),
+                            ("process_path_regex",
+                             "route/process-path-regex-invalid"),
+                            ("package_name_regex",
+                             "route/package-name-regex-invalid")):
+                        for entry in _as_list(item.get(key)):
+                            if regex_error(str(entry), "re2") \
+                                    is not None:
+                                _deep_add(ctx, code, f"{ip}.{key}",
+                                          value=entry)
+                    _scan_inline(_dicts(item.get("rules")),
+                                 f"{ip}.rules", depth + 1)
+            _scan_inline(_dicts(rs.get("rules")), f"{p}.rules")
     client = _scalar_str(route.get("default_http_client"))
     if client and client not in S["http_client_tags"]:
         _deep_add(ctx, "route/default-http-client-undefined",

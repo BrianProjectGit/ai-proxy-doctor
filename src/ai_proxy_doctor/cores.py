@@ -32,6 +32,7 @@ from typing import Any
 
 from .cidr_literal import is_mapped, parse_prefix_literal
 from .domain_pattern_literal import domain_pattern_error
+from .regex_literal import regex_error
 from .checks import (Finding, Severity, _clean, _dicts, _enrich,
                      _scalar_str, is_server_config)
 from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
@@ -3535,9 +3536,11 @@ def _audit_rule_payload(sink: _Sink, ctx: _MihomoCtx, rtype: str,
                  f"Rule '{rule}'.")
     elif rtype in ("DOMAIN-REGEX", "PROCESS-NAME-REGEX",
                    "PROCESS-PATH-REGEX"):
-        try:
-            re.compile(payload)
-        except re.error:
+        # mihomo compiles these with a .NET-style engine
+        # (measured 1.19.35): lookahead/backreferences load,
+        # \Q and (?P<name>) refuse the start. Python re
+        # diverged in both directions (v0.71.0).
+        if regex_error(payload, "regexp2") is not None:
             _add(sink, "mihomo/rule-regex-invalid", path,
                  f"Rule '{rule}'.")
     elif rtype in ("IP-CIDR", "IP-CIDR6", "IP-SUFFIX", "SRC-IP-CIDR",

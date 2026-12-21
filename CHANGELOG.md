@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-21
+
+### Fixed: regex literal grammar aligned with each kernel engine
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test`, mihomo 1.19.35 `-t`; ~150 patterns per engine).
+  sing-box and Xray compile rule patterns with Go RE2 (identical
+  verdicts on every probed pattern); mihomo compiles
+  DOMAIN-REGEX / PROCESS-*-REGEX with a .NET-style engine. The
+  doctor validated all of these with Python `re`, diverging in
+  both directions: RE2-rejected lookahead/lookbehind,
+  backreferences, atomic groups, possessive quantifiers,
+  `(?x)`, `\Z`, `\u`, unknown POSIX classes and repeat bounds
+  over 1000 passed the audit on configs that refuse to start,
+  while RE2-valid `\Q...\E`, `\p{...}`, `(?<name>)`, `(?U)`,
+  `\z` and `\x{...}` were reported as errors.
+- One shared two-dialect validator (`regex_literal.py`) now
+  backs sing-box route/DNS regex fields, Xray `regexp:` routing
+  domains and mihomo regex rules. mihomo's engine accepts
+  lookahead/backreferences but rejects `\Q` and `(?P<name>)`;
+  its finding text no longer claims Go syntax, and
+  `mihomo/rule-regex-invalid` rises from warn to error (a bad
+  pattern refuses the whole start, measured).
+- Previously unchecked surfaces now covered with three new
+  error codes (`dns/domain-regex-invalid`,
+  `route/process-path-regex-invalid`,
+  `route/package-name-regex-invalid`), including inline
+  rule-set headless rules; registry 3,436 -> 3,439. Unknown
+  long `\p{Name}` script names are accepted on shape only
+  (missed report, never a false positive). 1,136 tests.
+
 ## [0.70.0] - 2026-12-21
 
 ### Added: mihomo domain-pattern grammar audit

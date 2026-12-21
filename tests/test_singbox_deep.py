@@ -607,6 +607,8 @@ CASES.update({
     "dns/reject-method-unknown": DRULE(action="reject", method="bogus"),
     "dns/query-type-unknown": DRULE(query_type=["BOGUS"], server="d"),
     "dns/rule-ip-version-invalid": DRULE(ip_version=5, server="d"),
+    "dns/domain-regex-invalid": DRULE(domain_regex=["(["],
+                                      server="d"),
     "dns/port-invalid": DRULE(port=[99999], server="d"),
     "dns/port-range-invalid": DRULE(port_range=["9000:8000"],
                                     server="d"),
@@ -654,6 +656,10 @@ CASES.update({
                                   outbound="direct"),
     "route/domain-regex-invalid": RRULE(domain_regex=["(["],
                                         outbound="direct"),
+    "route/process-path-regex-invalid": RRULE(
+        process_path_regex=["(["], outbound="direct"),
+    "route/package-name-regex-invalid": RRULE(
+        package_name_regex=["(["], outbound="direct"),
     "route/geosite-geoip-deprecated": RRULE(geosite=["cn"],
                                             outbound="direct"),
     "route/port-invalid": RRULE(port=[99999], outbound="direct"),

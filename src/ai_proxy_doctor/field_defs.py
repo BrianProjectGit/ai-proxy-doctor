@@ -1189,6 +1189,11 @@ DEFS += [
             '"query_type": ["A", "AAAA"]'),
     invalid("dns/rule-ip-version-invalid", "ip_version", "4 or 6", "4 或 6",
             '"ip_version": 4'),
+    invalid("dns/domain-regex-invalid", "domain_regex",
+            "a valid Go RE2 regular expression (no lookahead, "
+            "backreferences or possessive quantifiers)",
+            "合法的 Go RE2 正则表达式（不支持前瞻、反向引用和占有量词）",
+            '"domain_regex": ["^.*\\\\.example\\\\.com$"]'),
     invalid("dns/port-invalid", "port / source_port",
             "ports between 0 and 65535", "0 到 65535 之间的端口",
             '"port": [80, 443]'),
@@ -1327,8 +1332,20 @@ DEFS += [
             "像 \"example.com\" 这样的纯域名（不带协议、不带端口）",
             '"domain_suffix": [".example.com"]'),
     invalid("route/domain-regex-invalid", "domain_regex",
-            "a valid regular expression", "合法的正则表达式",
+            "a valid Go RE2 regular expression (no lookahead, "
+            "backreferences or possessive quantifiers)",
+            "合法的 Go RE2 正则表达式（不支持前瞻、反向引用和占有量词）",
             '"domain_regex": ["^.*\\\\.example\\\\.com$"]'),
+    invalid("route/process-path-regex-invalid", "process_path_regex",
+            "a valid Go RE2 regular expression (no lookahead, "
+            "backreferences or possessive quantifiers)",
+            "合法的 Go RE2 正则表达式（不支持前瞻、反向引用和占有量词）",
+            '"process_path_regex": ["^/usr/bin/.*"]'),
+    invalid("route/package-name-regex-invalid", "package_name_regex",
+            "a valid Go RE2 regular expression (no lookahead, "
+            "backreferences or possessive quantifiers)",
+            "合法的 Go RE2 正则表达式（不支持前瞻、反向引用和占有量词）",
+            '"package_name_regex": ["^com\\\\.example\\\\..*"]'),
     deprecated("route/geosite-geoip-deprecated", "geosite / geoip rule items",
                "rule-sets (geosite-cn.srs / geoip-cn.srs)",
                "规则集（geosite-cn.srs / geoip-cn.srs）",

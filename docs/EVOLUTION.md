@@ -1,7 +1,15 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.70.0 更新）：
-> 实际版本 v0.70.0，1,127 测试，注册表 3,436。v0.70.0 做
+> 状态（2026-12-21 v0.71.0 更新）：
+> 实际版本 v0.71.0，1,136 测试，注册表 3,439。v0.71.0 做
+> 正则字面量文法审计（字面量轨延续，跨三核心）：sing-box/Xray
+> 用 Go RE2、mihomo 用 .NET 风格引擎，此前全部用 Python re
+> 验证、双向皆错（RE2 拒绝的前瞻/反向引用/占有量词放行，
+> RE2 合法的 \Q..\E、\p{...} 误报）；新增共享双方言验证器，
+> 补 sing-box DNS domain_regex、process_path_regex、
+> package_name_regex 与 inline rule-set 三个 error 码，
+> mihomo/rule-regex-invalid 由 warn 升 error（加载即拒实测）。
+> v0.70.0 做
 > 外部挖掘 + mihomo 域名模式文法审计（字面量軌後輪換軌道）：
 > 部分通配符 fake-ip-filter 條目令整個 mihomo 啟動失敗，
 > 官方內核 1.19.35 對照實測同一驗證器覆蓋六表面
