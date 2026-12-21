@@ -151,7 +151,11 @@ class ShadowsocksTest(unittest.TestCase):
             self.assertEqual(code, 0, name)
             self.assertEqual(data["core"], core, name)
             self.assertEqual(data["summary"]["errors"], 0, name)
-            self.assertGreaterEqual(data["score"], 99, name)
+            # v2ray-client carries alterId > 0 as its V2Ray marker
+            # (mtproto was removed from current V2Ray, v0.60.0);
+            # the legacy-handshake warnings cap its score at 90.
+            floor = 90 if name == "v2ray-client.json" else 99
+            self.assertGreaterEqual(data["score"], floor, name)
             code, out, _ = run("--lang", "zh", str(SAMPLES / name))
             self.assertEqual(code, 0, name)
 

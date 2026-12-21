@@ -227,10 +227,12 @@ def _en(allowed, good=None, ci=False):
 FIELD_SPECS: list[tuple] = [
     # log / api / version / metrics / stats-adjacent
     ("log", "logLevel", "log-level-unknown", W, "enum",
-     _en(("debug", "info", "warning", "error", "none"), "warning"),
+     _en(("debug", "info", "warning", "error", "none"), "warning",
+         ci=True),
      "Log level is not a known value", "日志级别写错了"),
     ("log", "loglevel", "log-level-unknown", W, "enum",
-     _en(("debug", "info", "warning", "error", "none"), "warning"),
+     _en(("debug", "info", "warning", "error", "none"), "warning",
+         ci=True),
      "Log level is not a known value", "日志级别写错了"),
     ("log", "dnsLog", "log-dns-log-type", E, "bool", {"good": False},
      "dnsLog must be true or false", "dnsLog 必须是 true 或 false"),
@@ -335,7 +337,7 @@ FIELD_SPECS: list[tuple] = [
     ("routing", "balancers", "routing-balancers-type", E, "listtype",
      {"good": []}, "routing balancers must be a list",
      "routing balancers 必须是列表"),
-    ("rule", "type", "routing-rule-type-unknown", W, "enum",
+    ("rule", "type", "routing-rule-type-unknown", E, "enum",
      _en(("field",)), "Routing rule type is not 'field'",
      "路由规则 type 不是 field"),
     ("rule", "network", "routing-rule-network-unknown", W, "enum",
@@ -487,7 +489,7 @@ FIELD_SPECS: list[tuple] = [
 
 FIELD_SPECS += [
     # inbound generic / allocate / sniffing
-    ("inbound", "protocol", "inbound-protocol-unknown", W, "enum",
+    ("inbound", "protocol", "inbound-protocol-unknown", E, "enum",
      _en(INBOUND_PROTOCOLS, "vless", ci=True),
      "Inbound protocol is not a known Xray protocol",
      "入站 protocol 不是 Xray 支持的协议"),
@@ -642,7 +644,7 @@ FIELD_SPECS += [
      "Proxy account password is missing or weak",
      "代理账号 pass 缺失或太弱"),
     # outbound generic / mux / proxySettings
-    ("outbound", "protocol", "outbound-protocol-unknown", W, "enum",
+    ("outbound", "protocol", "outbound-protocol-unknown", E, "enum",
      _en(OUTBOUND_PROTOCOLS, "vless", ci=True),
      "Outbound protocol is not a known Xray protocol",
      "出站 protocol 不是 Xray 支持的协议"),

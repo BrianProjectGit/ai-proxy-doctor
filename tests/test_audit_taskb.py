@@ -254,8 +254,11 @@ class SeverityConsistencyTest(unittest.TestCase):
                       _findings(cfg, "sing-box"))
 
     def test_unknown_protocol_warn_closed_enum_error(self):
+        # v0.60.0 kernel measurement: Xray 26.11.9 and V2Ray 5.53.0
+        # both reject an unknown protocol at startup, so this is an
+        # error now (was warn on future-proofing grounds).
         xray = {"outbounds": [{"protocol": "future-proto", "tag": "p"}]}
-        self.assertIn(("xray/outbound-protocol-unknown", Severity.WARN),
+        self.assertIn(("xray/outbound-protocol-unknown", Severity.ERROR),
                       _findings(xray, "xray"))
         singbox = {"outbounds": [{"type": "future-type", "tag": "p"}]}
         self.assertIn(("outbound/unknown-type", Severity.WARN),

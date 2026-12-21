@@ -1,20 +1,15 @@
 {
-  "log": { "loglevel": "warning" },
+  "log": {
+    "loglevel": "warning"
+  },
   "inbounds": [
     {
       "tag": "socks-in",
       "protocol": "socks",
       "listen": "127.0.0.1",
       "port": 1080,
-      "settings": { "udp": true }
-    },
-    {
-      "tag": "mtproto-in",
-      "protocol": "mtproto",
-      "listen": "127.0.0.1",
-      "port": 8443,
       "settings": {
-        "users": [{ "secret": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }]
+        "udp": true
       }
     }
   ],
@@ -30,7 +25,7 @@
             "users": [
               {
                 "id": "11111111-2222-3333-4444-555555555555",
-                "alterId": 0,
+                "alterId": 64,
                 "security": "auto"
               }
             ]
@@ -40,17 +35,35 @@
       "streamSettings": {
         "network": "tcp",
         "security": "tls",
-        "tlsSettings": { "serverName": "example.com" }
+        "tlsSettings": {
+          "serverName": "example.com"
+        }
       }
     },
-    { "tag": "direct", "protocol": "freedom" },
-    { "tag": "block", "protocol": "blackhole" }
+    {
+      "tag": "direct",
+      "protocol": "freedom"
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
   ],
   "routing": {
     "domainStrategy": "IPIfNonMatch",
     "rules": [
-      { "type": "field", "ip": ["geoip:private"], "outboundTag": "direct" },
-      { "type": "field", "network": "tcp,udp", "outboundTag": "proxy" }
+      {
+        "type": "field",
+        "ip": [
+          "geoip:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "proxy"
+      }
     ]
   }
 }

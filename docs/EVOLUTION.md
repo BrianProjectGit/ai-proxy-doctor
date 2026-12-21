@@ -1,12 +1,21 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.59.0 更新）：
-> 实际版本 v0.59.0，994 测试，注册表 3,408。v0.59.0 完成
-> 三大核心枚举严重度/大小写真值审计（sing-box/mihomo/Xray
-> 官方内核逐值探测：启动拒绝的 warn/静默改 error、静默
-> 默认的 error 改 warn、两条误报修复、三条新 warn/error，
-> 见 CHANGELOG）；
-> 下一候选：sing-box 1.15
+> 状态（2026-12-21 v0.60.0 更新）：
+> 实际版本 v0.60.0，1,009 测试，注册表 3,410。v0.60.0 完成
+> Shadowsocks/V2Ray 枚举严重度/大小写真值审计
+> （shadowsocks-rust 1.25.0 + V2Ray 5.53.0 官方二进制逐值
+> 探测，release digest 已核；mtproto 已从当前 V2Ray 移除、
+> httpupgrade 被拒、REALITY/flow 等静默忽略改 warn，
+> 见 CHANGELOG）。计划元审查（约每 10 版，本次随 v0.60.0）：
+> 枚举/类型真值审计已覆盖全部有官方二进制的引擎
+> （sing-box/mihomo/Xray/Hysteria2/TUIC/Shadowsocks/V2Ray；
+> WireGuard 与原生客户端无官方二进制、维持文档证据），
+> 该轨道边际收益已耗尽，降为「上游新版时重跑」；下一优先
+> 改为外部挖掘新批次与生成器+内核轮換（本轮生成器全矩阵
+> 126 组合 + 9 種节点×3 核心已实测全过官方内核，无缺口，
+> 故生成器轨道同样等新证据），sing-box 1.15 稳定后做
+> ikev2/masque/tailcat 语义不变。
+> 下一候选：外部挖掘新批次；sing-box 1.15
 > 稳定后 ikev2/masque/tailcat 语义。上游核实（官方
 > 发布页）：sing-box 稳定 1.14.10、1.15 仍 beta（beta.3/4）；
 > mihomo 1.19.35；Xray 26.11.9——与本地 A/B 内核一致，无新

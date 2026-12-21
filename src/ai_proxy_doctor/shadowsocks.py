@@ -115,7 +115,7 @@ DEFS.update(_d([
  ("shadowsocks/plugin-obfs-mode-missing","warn","obfs plugin without obfs mode","obfs 插件没写 obfs 模式","obfs-local/simple-obfs needs obfs=http or obfs=tls in plugin_opts (and the matching obfs-server mode on the server); without it the plugin usually refuses to start.","obfs-local/simple-obfs 需要在 plugin_opts 里写 obfs=http 或 obfs=tls（服务端配对应的 obfs-server 模式）；不写插件通常拒绝启动。","Add obfs=http or obfs=tls (plus obfs-host) to plugin_opts.","在 plugin_opts 里加上 obfs=http 或 obfs=tls（以及 obfs-host）。",'\"plugin_opts\": \"obfs=http;obfs-host=example.com\"'),
  ("shadowsocks/plugin-tls-no-host","warn","Plugin TLS without a host name","插件开 TLS 但没写域名","The plugin enables TLS but plugin_opts has no host=, so the certificate name defaults to something the server certificate probably does not cover.","插件开了 TLS，但 plugin_opts 里没有 host=，证书域名会默认成服务器证书多半不覆盖的名字。","Add host=your-domain to plugin_opts, matching the server certificate.","在 plugin_opts 里加上 host=你的域名，和服务器证书一致。",'\"plugin_opts\": \"tls;host=example.com\"'),
  ("shadowsocks/plugin-args-type","error","plugin_args is not a list of strings","plugin_args 不是字符串列表","plugin_args (rust) must be a list of argument strings.","plugin_args（rust）必须是参数字符串的列表。","Write plugin_args as a JSON list of strings.","把 plugin_args 写成 JSON 字符串列表。",'\"plugin_args\": [\"-v\"]'),
- ("shadowsocks/plugin-mode-unknown","warn","Unknown plugin_mode","不认识的 plugin_mode","plugin_mode should be tcp, udp or tcp_and_udp; other values may be rejected or ignored depending on implementation.","plugin_mode 应该是 tcp、udp 或 tcp_and_udp；其他值可能被拒绝或忽略，取决于实现。","Set plugin_mode to tcp_and_udp, or delete it for the default.","把 plugin_mode 写成 tcp_and_udp，或者删掉用默认值。",'\"plugin_mode\": \"tcp_and_udp\"'),
+ ("shadowsocks/plugin-mode-unknown","error","Unknown plugin_mode","不认识的 plugin_mode","plugin_mode must be exactly tcp_only, udp_only or tcp_and_udp (lower case); shadowsocks-rust rejects anything else at startup, including tcp/udp spellings and capitalisation.","plugin_mode 只能是 tcp_only、udp_only 或 tcp_and_udp（全小写）；其他值 shadowsocks-rust 启动时直接拒绝，包括 tcp/udp 写法和大写。","Set plugin_mode to tcp_and_udp, or delete it for the default tcp_only.","把 plugin_mode 改成 tcp_and_udp，或者删掉它用默认的 tcp_only。",'"plugin_mode": "tcp_and_udp"'),
  ("shadowsocks/acl-type","error","acl is not a path string","acl 不是路径字符串","acl must be a quoted path to an ACL file.","acl 必须是带引号的 ACL 文件路径。","Quote the ACL file path.","把 ACL 文件路径加上引号。",'\"acl\": \"/etc/shadowsocks/acl.txt\"'),
  ("shadowsocks/acl-empty","warn","acl path is empty","acl 路径是空的","An empty acl path is ignored or fails to open; either way the access rules you expect are not applied.","空的 acl 路径会被忽略或打开失败；不管怎样你以为的访问规则都没生效。","Point acl at a real file, or delete the key.","让 acl 指向真实文件，或者删掉这一项。",'\"acl\": \"/etc/shadowsocks/acl.txt\"'),
  ("shadowsocks/manager-address-invalid","error","manager_address is invalid","manager_address 无效","manager_address must be a unix socket path or host[:port]; this value cannot be bound.","manager_address 必须是 unix 套接字路径或 host[:port]；这个值绑不上。","Use a unix socket path, or 127.0.0.1 with manager_port.","用 unix 套接字路径，或者 127.0.0.1 配 manager_port。",'\"manager_address\": \"127.0.0.1\"'),
@@ -134,7 +134,7 @@ DEFS.update(_d([
  ("shadowsocks/locals-type","error","locals is not a list","locals 不是列表","The extended locals field (rust) must be a list of local listener objects.","扩展字段 locals（rust）必须是本地监听对象的列表。","Write locals as a JSON list of {local_address, local_port, protocol} objects.","把 locals 写成 {local_address, local_port, protocol} 对象的 JSON 列表。",'\"locals\": [{ \"local_port\": 1080 }]'),
  ("shadowsocks/locals-empty","warn","locals list is empty","locals 列表是空的","locals is present but empty, so no local SOCKS/HTTP listener is started and apps have nowhere to connect.","写了 locals 但它是空的，不会启动本地 SOCKS/HTTP 监听，应用没地方连。","Add a local listener, or use local_address/local_port.","加一个本地监听，或者改用 local_address/local_port。",'\"locals\": [{ \"local_port\": 1080 }]'),
  ("shadowsocks/locals-entry-type","error","A locals entry is not an object","locals 里有一项不是对象","Every locals entry must be an object with local_address/local_port.","locals 的每一项都必须是带 local_address/local_port 的对象。","Fix the entry to an object with those fields.","把这一项改成带这些字段的对象。",'\"locals\": [{ \"local_port\": 1080 }]'),
- ("shadowsocks/local-protocol-unknown","warn","Unknown local protocol","不认识的本地协议","locals protocol should be socks, http, tunnel, redir, dns or tun (rust); other values may be rejected at startup.","locals 的 protocol 应该是 socks、http、tunnel、redir、dns 或 tun（rust）；其他值启动时可能被拒绝。","Set protocol to socks (the usual local listener).","把 protocol 写成 socks（最常见的本地监听）。",'\"protocol\": \"socks\"'),
+ ("shadowsocks/local-protocol-unknown","error","Unknown local protocol","不认识的本地协议","locals protocol must be exactly socks, http, tunnel, redir, dns or tun (lower case, shadowsocks-rust); anything else, including socks5 and capitalisation, is rejected at startup.","locals 的 protocol 只能是 socks、http、tunnel、redir、dns 或 tun（全小写，shadowsocks-rust）；其他值启动时被拒绝，包括 socks5 写法和大写。","Set protocol to socks (the usual local listener).","把 protocol 改成 socks（最常用的本地监听）。",'"protocol": "socks"'),
  ("shadowsocks/local-listen-duplicate","error","Two local listeners share one address:port","两个本地监听共用一个地址:端口","Two local listeners bind the same address and port; the second one fails to start (or steals the first one's traffic).","两个本地监听绑同一个地址和端口；第二个会启动失败（或抢走第一个的流量）。","Give each local listener its own port.","给每个本地监听一个自己的端口。",'\"local_port\": 1081'),
  ("shadowsocks/user-type","error","user is not text","user 不是字符串","user (run-as account, libev) must be a quoted account name.","user（运行账号，libev）必须是带引号的账号名。","Quote the account name, e.g. \"nobody\".","把账号名加上引号，比如 \"nobody\"。",'\"user\": \"nobody\"'),
  ("shadowsocks/user-root","warn","Running as root","以 root 运行","user is root: a network-facing proxy running as root turns any bug into full machine compromise.","user 是 root：面向网络的代理以 root 运行，任何漏洞都会变成整机沦陷。","Run as an unprivileged user such as nobody after binding.","绑好端口后用 nobody 这样的低权限用户运行。",'\"user\": \"nobody\"'),
@@ -158,11 +158,13 @@ DEFS.update(_d([
  ("v2ray/quic-key-missing","warn","QUIC security without a key","QUIC 开了加密但没 key","quicSettings names an encryption security but gives no key, so the transport cannot start or falls back insecurely.","quicSettings 写了加密方式却没给 key，传输要么起不来，要么不安全地回退。","Add the same quicSettings key on both sides.","两边加上同一个 quicSettings key。",'\"quicSettings\": { \"security\": \"aes-128-gcm\", \"key\": \"shared-key\" }'),
  ("v2ray/legacy-singular-inbound","warn","Legacy singular inbound/outbound format","旧版单数 inbound/outbound 格式","Top-level singular inbound/outbound is the pre-v4 V2Ray format; modern V2Ray and Xray use inbounds/outbounds lists, and current builds may ignore the singular keys.","顶层单数 inbound/outbound 是 v4 之前的 V2Ray 格式；现代 V2Ray 和 Xray 用 inbounds/outbounds 列表，新构建可能忽略单数键。","Convert inbound/outbound to inbounds/outbounds lists.","把 inbound/outbound 转换成 inbounds/outbounds 列表。",'\"inbounds\": [{ \"protocol\": \"socks\" }]'),
  ("v2ray/legacy-detour","warn","Legacy inboundDetour/outboundDetour","旧版 inboundDetour/outboundDetour","inboundDetour/outboundDetour are legacy V2Ray keys replaced by inbounds/outbounds plus routing rules; current builds may ignore them, silently dropping that listener or exit.","inboundDetour/outboundDetour 是旧版 V2Ray 键，已被 inbounds/outbounds 加路由规则取代；新构建可能忽略它们，悄悄丢掉那个监听或出口。","Move detour entries into inbounds/outbounds and route with rules.","把 detour 条目移到 inbounds/outbounds，用路由规则分流。",'\"outbounds\": [{ \"protocol\": \"freedom\", \"tag\": \"direct\" }]'),
- ("v2ray/reality-xray-only","error","REALITY does not exist in V2Ray","V2Ray 没有 REALITY","streamSettings security reality is an Xray-only feature; V2Ray (v2fly) cannot run this config. Either the core is really Xray, or the transport must change.","streamSettings 的 security reality 是 Xray 独有功能；V2Ray（v2fly）跑不了这份配置。要么核心其实是 Xray，要么必须换传输。","Run this config with Xray, or switch security to tls for V2Ray.","这份配置用 Xray 跑，或者为 V2Ray 把 security 改成 tls。",'\"security\": \"tls\"'),
- ("v2ray/flow-xray-only","error","xtls flow does not exist in V2Ray","V2Ray 没有 xtls flow","flow xtls-rprx-* is Xray-only (XTLS Vision); V2Ray rejects or ignores it and the connection fails or loses the intended behaviour.","flow xtls-rprx-* 是 Xray 独有的（XTLS Vision）；V2Ray 会拒绝或忽略它，连接会失败或达不到预期效果。","Run this config with Xray, or remove flow for V2Ray.","这份配置用 Xray 跑，或者为 V2Ray 删掉 flow。",'\"flow\": \"\"'),
+ ("v2ray/reality-xray-only","warn","REALITY does not exist in V2Ray","V2Ray 没有 REALITY","streamSettings security reality is an Xray feature; current V2Ray loads the config but silently ignores the REALITY settings, so the connection is not protected the way this config says.","streamSettings 的 security 写 reality 是 Xray 的功能；当前 V2Ray 能加载配置但会静默忽略 REALITY 设置，连接并没有按配置说的那样受保护。","Use Xray for REALITY nodes, or switch this node to tls in V2Ray.","REALITY 节点改用 Xray，或者在 V2Ray 里把这个节点改成 tls。",'"security": "tls"'),
+ ("v2ray/flow-xray-only","warn","xtls flow does not exist in V2Ray","V2Ray 没有 xtls flow","flow xtls-rprx-* is Xray-only; current V2Ray loads the config but silently ignores the flow, so the node does not behave as written.","flow xtls-rprx-* 是 Xray 独有的；当前 V2Ray 能加载配置但会静默忽略 flow，节点行为和写的不一样。","Remove flow for V2Ray, or run this config with Xray.","在 V2Ray 里删掉 flow，或者用 Xray 运行这份配置。",'"flow": ""'),
  ("v2ray/xhttp-xray-only","error","xhttp transport does not exist in V2Ray","V2Ray 没有 xhttp 传输","streamSettings network xhttp (splithttp) is Xray-only; V2Ray cannot run this config.","streamSettings 的 network xhttp（splithttp）是 Xray 独有的；V2Ray 跑不了这份配置。","Run this config with Xray, or switch network to ws/grpc/tcp for V2Ray.","这份配置用 Xray 跑，或者为 V2Ray 把 network 改成 ws/grpc/tcp。",'\"network\": \"ws\"'),
+ ("v2ray/httpupgrade-xray-only","error","httpupgrade transport does not exist in V2Ray","V2Ray 没有 httpupgrade 传输","streamSettings network httpupgrade is an Xray transport; current V2Ray rejects the config at startup (unknown transport protocol).","streamSettings 的 network 写 httpupgrade 是 Xray 的传输方式；当前 V2Ray 启动时直接拒绝这份配置（不认识的传输协议）。","Use ws/grpc/h2 in V2Ray, or run this config with Xray.","在 V2Ray 里改用 ws/grpc/h2，或者用 Xray 运行这份配置。",'"network": "ws"'),
+ ("v2ray/mtproto-removed","error","mtproto protocol was removed from V2Ray","mtproto 协议已从 V2Ray 移除","Current V2Ray no longer ships the mtproto protocol in either direction and rejects the config at startup; the secret settings below have no effect.","当前 V2Ray 已经不再包含 mtproto 协议（入站出站都没有），启动时直接拒绝这份配置；下面的 secret 设置不会生效。","Remove the mtproto node, or pin an old V2Ray release that still ships it.","删掉 mtproto 节点，或者固定使用仍包含它的旧版 V2Ray。",'"protocol": "socks"'),
  ("v2ray/vmess-security-none","warn","VMess security none (no encryption)","VMess security 是 none（不加密）","VMess user security none disables VMess encryption; it is only safe inside an already-encrypted transport (tls), and a plaintext transport then exposes everything.","VMess 用户 security 是 none 会关掉 VMess 加密；只有放在已加密的传输（tls）里才安全，配明文传输就全暴露了。","Use security auto (or aes-128-gcm / chacha20-poly1305), or ensure security tls on the transport.","用 security auto（或 aes-128-gcm / chacha20-poly1305），或者确保传输层是 tls。",'\"security\": \"auto\"'),
- ("v2ray/vmess-security-unknown","error","Unknown VMess security","不认识的 VMess security","VMess user security must be auto, aes-128-gcm, chacha20-poly1305, none or zero; other values are rejected.","VMess 用户 security 只能是 auto、aes-128-gcm、chacha20-poly1305、none 或 zero；其他值会被拒绝。","Set security to auto unless you have a reason not to.","没特殊理由就把 security 写成 auto。",'\"security\": \"auto\"'),
+ ("v2ray/vmess-security-unknown","warn","Unknown VMess security","不认识的 VMess security","VMess user security is not auto/aes-128-gcm/chacha20-poly1305/none/zero; current V2Ray loads the config and silently falls back, so the encryption is not what this config says.","VMess 用户的 security 不是 auto/aes-128-gcm/chacha20-poly1305/none/zero；当前 V2Ray 能加载配置并静默回退，实际加密和写的不一样。","Set security to auto (or aes-128-gcm).","把 security 改成 auto（或 aes-128-gcm）。",'"security": "auto"'),
  ("v2ray/vless-decryption-missing","info","VLESS decryption not written","没写 VLESS decryption","A VLESS inbound normally writes \"decryption\": \"none\" explicitly; omitting it relies on the core default and confuses converters that expect the field.","VLESS 入站通常明确写 \"decryption\": \"none\"；不写就靠核心默认值，期待这个字段的转换工具也会糊涂。","Add \"decryption\": \"none\" to the VLESS inbound settings.","在 VLESS 入站 settings 里加上 \"decryption\": \"none\"。",'\"decryption\": \"none\"'),
  ("v2ray/vless-decryption-not-none","error","VLESS decryption is not none","VLESS decryption 不是 none","VLESS has no built-in encryption, so decryption must be \"none\"; any other value is rejected (encryption, if wanted, comes from tls/reality transport).","VLESS 本身不加密，所以 decryption 必须是 \"none\"；其他值会被拒绝（想要加密靠 tls/reality 传输层）。","Set decryption to \"none\" and use tls transport for encryption.","把 decryption 改成 \"none\"，加密用 tls 传输。",'\"decryption\": \"none\"'),
 ]))
@@ -193,9 +195,15 @@ _STREAM = {
     "aes-128-ofb", "aes-192-ofb", "aes-256-ofb",
     "aes-128-cfb128", "aes-192-cfb128", "aes-256-cfb128",
     "camellia-128-cfb", "camellia-192-cfb", "camellia-256-cfb",
+    "aes-128-cfb1", "aes-192-cfb1", "aes-256-cfb1",
+    "aes-128-cfb8", "aes-192-cfb8", "aes-256-cfb8",
+    "camellia-128-ctr", "camellia-192-ctr", "camellia-256-ctr",
+    "camellia-128-cfb1", "camellia-192-cfb1", "camellia-256-cfb1",
+    "camellia-128-cfb8", "camellia-192-cfb8", "camellia-256-cfb8",
+    "camellia-128-ofb", "camellia-192-ofb", "camellia-256-ofb",
     "chacha20", "chacha20-ietf", "xchacha20", "salsa20",
 }
-_BROKEN = {"rc4", "rc4-md5", "bf-cfb", "des-cfb", "idea-cfb", "seed-cfb",
+_BROKEN = {"table", "rc4", "rc4-md5", "bf-cfb", "des-cfb", "idea-cfb", "seed-cfb",
            "rc2-cfb", "cast5-cfb"}
 _NONE = {"none", "plain", "dummy"}
 KNOWN_METHODS = _AEAD | _STREAM | _BROKEN | _NONE | set(SS2022_KEY_BYTES)
@@ -217,7 +225,7 @@ _KNOWN_PLUGINS = {
     "hysteria", "tuic", "wireguard", "simple-tls", "goquiet",
     "microsocks", "redsocks",
 }
-_LOCAL_PROTOCOLS = {"socks", "socks5", "http", "tunnel", "redir", "dns",
+_LOCAL_PROTOCOLS = {"socks", "http", "tunnel", "redir", "dns",
                     "tun"}
 # Broad allowlist: libev + rust + SIP008/Android spellings.  Unknown keys
 # only ever warn, so a missed legitimate field costs a warning, never
@@ -326,6 +334,14 @@ def _host_ok(host: str) -> bool:
         return True
     except ValueError:
         return bool(_HOSTNAME.match(host))
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
 
 
 def _split_host_port(value: str) -> tuple[str, str | None]:
@@ -473,8 +489,8 @@ def _audit_plugin(e: _Emit, entry: dict, base: str) -> None:
                                  and all(isinstance(a, str) for a in args)):
         e("shadowsocks/plugin-args-type", f"{base}plugin_args")
     pmode = entry.get("plugin_mode")
-    if pmode is not None and str(pmode).strip().lower() not in (
-            "tcp", "udp", "tcp_and_udp", "tcp_only", "udp_only"):
+    if pmode is not None and str(pmode).strip() not in (
+            "tcp_and_udp", "tcp_only", "udp_only"):
         e("shadowsocks/plugin-mode-unknown", f"{base}plugin_mode",
           str(pmode)[:40])
 
@@ -483,7 +499,7 @@ def _audit_mode(e: _Emit, entry: dict, base: str) -> str:
     mode = entry.get("mode")
     if mode is None or _placeholder(mode):
         return ""
-    if not isinstance(mode, str) or mode.strip().lower() not in (
+    if not isinstance(mode, str) or mode.strip() not in (
             "tcp_only", "udp_only", "tcp_and_udp"):
         e("shadowsocks/mode-unknown", f"{base}mode", str(mode)[:40])
         return ""
@@ -590,7 +606,7 @@ def _audit_local_entry(e: _Emit, entry: dict, base: str,
         e("shadowsocks/local-udp-port-invalid", f"{base}local_udp_port")
     protocol = entry.get("protocol")
     if protocol is not None and not top_level \
-            and str(protocol).strip().lower() not in _LOCAL_PROTOCOLS:
+            and str(protocol).strip() not in _LOCAL_PROTOCOLS:
         e("shadowsocks/local-protocol-unknown", f"{base}protocol",
           str(protocol)[:40])
     if port_ok is not None:
@@ -629,7 +645,13 @@ def _audit_nameserver(e: _Emit, cfg: dict, base: str = "") -> None:
                                         "h3://", "unix://"))
             rest = re.sub(r"^[a-z0-9+.-]+://", "", item)
             host, port = _split_host_port(rest.split("/")[0])
-            if not _host_ok(host) or (port is not None
+            # The rust `dns` field only accepts IPs, scheme URLs or
+            # predefined names; a bare hostname is rejected at
+            # startup (measured shadowsocks-rust 1.25.0).  The libev
+            # `nameserver` field resolves hostnames, so it is exempt.
+            bare_hostname = key == "dns" and "://" not in item \
+                and not _is_ip(host)
+            if bare_hostname or not _host_ok(host) or (port is not None
                                       and not (port.isdigit()
                                                and 1 <= int(port) <= 65535)):
                 e("shadowsocks/nameserver-invalid", path)
@@ -999,6 +1021,15 @@ _MTPROTO_SECRET = re.compile(
     r"^(?:[0-9a-fA-F]{32}|dd[0-9a-fA-F]{32}"
     r"|ee[0-9a-fA-F]{32}(?:[0-9a-fA-F]{2})+)$")
 # Shared-engine codes superseded by v2ray/* equivalents (avoid doubles).
+# Shared Xray codes whose values current V2Ray loads and silently
+# ignores (measured 5.53.0); downgraded error -> warn in this engine
+# only, because Xray rejects the same values at startup.
+_V2RAY_SILENTLY_IGNORED = {
+    "xray/stream-security-unknown", "xray/tls-fingerprint-unknown",
+    "xray/reality-fingerprint-unknown",
+    "xray/sockopt-domain-strategy-unknown",
+    "xray/freedom-domain-strategy-unknown",
+}
 _SUPERSEDED = {
     "xray/vmess-alter-id-deprecated", "xray/vmess-security-none",
     "xray/vmess-user-security-unknown", "xray/vless-decryption-empty",
@@ -1035,6 +1066,7 @@ def audit_v2ray(config: Any) -> list[Finding]:
             stream = node.get("streamSettings") \
                 if isinstance(node.get("streamSettings"), dict) else {}
             if protocol == "mtproto":
+                e("v2ray/mtproto-removed", f"{path}.protocol")
                 # Xray engine does not know mtproto; suppress its
                 # protocol-unknown error for this node.
                 filter_paths.add(("xray/inbound-protocol-unknown",
@@ -1103,12 +1135,17 @@ def audit_v2ray(config: Any) -> list[Finding]:
                     or "realitySettings" in stream:
                 e("v2ray/reality-xray-only", f"{path}.streamSettings")
             network = str(stream.get("network", "")).lower()
+            if network == "httpupgrade":
+                e("v2ray/httpupgrade-xray-only",
+                  f"{path}.streamSettings.network", network)
             if network in ("xhttp", "splithttp"):
                 e("v2ray/xhttp-xray-only",
                   f"{path}.streamSettings.network", network)
             if network == "quic" or "quicSettings" in stream:
                 filter_paths.add(("xray/stream-network-unknown",
                                   f"{path}.streamSettings.network"))
+                filter_paths.add(("xray/stream-network-removed",
+                                  f"{path}.streamSettings"))
                 filter_paths.add(("xray/unknown-field-stream",
                                   f"{path}.streamSettings.quicSettings"))
                 e("v2ray/quic-transport-deprecated",
@@ -1133,9 +1170,19 @@ def audit_v2ray(config: Any) -> list[Finding]:
         shared = []
     else:
         findings = _finish(e.rows)
-        shared = [f for f in audit_xray(cfg)
-                  if f.code not in _SUPERSEDED
-                  and (f.code, f.path) not in filter_paths]
+        shared = []
+        for f in audit_xray(cfg):
+            if f.code in _SUPERSEDED \
+                    or (f.code, f.path) in filter_paths:
+                continue
+            if f.code in _V2RAY_SILENTLY_IGNORED \
+                    and f.severity is Severity.ERROR:
+                # Measured V2Ray 5.53.0: loads, value ignored.  The
+                # Xray engine keeps the error (Xray rejects these).
+                f = Finding(Severity.WARN, f.code, f.message, f.path,
+                            f.hint, f.title, f.example, f.detail,
+                            f.params, f.evidence_grade)
+            shared.append(f)
     seen = {(f.code, f.path) for f in findings}
     merged = findings + [f for f in shared
                          if (f.code, f.path) not in seen]

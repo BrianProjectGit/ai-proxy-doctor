@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-21
+
+### Fixed: Shadowsocks / V2Ray enum severity/case truth audit vs official kernels
+
+- The v0.57.0/v0.59.0 method applied to the remaining engines
+  with official binaries: bogus and case-variant enum values
+  probed against shadowsocks-rust 1.25.0 (config load) and
+  V2Ray 5.53.0 (`v2ray test`), placeholder configs only,
+  release digests verified. WireGuard has no comparable
+  official config-test binary and stays docs-evidence.
+  - Startup rejections that were warn or silent, now error:
+    shadowsocks `mode` capitalisation, `plugin_mode` outside
+    tcp_only/udp_only/tcp_and_udp (the previously accepted
+    tcp/udp spellings reject too), `locals` protocol outside
+    socks/http/tunnel/redir/dns/tun (socks5 and capitalisation
+    reject), and a bare hostname in the rust `dns` field
+    (only IPs, scheme URLs or predefined names load; the
+    libev `nameserver` field is exempt). Xray and V2Ray both
+    reject an unknown inbound/outbound protocol and a routing
+    rule type other than field (warn -> error). Two new codes:
+    `v2ray/httpupgrade-xray-only` (V2Ray rejects the transport)
+    and `v2ray/mtproto-removed` (current V2Ray ships no
+    mtproto in either direction; the good sample no longer
+    carries an mtproto inbound).
+  - Values V2Ray loads and silently ignores, error -> warn in
+    the V2Ray engine only (Xray keeps its measured errors):
+    VMess user security, stream security, TLS fingerprint,
+    sockopt/freedom domainStrategy, REALITY settings and xtls
+    flow. The quic transport still loads in V2Ray, so the
+    Xray removed-transport error no longer fires there; the
+    V2Ray deprecation warning remains.
+  - False positives fixed: shadowsocks-rust methods `table`
+    (now the broken-cipher error), `aes-*-cfb1/cfb8` and
+    `camellia-*-ctr/cfb1/cfb8/ofb` (stream-cipher warnings)
+    loaded but drew method-unknown errors; Xray/V2Ray
+    `loglevel` capitalisation (`WARNING`) loads in both.
+  Registry 3,408 -> 3,410 codes; 1,009 tests.
+
+
 ## [0.59.0] - 2026-12-21
 
 ### Fixed: enum severity/case truth audit for sing-box / mihomo / Xray
