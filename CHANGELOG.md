@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-21
+
+### Added: native-client rule-type registry audit (docs evidence)
+
+- Quantumult X and mihomo already warned on unknown rule types;
+  Surge / Loon / Shadowrocket / Stash silently passed typos and
+  cross-client spellings (`DOMAIN-SUFIX`, `MATCH` in an INI client,
+  `FINAL` in Stash), so split routing changed with no finding.
+  Four new warn codes (`surge|loon|sr|stash/unknown-rule-type`).
+  No official kernel binaries exist for these clients, so the
+  evidence is documentation only and severity stays warn, never
+  error: Surge/Stash sets are their official rule-type indexes
+  (Surge manual, Stash wiki, checked 2026-12-21); Loon/Shadowrocket
+  have no complete official index, so their sets are deliberately
+  generous unions of documented types (grade B) and only clear
+  typos / foreign catch-alls trip them. Egern already warned via
+  `egern/foreign-key`. GEOSITE and Loon RULE-SET lines keep their
+  existing specific findings, not double-flagged.
+- `stash/policy-undefined` and `egern/policy-undefined` were
+  registered but never emitted; both now fire on complete configs
+  whose rules point at an undefined policy, suppressed when
+  subscription nodes could supply the name (Stash
+  `proxy-providers`, Egern `external` policy group) and on
+  fragments with no definitions at all.
+  Registry 3,401 -> 3,405 codes; 963 tests.
+
 ## [0.57.0] - 2026-12-21
 
 ### Fixed: Hysteria2 / TUIC enum-registry truth audit vs official kernels

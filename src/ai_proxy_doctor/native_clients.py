@@ -364,6 +364,62 @@ _client_defs("stash", "Stash", True, "MATCH,Proxy", "MATCH")
 _client_defs("egern", "Egern", False, "default: {policy: Proxy}",
              "default")
 
+# Rule-type registry audit (v0.58.0): QX and mihomo already warn on
+# unknown rule types; Surge/Loon/Shadowrocket/Stash silently passed
+# typos and cross-client spellings (MATCH in an INI client, FINAL in
+# Stash, DOMAIN-SUFIX anywhere). No official kernel binaries exist
+# for these clients, so evidence is documentation only and severity
+# stays warn: Surge/Stash sets are their official rule-type indexes
+# (manual.nssurge.com/rules/overview, stash.wiki rule-types, checked
+# 2026-12-21); Loon/Shadowrocket have no complete official index, so
+# their sets are deliberately generous unions of documented types
+# (grade B) -- only clear typos / foreign catch-alls trip them.
+# Egern already warns via egern/foreign-key.
+for _prefix, _name, _catchall in (
+        ("surge", "Surge", "FINAL"), ("loon", "Loon", "FINAL"),
+        ("sr", "Shadowrocket", "FINAL"), ("stash", "Stash", "MATCH")):
+    _def(f"{_prefix}/unknown-rule-type", "warn",
+         f"Rule type not documented for {_name}",
+         f"规则类型不在 {_name} 文档里",
+         f"This rule type is not in the {_name} documented rule-type "
+         "set (documentation evidence only; no official kernel "
+         "binary exists to probe). It is likely ignored or rejected "
+         "on load, so traffic falls through to later rules -- a "
+         "typo or another client's spelling (the catch-all here is "
+         f"{_catchall}) silently changes split routing.",
+         f"这个规则类型不在 {_name} 文档的规则类型集合里（只有文档"
+         "证据；没有官方内核二进制可实测）。它很可能被忽略或加载时"
+         "被拒，流量落到后面的规则——拼写错误或别的客户端的写法"
+         f"（这里的兜底是 {_catchall}）会悄悄改变分流。",
+         "Rewrite it with a documented rule type for this client, "
+         "or delete it.",
+         "改成本客户端文档里的规则类型，或删掉它。",
+         "DOMAIN-SUFFIX,example.com,Proxy")
+del _prefix, _name, _catchall
+
+# Official Surge index (manual.nssurge.com/rules/overview).
+_SURGE_RULE_TYPES = {
+    "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
+    "DOMAIN-SET", "IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN",
+    "USER-AGENT", "URL-REGEX", "PROCESS-NAME", "DEST-PORT",
+    "SRC-PORT", "IN-PORT", "SRC-IP", "DEVICE-NAME", "MAC-ADDRESS",
+    "PROTOCOL", "HOSTNAME-TYPE", "SUBNET", "CELLULAR-RADIO",
+    "CELLULAR-CARRIER", "AND", "OR", "NOT", "SCRIPT", "RULE-SET",
+    "FINAL"}
+# Loon/Shadowrocket: generous documented union (grade B). RULE-SET /
+# DOMAIN-SET stay in the Loon set because loon/ruleset-in-rule
+# already errors on them; double-flagging would be noise.
+_INI_RULE_TYPES = _SURGE_RULE_TYPES | {
+    "DOMAIN-REGEX", "PROCESS-PATH", "DST-PORT", "NETWORK", "SSID",
+    "BSSID"}
+# Official Stash index (stash.wiki/en/rules/rule-types).
+_STASH_RULE_TYPES = {
+    "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
+    "DOMAIN-REGEX", "GEOIP", "IP-ASN", "IP-CIDR", "IP-CIDR6",
+    "NETWORK", "PROTOCOL", "DST-PORT", "SRC-IP", "SRC-PORT",
+    "RULE-SET", "GEOSITE", "PROCESS-NAME", "PROCESS-PATH", "SCRIPT",
+    "AND", "OR", "NOT", "USER-AGENT", "URL-REGEX", "MATCH"}
+
 # DNS bootstrap + remote-priority (generalised from the Quantumult X
 # qx/dns-bootstrap / qx/remote-not-inserted lessons, 2026-12-15).
 # Evidence is graded per client in the text: only Egern documents a
@@ -1196,6 +1252,12 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
                 detail=rtype)
         if client == "loon" and rtype in ("RULE-SET", "DOMAIN-SET"):
             add("loon/ruleset-in-rule", "[Rule]", detail=value)
+        known = _SURGE_RULE_TYPES if client == "surge" \
+            else _INI_RULE_TYPES
+        if rtype and rtype not in known \
+                and not rtype.startswith("GEOSITE"):
+            add(f"{prefix}/unknown-rule-type", "[Rule]",
+                detail=rtype)
         if rtype in _IP_TYPES and "no-resolve" not in low_opts:
             if rtype == "GEOIP":
                 add(f"{prefix}/geoip-resolve-leak", "[Rule]",
@@ -1446,6 +1508,9 @@ def audit_stash(config: Any) -> list[Finding]:
         opts = [p.lower() for p in parts[3:]]
         if rtype == "GEOSITE":
             has_geosite = True
+        if rtype and rtype not in _STASH_RULE_TYPES:
+            add("stash/unknown-rule-type", f"rules[{i}]",
+                detail=rtype)
         if rtype in _IP_TYPES and "no-resolve" not in opts:
             if rtype == "GEOIP":
                 add("stash/geoip-resolve-leak", f"rules[{i}]",
@@ -1545,6 +1610,32 @@ def audit_stash(config: Any) -> list[Finding]:
             detail=", ".join(plain[:3]))
     if dns.get("fallback-filter") and not dns.get("fallback"):
         add("stash/fallback-filter-inert", "dns.fallback-filter")
+
+    # stash/policy-undefined was defined but never emitted. Only
+    # judge complete configs (proxies/groups present) with no
+    # proxy-providers: provider node names cannot be verified
+    # offline, and fragments must not warn.
+    defined = {"direct", "reject", "reject-drop", "reject-no-drop",
+               "reject-tinygif", "pass"}
+    for section in ("proxies", "proxy-groups"):
+        entries = cfg.get(section)
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get("name"):
+                    defined.add(str(entry["name"]).lower())
+    if len(defined) > 6 and not cfg.get("proxy-providers"):
+        seen_undefined: set[str] = set()
+        for i, rule in enumerate(rules):
+            if not isinstance(rule, str):
+                continue
+            rtype, value, policy, _opts = _parse_rule(rule)
+            if rtype == "MATCH":
+                policy = value
+            if policy and policy.lower() not in defined \
+                    and policy.lower() not in seen_undefined:
+                seen_undefined.add(policy.lower())
+                add("stash/policy-undefined", f"rules[{i}]",
+                    detail=policy)
     return _enrich(findings)
 
 
@@ -1689,6 +1780,31 @@ def audit_egern(config: Any) -> list[Finding]:
                     "include_local_networks"):
             if cfg.get(key):
                 add("egern/include-dependency", key, detail=key)
+
+    # egern/policy-undefined was defined but never emitted. Same
+    # guards as Stash: only complete configs, and an external
+    # policy group (subscription nodes) suppresses the check.
+    defined = {"direct", "reject"}
+    has_external = False
+    for section in ("proxies", "policy_groups"):
+        entries = cfg.get(section)
+        if isinstance(entries, list):
+            for entry in entries:
+                tag, body = _tagged(entry)
+                if tag == "external":
+                    has_external = True
+                if body.get("name"):
+                    defined.add(str(body["name"]).lower())
+    if len(defined) > 2 and not has_external:
+        seen_undefined: set[str] = set()
+        for i, item in enumerate(rules):
+            _rtype, body = _tagged(item)
+            policy = str(body.get("policy", ""))
+            if policy and policy.lower() not in defined \
+                    and policy.lower() not in seen_undefined:
+                seen_undefined.add(policy.lower())
+                add("egern/policy-undefined", f"rules[{i}]",
+                    detail=policy)
     return _enrich(findings)
 
 

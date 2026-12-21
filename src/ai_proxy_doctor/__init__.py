@@ -6,7 +6,7 @@ ai_proxy_doctor on 2026-12-15 (the bare proxy-doctor name on PyPI
 belongs to an unrelated project); no old-name shim is kept.
 """
 
-__version__ = "0.57.0"
+__version__ = "0.58.0"
 
 from .checks import Finding, Severity, audit_config, score_findings
 from .hardening import sub_scores
