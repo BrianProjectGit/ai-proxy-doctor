@@ -4039,6 +4039,13 @@ def build_generate_parser() -> argparse.ArgumentParser:
                         help="intent layer: inline versioned JSON "
                              "intent document; mutually exclusive "
                              "with --intent-file and --intent-* flags")
+    parser.add_argument("--intent-preset", default=None,
+                        metavar="NAME",
+                        help="intent layer: named preset "
+                             "(domestic-split/global-privacy/"
+                             "call-ready/gaming/apple-push); "
+                             "explicit intent fields override it "
+                             "with provenance recorded")
     parser.add_argument("--client", default=None, metavar="NAME",
                         help="client app (sing-box-mt, clash-verge, "
                              "v2rayn, nekobox, hiddify, ...): "
@@ -4090,32 +4097,44 @@ def generate_main(argv: list[str] | None = None) -> int:
     if doc_mode and flag_mode:
         print("ai-proxy-doctor generate: --intent-file/--intent-json "
               "cannot be combined with --intent-* flags; declare "
-              "the intent in exactly one place", file=sys.stderr)
+              "the intent in exactly one place (a preset may "
+              "combine with either)", file=sys.stderr)
         return 2
     if args.intent_file and args.intent_json:
         print("ai-proxy-doctor generate: --intent-file and "
               "--intent-json are mutually exclusive", file=sys.stderr)
         return 2
-    intent_mode = flag_mode or doc_mode
+    intent_mode = flag_mode or doc_mode or bool(
+        args.intent_preset)
     apple_direct = True
     plan = None
     intent_client_version = None
     if intent_mode:
         from .intent import INTENT_CORES, Intent, IntentError, \
-            parse_intent, resolve_intent
+            apply_preset, parse_intent, resolve_intent
         if args.core not in INTENT_CORES:
             print("ai-proxy-doctor generate: intent mode supports "
                   f"{', '.join(INTENT_CORES)} (got {args.core}); "
                   "check the core name", file=sys.stderr)
             return 2
         try:
+            provenance = None
+            preset_warnings = []
             if doc_mode:
                 if args.intent_file:
                     raw = Path(args.intent_file).read_text(
                         encoding="utf-8")
                 else:
                     raw = args.intent_json
-                intent = parse_intent(json.loads(raw))
+                explicit = json.loads(raw)
+                if args.intent_preset:
+                    intent, provenance, preset_warnings = \
+                        apply_preset(args.intent_preset, explicit)
+                else:
+                    intent = parse_intent(explicit)
+            elif args.intent_preset and not flag_mode:
+                intent, provenance, preset_warnings = apply_preset(
+                    args.intent_preset)
             else:
                 intent = Intent(
                     use=args.intent_use or "general",
@@ -4131,7 +4150,39 @@ def generate_main(argv: list[str] | None = None) -> int:
                     platform=args.intent_platform,
                     client=args.intent_client,
                     client_version=args.intent_client_version)
-            plan = resolve_intent(intent)
+                if args.intent_preset:
+                    explicit = {}
+                    if args.intent_use is not None:
+                        explicit["use"] = args.intent_use
+                    if args.intent_domestic_direct is not None:
+                        explicit["domestic_direct"] = \
+                            args.intent_domestic_direct
+                    if args.intent_apple_via_proxy:
+                        explicit["apple_via_proxy"] = True
+                    if args.intent_allow_webrtc:
+                        explicit["allow_webrtc"] = True
+                    if args.intent_disable_leak_guards:
+                        explicit["disable_leak_guards"] = True
+                    if args.intent_acknowledge_leak_risk:
+                        explicit["acknowledge_leak_risk"] = True
+                    if args.intent_server_version:
+                        explicit["server_version"] = \
+                            args.intent_server_version
+                    if args.intent_platform:
+                        explicit["platform"] = args.intent_platform
+                    if args.intent_client:
+                        explicit["client"] = args.intent_client
+                    if args.intent_client_version:
+                        explicit["client_version"] = \
+                            args.intent_client_version
+                    intent, provenance, preset_warnings = \
+                        apply_preset(args.intent_preset, explicit)
+            plan = resolve_intent(intent, provenance)
+            if preset_warnings:
+                from dataclasses import replace as _replace
+                plan = _replace(
+                    plan, warnings=tuple(preset_warnings)
+                    + plan.warnings)
             intent_client_version = intent.client_version
         except (IntentError, ValueError, OSError) as exc:
             print(f"ai-proxy-doctor generate: bad intent: {exc}",

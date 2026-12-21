@@ -99,6 +99,7 @@ class IntentPlan:
     client: str | None = None
     guide_required: bool = False
     acknowledgements: tuple[dict, ...] = ()
+    provenance: tuple[tuple[str, str], ...] = ()
 
     def summary_lines(self, lang: str = "en") -> list[str]:
         zh = lang == "zh"
@@ -135,10 +136,12 @@ class IntentPlan:
             "platform": self.platform,
             "client": self.client,
             "guide_required": self.guide_required,
+            "provenance": dict(self.provenance),
         }
 
 
-def resolve_intent(intent: Intent) -> IntentPlan:
+def resolve_intent(intent: Intent,
+                   provenance: dict | None = None) -> IntentPlan:
     """Derive the professional spec from intent by rule (no templates
     per platform x use; platform stays an explicit generator input)."""
     if intent.server_version is not None and not _VERSION_RE.match(
@@ -316,7 +319,8 @@ def resolve_intent(intent: Intent) -> IntentPlan:
         server_version=intent.server_version,
         platform=platform, client=intent.client,
         guide_required=guide_required,
-        acknowledgements=tuple(acknowledgements))
+        acknowledgements=tuple(acknowledgements),
+        provenance=tuple(sorted((provenance or {}).items())))
 
 
 def parse_intent(data: object) -> Intent:
@@ -618,6 +622,119 @@ def apply_answers(intent: Intent, answers: object) -> Intent:
     return replace(intent, **updates)
 
 
+# --------------------------------------------------------------------------- #
+# Presets: named starting intents with provenance. A preset is a
+# design rule, not a measurement: the evidence grade says so, and
+# every field records where its value came from (preset / user /
+# default) so an agent can explain the config it generated.
+# Explicit user values override preset values, but the override is
+# recorded and warned about -- never silent.
+# --------------------------------------------------------------------------- #
+
+@dataclass(frozen=True)
+class IntentPreset:
+    name: str
+    description_en: str
+    description_zh: str
+    fields: tuple[tuple[str, object], ...]
+    evidence: str
+
+    def to_dict(self) -> dict:
+        return {"name": self.name,
+                "description_en": self.description_en,
+                "description_zh": self.description_zh,
+                "fields": dict(self.fields),
+                "evidence": self.evidence}
+
+
+INTENT_PRESETS: dict[str, IntentPreset] = {p.name: p for p in (
+    IntentPreset(
+        "domestic-split",
+        "Domestic sites direct, everything else via proxy, "
+        "leak guards on.",
+        "国内站点直连，其余走代理，防泄漏加固开。",
+        (("use", "general"), ("domestic_direct", True)),
+        "design-rule: intent mapping in docs/EVOLUTION.md; "
+        "generated configs kernel-verified"),
+    IntentPreset(
+        "global-privacy",
+        "Everything via proxy (no domestic direct), leak "
+        "guards on.",
+        "全部走代理（不做国内直连），防泄漏加固开。",
+        (("use", "general"), ("domestic_direct", False)),
+        "design-rule: intent mapping in docs/EVOLUTION.md; "
+        "generated configs kernel-verified"),
+    IntentPreset(
+        "call-ready",
+        "Video calls work: WebRTC allowed, with the exposure "
+        "consequence recorded as an acknowledgement.",
+        "保证通话可用：允许 WebRTC，暴露后果记入确认记录。",
+        (("use", "video-call"), ("allow_webrtc", True)),
+        "design-rule: STUN rejection breaks peer discovery "
+        "(measured in live STUN split tests)"),
+    IntentPreset(
+        "gaming",
+        "Gaming use; the WebRTC trade-off stays an unresolved "
+        "question until the user answers it.",
+        "游戏用途；WebRTC 取舍保留为未决问题，等用户回答。",
+        (("use", "gaming"),),
+        "design-rule: trade-off surfaced, not pre-decided"),
+    IntentPreset(
+        "apple-push",
+        "Apple services via proxy for more reliable push; "
+        "domestic Apple services get slower.",
+        "Apple 服务走代理，推送更稳；国内 Apple 服务变慢。",
+        (("use", "general"), ("domestic_direct", True),
+         ("apple_via_proxy", True)),
+        "design-rule: consequence stated, not measured per "
+        "network"),
+)}
+
+
+def apply_preset(preset_name: str, explicit: dict | None = None,
+                 ) -> tuple[Intent, dict, list[str]]:
+    """Expand a preset under explicit user values.
+
+    Returns (intent, provenance, warnings). ``explicit`` holds only
+    fields the user actually declared (JSON keys present, or CLI
+    flags given); everything else falls to the preset, then to
+    schema defaults. An explicit value that differs from the
+    preset wins, is marked ``user`` in provenance, and produces a
+    warning naming the overridden preset field.
+    """
+    preset = INTENT_PRESETS.get(preset_name)
+    if preset is None:
+        raise IntentError(
+            f"unknown intent preset {preset_name!r} (expected "
+            f"{', '.join(sorted(INTENT_PRESETS))})")
+    explicit = dict(explicit or {})
+    unknown = sorted(set(explicit) - set(_INTENT_FIELDS)
+                     - {"schema_version"})
+    if unknown:
+        raise IntentError(
+            f"unknown intent field(s): {', '.join(unknown)}")
+    merged: dict[str, object] = {}
+    provenance: dict[str, str] = {}
+    warnings: list[str] = []
+    for name, value in preset.fields:
+        merged[name] = value
+        provenance[name] = f"preset:{preset_name}"
+    for name, value in explicit.items():
+        if name == "schema_version":
+            continue
+        if name in merged and merged[name] != value:
+            warnings.append(
+                f"explicit {name}={value!r} overrides preset "
+                f"{preset_name} value {merged[name]!r}")
+        merged[name] = value
+        provenance[name] = "user"
+    intent = parse_intent(merged)
+    for name in _INTENT_FIELDS:
+        if name != "schema_version" and name not in provenance:
+            provenance[name] = "default"
+    return intent, provenance, warnings
+
+
 def intent_main(argv: list[str] | None = None) -> int:
     """`ai-proxy-doctor intent plan|questions` -- resolve a declared
     intent to its plan/questions as JSON (agent) or text."""
@@ -630,7 +747,11 @@ def intent_main(argv: list[str] | None = None) -> int:
         description="Resolve a declared intent to its professional "
                     "plan, or list its consequence-language "
                     "trade-off questions.")
-    parser.add_argument("action", choices=("plan", "questions"))
+    parser.add_argument("action",
+                        choices=("plan", "questions", "presets"))
+    parser.add_argument("--preset", metavar="NAME",
+                        help="named intent preset; explicit "
+                             "intent fields override it")
     parser.add_argument("--intent-file", metavar="FILE")
     parser.add_argument("--intent-json", metavar="JSON")
     parser.add_argument("--answers", metavar="JSON",
@@ -640,17 +761,56 @@ def intent_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--format", choices=("json", "text"),
                         default="json")
     args = parser.parse_args(argv)
-    if bool(args.intent_file) == bool(args.intent_json):
+    if args.action == "presets":
+        presets = [INTENT_PRESETS[n].to_dict()
+                   for n in sorted(INTENT_PRESETS)]
+        if args.format == "json":
+            print(json.dumps({"presets": presets},
+                             ensure_ascii=False, indent=2))
+        else:
+            for preset in presets:
+                desc = (preset["description_zh"]
+                        if args.lang == "zh"
+                        else preset["description_en"])
+                print(f"{preset['name']}: {desc} "
+                      f"[{preset['evidence']}]")
+        return 0
+    if not args.preset and \
+            bool(args.intent_file) == bool(args.intent_json):
         print("ai-proxy-doctor intent: pass exactly one of "
-              "--intent-file / --intent-json", file=sys.stderr)
+              "--intent-file / --intent-json, or --preset",
+              file=sys.stderr)
+        return 2
+    if args.intent_file and args.intent_json:
+        print("ai-proxy-doctor intent: --intent-file and "
+              "--intent-json are mutually exclusive",
+              file=sys.stderr)
         return 2
     try:
-        raw = (Path(args.intent_file).read_text(encoding="utf-8")
-               if args.intent_file else args.intent_json)
-        intent = parse_intent(json.loads(raw))
+        explicit = {}
+        if args.intent_file or args.intent_json:
+            raw = (Path(args.intent_file).read_text(
+                encoding="utf-8") if args.intent_file
+                else args.intent_json)
+            explicit = json.loads(raw)
+            if not isinstance(explicit, dict):
+                raise IntentError(
+                    "intent document must be a JSON object")
+        provenance = None
+        preset_warnings: list[str] = []
+        if args.preset:
+            intent, provenance, preset_warnings = apply_preset(
+                args.preset, explicit)
+        else:
+            intent = parse_intent(explicit)
         if args.answers:
             intent = apply_answers(intent, json.loads(args.answers))
-        plan = resolve_intent(intent)
+        plan = resolve_intent(intent, provenance)
+        if preset_warnings:
+            from dataclasses import replace as _replace
+            plan = _replace(
+                plan, warnings=tuple(preset_warnings)
+                + plan.warnings)
     except (IntentError, ValueError, OSError) as exc:
         print(f"ai-proxy-doctor intent: {exc}", file=sys.stderr)
         return 2

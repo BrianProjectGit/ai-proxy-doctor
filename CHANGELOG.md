@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-21
+
+### Added: named intent presets with provenance and evidence grades
+
+- Five presets (`domestic-split`, `global-privacy`, `call-ready`,
+  `gaming`, `apple-push`) expand to declared intent fields;
+  `ai-proxy-doctor intent presets` lists them with bilingual
+  descriptions and an honest evidence grade per preset
+  (design-rule vs measured basis, never dressed up).
+- Every intent field records provenance (`preset:<name>` /
+  `user` / `default`) in the plan JSON, so an agent can explain
+  where each value in a generated config came from.
+- Explicit fields override preset values, but the override is
+  warned about by name and marked `user` -- never silent.
+  Unknown presets/fields and invalid values are errors.
+- CLI: `generate --intent-preset NAME` (combines with flags or a
+  JSON document) and `intent plan|questions --preset NAME`.
+- Registry unchanged at 3,292 codes; 846 tests. Every preset
+  generates 0-error configs on all nine cores; preset-generated
+  sing-box config passes the official 1.14.10 kernel check.
+
 ## [0.41.0] - 2026-12-21
 
 ### Added: intent generation for native clients (all nine cores)

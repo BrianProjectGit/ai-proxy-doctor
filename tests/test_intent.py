@@ -423,3 +423,69 @@ class NativeIntentGenerateTests(unittest.TestCase):
         rtype, _value, policy, _opts = _parse_rule(
             "AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT")
         self.assertEqual((rtype, policy), ("AND", "REJECT"))
+
+
+class IntentPresetTests(unittest.TestCase):
+    """v0.42: named presets with provenance and evidence grades."""
+
+    def test_presets_expand_with_provenance(self):
+        from ai_proxy_doctor.intent import apply_preset
+        intent, provenance, warnings = apply_preset("call-ready")
+        self.assertEqual(intent.use, "video-call")
+        self.assertTrue(intent.allow_webrtc)
+        self.assertEqual(provenance["allow_webrtc"],
+                         "preset:call-ready")
+        self.assertEqual(provenance["domestic_direct"], "default")
+        self.assertFalse(warnings)
+        plan = resolve_intent(intent, provenance)
+        self.assertEqual(plan.to_dict()["provenance"]["use"],
+                         "preset:call-ready")
+        self.assertTrue(plan.acknowledgements)
+
+    def test_explicit_override_wins_and_warns(self):
+        from ai_proxy_doctor.intent import apply_preset
+        intent, provenance, warnings = apply_preset(
+            "global-privacy", {"domestic_direct": True})
+        self.assertTrue(intent.domestic_direct)
+        self.assertEqual(provenance["domestic_direct"], "user")
+        self.assertTrue(any("overrides preset" in w
+                            for w in warnings))
+
+    def test_unknown_preset_and_field_rejected(self):
+        from ai_proxy_doctor.intent import apply_preset
+        with self.assertRaises(IntentError):
+            apply_preset("nope")
+        with self.assertRaises(IntentError):
+            apply_preset("gaming", {"bogus": True})
+        with self.assertRaises(IntentError):
+            apply_preset("gaming", {"use": "streaming"})
+
+    def test_every_preset_generates_zero_errors_all_cores(self):
+        from ai_proxy_doctor.intent import (INTENT_CORES,
+                                            INTENT_PRESETS,
+                                            apply_preset)
+        nodes = [parse_link(LINK)]
+        for name in INTENT_PRESETS:
+            intent, provenance, _ = apply_preset(name)
+            plan = resolve_intent(intent, provenance)
+            for core in INTENT_CORES:
+                _text, findings = generate_and_verify(
+                    nodes, core, plan.profile, "ios",
+                    apple_direct=plan.apple_direct)
+                self.assertFalse(
+                    [f for f in findings
+                     if f.severity.name == "ERROR"], (name, core))
+
+    def test_preset_cli(self):
+        import contextlib
+        import io
+        import json
+        from ai_proxy_doctor.intent import intent_main
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = intent_main(["presets"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out.getvalue())
+        self.assertEqual(len(data["presets"]), 5)
+        self.assertTrue(all(p["evidence"]
+                            for p in data["presets"]))
