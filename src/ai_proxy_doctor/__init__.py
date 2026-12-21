@@ -6,7 +6,7 @@ ai_proxy_doctor on 2026-12-15 (the bare proxy-doctor name on PyPI
 belongs to an unrelated project); no old-name shim is kept.
 """
 
-__version__ = "0.39.0"
+__version__ = "0.40.0"
 
 from .checks import Finding, Severity, audit_config, score_findings
 from .hardening import sub_scores
@@ -16,8 +16,9 @@ from .convert import ConvertError, ConvertResult, convert_config, convert_text, 
 from .diff import diff_configs, render_diff
 from .explain import explain_config, summarize_config
 from .intent import (INTENT_SCHEMA_VERSION, Intent, IntentError,
-                     IntentPlan, audit_intent_drift, intent_to_dict,
-                     parse_intent,
+                     IntentPlan, IntentQuestion, apply_answers,
+                     audit_intent_drift, intent_to_dict,
+                     parse_intent, questions_for_intent,
                      resolve_intent)
 
 __all__ = ["Finding", "Severity", "audit_config", "score_findings",
@@ -31,4 +32,6 @@ __all__ = ["Finding", "Severity", "audit_config", "score_findings",
            "diff_configs", "render_diff",
            "Intent", "IntentError", "IntentPlan",
            "resolve_intent", "parse_intent", "intent_to_dict",
-           "INTENT_SCHEMA_VERSION", "audit_intent_drift"]
+           "INTENT_SCHEMA_VERSION", "audit_intent_drift",
+           "IntentQuestion", "questions_for_intent",
+           "apply_answers"]

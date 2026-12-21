@@ -811,6 +811,9 @@ def _main(argv: list[str] | None = None) -> int:
     if effective and effective[0] == "guide":
         from .clients import guide_main
         return guide_main(effective[1:])
+    if effective and effective[0] == "intent":
+        from .intent import intent_main
+        return intent_main(effective[1:])
     if effective and effective[0] == "diff":
         from .diff import diff_main
         return diff_main(effective[1:])

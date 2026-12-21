@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-21
+
+### Added: trade-off Q&A and acknowledgement records
+
+- `questions_for_intent` lists consequence-language trade-off
+  questions (WebRTC for gaming/video-call, Apple routing) with
+  options, current value, and whether the user actually resolved
+  it or it is still a silent default; `apply_answers` folds
+  answers back into the intent, rejecting unknown keys/values.
+- Accepted leak consequences are now recorded on the plan
+  (`acknowledgements`: key, accepted, consequence in EN + 简体中文)
+  for both disabling leak guards and allowing WebRTC, and
+  `IntentPlan.to_dict()` exposes the whole plan as agent JSON.
+- CLI: `ai-proxy-doctor intent plan|questions --intent-json ...`
+  with `--answers '{"webrtc":"allow"}'`, JSON or text, EN/zh.
+- Registry unchanged at 3,292 codes; 837 tests. Official kernel
+  checks pass for intent-generated configs.
+
 ## [0.39.0] - 2026-12-21
 
 ### Added: intent drift audit for existing configs

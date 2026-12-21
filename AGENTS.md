@@ -49,6 +49,8 @@ ai-proxy-doctor generate --from nodes.txt --core mihomo --profile acl4ssr -o con
 ai-proxy-doctor generate --from "vless://..." --core sing-box --platform ios --intent-use video-call --intent-apple-via-proxy -o config.json  # intent layer: profile derived by rule, plan + trade-offs on stderr; intent platform/client (--intent-platform/--intent-client[-version] or JSON fields) drives the companion guide requirement and verified_up_to staleness warnings, conflicts with --platform/--client are errors
 ai-proxy-doctor --server-version 26.11.9 config.yaml  # declared server version: MLKEM warning becomes error
 ai-proxy-doctor --intent-json '{"domestic_direct":true}' config.json  # drift audit: config vs declared intent (intent/* codes)
+ai-proxy-doctor intent questions --intent-json '{"use":"video-call"}'  # consequence-language trade-off questions, unresolved listed
+ai-proxy-doctor intent plan --intent-json '{"use":"gaming"}' --answers '{"webrtc":"allow"}'  # plan JSON incl. acknowledgement records
 ai-proxy-doctor generate --from "vless://..." --intent-json '{"schema_version":1,"use":"video-call"}' -o config.json  # versioned JSON intent; unknown fields/types are errors, never coerced
 ai-proxy-doctor generate-server --core sing-box --server-address server.example.com --client-link -o server.json
 ```

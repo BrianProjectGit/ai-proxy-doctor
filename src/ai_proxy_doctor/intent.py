@@ -97,6 +97,7 @@ class IntentPlan:
     platform: str | None = None
     client: str | None = None
     guide_required: bool = False
+    acknowledgements: tuple[dict, ...] = ()
 
     def summary_lines(self, lang: str = "en") -> list[str]:
         zh = lang == "zh"
@@ -114,6 +115,26 @@ class IntentPlan:
             q = t.question_zh if zh else t.question_en
             lines.append(f"  trade-off [{t.key}] {q} -> {t.chosen}")
         return lines
+
+    def to_dict(self) -> dict:
+        """Machine-readable plan (agent JSON, additive schema)."""
+        return {
+            "profile": self.profile,
+            "apple_direct": self.apple_direct,
+            "hardened": self.hardened,
+            "spec_notes": list(self.spec_notes),
+            "warnings": list(self.warnings),
+            "trade_offs": [
+                {"key": t.key, "question_en": t.question_en,
+                 "question_zh": t.question_zh, "chosen": t.chosen}
+                for t in self.trade_offs],
+            "acknowledgements": [dict(a)
+                                  for a in self.acknowledgements],
+            "server_version": self.server_version,
+            "platform": self.platform,
+            "client": self.client,
+            "guide_required": self.guide_required,
+        }
 
 
 def resolve_intent(intent: Intent) -> IntentPlan:
@@ -264,6 +285,25 @@ def resolve_intent(intent: Intent) -> IntentPlan:
             "version-conditional checks use deterministic severity "
             "(REALITY MLKEM share is an error, not a warning, "
             "against Xray >= 26.9.8)")
+    acknowledgements = []
+    if intent.disable_leak_guards:
+        acknowledgements.append({
+            "key": "leak-guards-off", "accepted": True,
+            "consequence_en": "QUIC/STUN are not rejected; WebRTC "
+                              "can expose the real interface "
+                              "address and QUIC hides SNI from "
+                              "domain rules",
+            "consequence_zh": "不拒绝 QUIC/STUN；WebRTC 可能暴露"
+                              "真实网卡地址，QUIC 会让域名规则"
+                              "看不到 SNI"})
+    if intent.allow_webrtc and not intent.disable_leak_guards:
+        acknowledgements.append({
+            "key": "webrtc-allowed", "accepted": True,
+            "consequence_en": "WebRTC peer discovery is allowed; "
+                              "the real interface address can be "
+                              "exposed to call/game peers",
+            "consequence_zh": "允许 WebRTC 打洞；真实网卡地址"
+                              "可能暴露给通话/游戏对方"})
     return IntentPlan(
         profile=profile,
         apple_direct=not (intent.apple_via_proxy
@@ -274,7 +314,8 @@ def resolve_intent(intent: Intent) -> IntentPlan:
         trade_offs=tuple(trade_offs),
         server_version=intent.server_version,
         platform=platform, client=intent.client,
-        guide_required=guide_required)
+        guide_required=guide_required,
+        acknowledgements=tuple(acknowledgements))
 
 
 def parse_intent(data: object) -> Intent:
@@ -487,3 +528,153 @@ def audit_intent_drift(config: object, core: str,
             "Remove the STUN reject rule, or drop allow_webrtc "
             "from the intent.")
     return findings
+
+
+# --------------------------------------------------------------------------- #
+# Trade-off Q&A: consequence-language questions with explicit answers.
+# An agent asks, the user answers in consequence terms, the answers
+# fold back into the intent -- never mechanism questions.
+# --------------------------------------------------------------------------- #
+
+@dataclass(frozen=True)
+class IntentQuestion:
+    key: str
+    question_en: str
+    question_zh: str
+    options: tuple[str, ...]
+    current: str
+    resolved: bool
+
+    def to_dict(self) -> dict:
+        return {"key": self.key, "question_en": self.question_en,
+                "question_zh": self.question_zh,
+                "options": list(self.options),
+                "current": self.current,
+                "resolved": self.resolved}
+
+
+def questions_for_intent(intent: Intent) -> list[IntentQuestion]:
+    """Trade-off questions for this intent. ``resolved=False`` means
+    the current value is a default the user has not actually chosen
+    (e.g. gaming with leak guards silently kept on)."""
+    questions = []
+    if intent.use in _WEBRTC_USES and not intent.disable_leak_guards:
+        questions.append(IntentQuestion(
+            key="webrtc",
+            question_en=(f"{intent.use} usually needs WebRTC peer "
+                         "discovery; keeping leak guards on rejects "
+                         "it and calls/games may not connect. "
+                         "Allow WebRTC (real interface address can "
+                         "be exposed to peers)?"),
+            question_zh=(f"{intent.use} 通常需要 WebRTC 打洞；"
+                         "防泄漏加固会拒绝它，通话/游戏可能连不上。"
+                         "允许 WebRTC 吗（真实网卡地址可能暴露给"
+                         "对方）？"),
+            options=("allow", "keep-guards"),
+            current="allow" if intent.allow_webrtc else "keep-guards",
+            resolved=intent.allow_webrtc))
+    if intent.domestic_direct:
+        questions.append(IntentQuestion(
+            key="apple",
+            question_en=("Apple services via proxy (push usually "
+                         "more reliable, domestic Apple services "
+                         "slower) or direct (faster domestic Apple "
+                         "services, push can be less reliable)?"),
+            question_zh=("Apple 服务走代理（推送通常更稳，国内 "
+                         "Apple 服务变慢）还是直连（国内 Apple "
+                         "服务快，推送可能不稳）？"),
+            options=("proxy", "direct"),
+            current="proxy" if intent.apple_via_proxy else "direct",
+            resolved=intent.apple_via_proxy))
+    return questions
+
+
+_ANSWER_VALUES = {"webrtc": ("allow", "keep-guards"),
+                  "apple": ("proxy", "direct")}
+
+
+def apply_answers(intent: Intent, answers: object) -> Intent:
+    """Fold consequence-language answers back into the intent.
+    Unknown keys/values are errors, never ignored."""
+    from dataclasses import replace
+    if not isinstance(answers, dict):
+        raise IntentError("answers must be a JSON object")
+    unknown = sorted(set(answers) - set(_ANSWER_VALUES))
+    if unknown:
+        raise IntentError(
+            f"unknown answer key(s): {', '.join(unknown)} "
+            f"(expected {', '.join(sorted(_ANSWER_VALUES))})")
+    updates = {}
+    for key, value in answers.items():
+        if value not in _ANSWER_VALUES[key]:
+            raise IntentError(
+                f"answer {key} must be one of "
+                f"{', '.join(_ANSWER_VALUES[key])}, got {value!r}")
+        if key == "webrtc":
+            updates["allow_webrtc"] = value == "allow"
+        elif key == "apple":
+            updates["apple_via_proxy"] = value == "proxy"
+    return replace(intent, **updates)
+
+
+def intent_main(argv: list[str] | None = None) -> int:
+    """`ai-proxy-doctor intent plan|questions` -- resolve a declared
+    intent to its plan/questions as JSON (agent) or text."""
+    import argparse
+    import json
+    import sys
+    from pathlib import Path
+    parser = argparse.ArgumentParser(
+        prog="ai-proxy-doctor intent",
+        description="Resolve a declared intent to its professional "
+                    "plan, or list its consequence-language "
+                    "trade-off questions.")
+    parser.add_argument("action", choices=("plan", "questions"))
+    parser.add_argument("--intent-file", metavar="FILE")
+    parser.add_argument("--intent-json", metavar="JSON")
+    parser.add_argument("--answers", metavar="JSON",
+                        help='trade-off answers, e.g. '
+                             '\'{"webrtc":"allow","apple":"proxy"}\'')
+    parser.add_argument("--lang", choices=("en", "zh"), default="en")
+    parser.add_argument("--format", choices=("json", "text"),
+                        default="json")
+    args = parser.parse_args(argv)
+    if bool(args.intent_file) == bool(args.intent_json):
+        print("ai-proxy-doctor intent: pass exactly one of "
+              "--intent-file / --intent-json", file=sys.stderr)
+        return 2
+    try:
+        raw = (Path(args.intent_file).read_text(encoding="utf-8")
+               if args.intent_file else args.intent_json)
+        intent = parse_intent(json.loads(raw))
+        if args.answers:
+            intent = apply_answers(intent, json.loads(args.answers))
+        plan = resolve_intent(intent)
+    except (IntentError, ValueError, OSError) as exc:
+        print(f"ai-proxy-doctor intent: {exc}", file=sys.stderr)
+        return 2
+    if args.action == "questions":
+        questions = questions_for_intent(intent)
+        if args.format == "json":
+            print(json.dumps(
+                {"questions": [q.to_dict() for q in questions],
+                 "unresolved": [q.key for q in questions
+                                if not q.resolved]},
+                ensure_ascii=False, indent=2))
+        else:
+            for q in questions:
+                text = q.question_zh if args.lang == "zh" \
+                    else q.question_en
+                print(f"[{q.key}] {text} "
+                      f"(options: {'/'.join(q.options)}; "
+                      f"current: {q.current})")
+        return 0
+    if args.format == "json":
+        print(json.dumps(
+            {"intent": intent_to_dict(intent),
+             "plan": plan.to_dict()},
+            ensure_ascii=False, indent=2))
+    else:
+        for line in plan.summary_lines(args.lang):
+            print(line)
+    return 0

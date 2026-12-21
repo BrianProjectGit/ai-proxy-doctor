@@ -292,3 +292,67 @@ class IntentDriftTests(unittest.TestCase):
             self.assertIn(code, TITLES)
             self.assertIn(code, ZH)
             self.assertEqual(SEVERITIES[code], "warn")
+
+
+class TradeOffQATests(unittest.TestCase):
+    def test_unresolved_webrtc_question(self):
+        from ai_proxy_doctor.intent import questions_for_intent
+        qs = questions_for_intent(Intent(use="video-call"))
+        webrtc = [q for q in qs if q.key == "webrtc"]
+        self.assertEqual(len(webrtc), 1)
+        self.assertFalse(webrtc[0].resolved)
+        qs = questions_for_intent(Intent(use="video-call",
+                                         allow_webrtc=True))
+        self.assertTrue([q for q in qs
+                         if q.key == "webrtc"][0].resolved)
+        self.assertEqual(questions_for_intent(
+            Intent(domestic_direct=False)), [])
+
+    def test_apply_answers_and_validation(self):
+        from ai_proxy_doctor.intent import apply_answers
+        intent = apply_answers(Intent(use="gaming"),
+                               {"webrtc": "allow",
+                                "apple": "proxy"})
+        self.assertTrue(intent.allow_webrtc)
+        self.assertTrue(intent.apple_via_proxy)
+        with self.assertRaises(IntentError):
+            apply_answers(Intent(), {"webrtc": "maybe"})
+        with self.assertRaises(IntentError):
+            apply_answers(Intent(), {"dns": "plain"})
+
+    def test_acknowledgement_record_in_plan(self):
+        plan = resolve_intent(Intent(disable_leak_guards=True,
+                                     acknowledge_leak_risk=True))
+        self.assertEqual([a["key"] for a in plan.acknowledgements],
+                         ["leak-guards-off"])
+        self.assertTrue(plan.to_dict()["acknowledgements"][0]
+                        ["accepted"])
+        plan = resolve_intent(Intent(use="gaming",
+                                     allow_webrtc=True))
+        self.assertEqual([a["key"] for a in plan.acknowledgements],
+                         ["webrtc-allowed"])
+        self.assertEqual(resolve_intent(Intent()).acknowledgements,
+                         ())
+
+    def test_intent_subcommand(self):
+        import io, json
+        from contextlib import redirect_stdout
+        from ai_proxy_doctor.cli import main
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = main(["intent", "questions", "--intent-json",
+                       '{"use":"video-call"}'])
+        self.assertEqual(rc, 0)
+        data = json.loads(out.getvalue())
+        self.assertIn("webrtc", data["unresolved"])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = main(["intent", "plan", "--intent-json",
+                       '{"use":"gaming"}', "--answers",
+                       '{"webrtc":"allow"}'])
+        self.assertEqual(rc, 0)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["plan"]["profile"], "split")
+        self.assertEqual(
+            data["plan"]["acknowledgements"][0]["key"],
+            "webrtc-allowed")
