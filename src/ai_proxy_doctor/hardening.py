@@ -1293,11 +1293,15 @@ _def("robust/xray-quic-security-none", "warn",
 _def("robust/cdn-host-mismatch", "info",
      "Transport Host does not match SNI (CDN-unfriendly)",
      "传输 Host 与 SNI 不匹配（对 CDN 不友好）",
-     "The ws/http Host header differs from the TLS SNI. CDNs route "
-     "by SNI+Host; a mismatch breaks CDN fronting and looks "
+     "The ws/http Host header differs from the TLS SNI, or is "
+     "absent while the endpoint differs from the SNI (the default "
+     "Host is not the SNI; some providers then answer 403). CDNs "
+     "route by SNI+Host; a mismatch breaks CDN fronting and looks "
      "hand-assembled to DPI.",
-     "ws/http 的 Host 头与 TLS SNI 不同。CDN 按 SNI+Host 路由；不匹配"
-     "会破坏 CDN 前置，也让 DPI 看出是手工拼的。",
+     "ws/http 的 Host 头与 TLS SNI 不同，或在端点与 SNI 不同时"
+     "根本没写 Host（默认 Host 不是 SNI，有些服务商会因此回 "
+     "403）。CDN 按 SNI+Host 路由；不匹配会破坏 CDN 前置，"
+     "也让 DPI 看出是手工拼的。",
      "Align Host, SNI and the CDN hostname.",
      "让 Host、SNI 和 CDN 主机名一致。",
      '"headers": { "Host": "www.example.com" }')
@@ -1989,6 +1993,16 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
                       or _d(transport.get("headers")).get("host"))
             sni = _s(tls.get("server_name"))
             if host and sni and host != sni:
+                out.append(("robust/cdn-host-mismatch", path, ""))
+            elif not host and sni and tls.get("enabled") \
+                    and _s(ob.get("server")) \
+                    and _s(ob.get("server")) != sni \
+                    and not _is_ip(ob.get("server")):
+                # Absent Host: sing-box does not default it to the
+                # SNI, and some providers route strictly on
+                # Host == SNI and answer 403 (external report,
+                # multi-node). Info only: many servers accept the
+                # default Host.
                 out.append(("robust/cdn-host-mismatch", path, ""))
         if ttype == "grpc" and not str(
                 transport.get("service_name") or "").strip():

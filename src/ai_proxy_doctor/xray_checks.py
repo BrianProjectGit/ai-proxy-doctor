@@ -156,8 +156,10 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
     "in-tunnel": ("address", "port", "network", "timeout",
                   "followRedirect", "userLevel", "rewriteAddress",
                   "rewritePort"),
-    "in-wireguard": ("secretKey", "peers", "mtu", "workers"),
-    "client-vless": ("id", "flow", "email", "level", "reverse"),
+    "in-wireguard": ("secretKey", "peers", "mtu", "workers",
+                     "remoteDNS", "noKernelTun"),
+    "client-vless": ("id", "flow", "email", "level", "reverse",
+                     "testseed"),
     "client-vmess": ("id", "alterId", "email", "level", "security"),
     "client-trojan": ("password", "email", "level"),
     "client-shadowsocks": ("method", "password", "email", "level"),
@@ -177,7 +179,8 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
     "out-vless": ("vnext",),
     "out-vmess": ("vnext",),
     "out-wireguard": ("secretKey", "address", "peers", "mtu", "workers",
-                      "reserved", "kernelMode", "domainStrategy"),
+                      "reserved", "kernelMode", "domainStrategy",
+                      "remoteDNS", "noKernelTun"),
     "server-basic": ("address", "port", "users"),
     "server-shadowsocks": ("address", "port", "method", "password",
                            "level", "ota", "email"),
@@ -185,7 +188,7 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
                       "flow"),
     "vnext": ("address", "port", "users"),
     "user-vless": ("id", "encryption", "flow", "level", "email",
-                   "reverse"),
+                   "reverse", "testseed"),
     "user-vmess": ("id", "alterId", "security", "level", "email"),
     "wg-peer": ("publicKey", "preSharedKey", "allowedIPs", "endpoint",
                 "keepAlive"),
@@ -3331,6 +3334,79 @@ CROSS_CATALOG += [
      "alpn 含 h2 不含 h3 时，MASQUE 出站走 HTTP/2/TCP，quicParams 不起作用（官方 MASQUE 页）；这里写的拥塞调优没有任何效果。",
      "删掉 quicParams；或如果你本意是 HTTP/3/QUIC，就给 alpn 加上 h3。",
      '"tlsSettings": { "alpn": ["h3"] }'),
+    ("dns-server-string-port", E,
+     "DNS server string carries a port Xray cannot parse",
+     "DNS 服务器字符串带了 Xray 解析不了的端口",
+     "A bare host:port string in dns.servers fails at startup, and "
+     "udp://host:port loads but is misparsed (the whole string is "
+     "treated as a hostname and :53 is appended), so queries go to "
+     "the wrong place or nowhere. The string form has no working "
+     "explicit-port syntax (kernel-measured on 26.11.9).",
+     "Use the object form: {\"address\": \"192.0.2.53\", \"port\": 5353}.",
+     "dns.servers 里裸写的 host:port 字符串启动时直接失败；"
+     "udp://host:port 能加载但会被误解析（整串被当成主机名，"
+     "后面再拼上 :53），查询会去错地方或根本发不出去。字符串"
+     "形式没有可用的显式端口写法（26.11.9 内核实测）。",
+     "改用对象形式：{\"address\": \"192.0.2.53\", \"port\": 5353}。",
+     '"servers": [{ "address": "192.0.2.53", "port": 5353 }]'),
+    ("vless-mlkem-key-invalid", E,
+     "VLESS MLKEM encryption/decryption key segment is invalid",
+     "VLESS MLKEM encryption/decryption 的密钥段无效",
+     "An mlkem768x25519plus value whose final key segment is "
+     "missing, truncated, or does not decode to 32 or 1184 bytes "
+     "is rejected at load (a short segment can crash the loader "
+     "instead of producing a clean error; kernel-measured on "
+     "26.11.9). This is the classic truncated-paste shape.",
+     "Paste the complete generated encryption/decryption string, "
+     "including the full final key segment.",
+     "mlkem768x25519plus 的值如果最后的密钥段缺失、被截断，"
+     "或解码后不是 32 / 1184 字节，加载时会被拒绝（段太短时"
+     "甚至可能让加载器崩溃而不是给出干净报错；26.11.9 内核"
+     "实测）。这是典型的粘贴截断形状。",
+     "把生成的 encryption/decryption 字符串完整粘贴，包括最后"
+     "完整的密钥段。",
+     '"encryption": "mlkem768x25519plus.native.0rtt.<full key>"'),
+    ("wireguard-remote-dns-invalid", E,
+     "WireGuard remoteDNS entry is not an IP address",
+     "WireGuard remoteDNS 条目不是 IP 地址",
+     "remoteDNS entries must be literal IP addresses; a hostname "
+     "entry crashes config loading instead of producing a clean "
+     "error (kernel-measured on 26.11.9).",
+     "Write literal IPs, e.g. \"remoteDNS\": [\"192.0.2.53\"].",
+     "remoteDNS 的条目必须是字面 IP 地址；写主机名会让配置"
+     "加载直接崩溃，而不是给出干净报错（26.11.9 内核实测）。",
+     "写字面 IP，例如 \"remoteDNS\": [\"192.0.2.53\"]。",
+     '"remoteDNS": ["192.0.2.53"]'),
+    ("vision-testseed-invalid", E,
+     "Vision testseed will panic or be rejected",
+     "Vision testseed 会导致崩溃或被拒绝",
+     "testseed entries must be non-negative integers, and entries "
+     "[1] and [3] must be positive: they are used as random-range "
+     "bounds on the first Vision write, so 0 there panics at "
+     "runtime even though config test passes. Negative or "
+     "non-integer entries are rejected at load (kernel-measured "
+     "on 26.11.9).",
+     "Use four positive integers, or remove testseed entirely.",
+     "testseed 的条目必须是非负整数，且第 [1]、[3] 个必须为正："
+     "它们在第一次 Vision 写入时被当作随机范围上界，那里写 0 "
+     "会在运行时崩溃，哪怕配置测试能通过。负数或非整数条目"
+     "加载时就会被拒绝（26.11.9 内核实测）。",
+     "写四个正整数，或者干脆删掉 testseed。",
+     '"testseed": [100, 200, 300, 400]'),
+    ("ss-2022-chacha-multi-user", E,
+     "Shadowsocks 2022 chacha20 does not support multi-user clients",
+     "Shadowsocks 2022 chacha20 不支持多用户 clients",
+     "2022-blake3-chacha20-poly1305 with a clients list is "
+     "rejected at startup: only the blake3-aes-*-gcm methods "
+     "support multi-user (kernel-measured on 26.11.9).",
+     "Switch the method to 2022-blake3-aes-256-gcm (with 32-byte "
+     "keys), or drop clients and use the single password.",
+     "2022-blake3-chacha20-poly1305 带 clients 列表时启动会被"
+     "拒绝：只有 blake3-aes-*-gcm 方法支持多用户（26.11.9 "
+     "内核实测）。",
+     "把 method 换成 2022-blake3-aes-256-gcm（配 32 字节密钥），"
+     "或删掉 clients 只用单个 password。",
+     '"method": "2022-blake3-aes-256-gcm"'),
 ]
 
 ALLOWLISTS["stats"] = ()
@@ -4461,6 +4537,22 @@ def _cross_dns(sink, cfg, inbounds):
             sink.cross("dns-local-mode-server", f"dns.servers[{i}]", addr)
         if low.startswith("h2c://"):
             sink.cross("dns-h2c-plaintext", f"dns.servers[{i}]", addr)
+        if isinstance(server, str):
+            # String form has no working explicit-port syntax
+            # (kernel-measured 26.11.9): bare host:port fails at
+            # startup; udp://host:port loads but is misparsed as a
+            # hostname with :53 appended. IPv6 literals (many
+            # colons, no scheme) and scheme URLs with paths
+            # (https://.../dns-query) are not this shape.
+            bare = re.fullmatch(
+                r"(?:\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+):(\d{1,5})",
+                addr)
+            udp_port = re.fullmatch(
+                r"udp://(?:\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+)"
+                r":(\d{1,5})", low)
+            if bare or udp_port:
+                sink.cross("dns-server-string-port",
+                           f"dns.servers[{i}]", addr)
     hosts = dns.get("hosts")
     if isinstance(hosts, dict):
         for name, value in hosts.items():
@@ -4668,6 +4760,50 @@ _SS2022_LEN = {"2022-blake3-aes-128-gcm": 16,
                "2022-blake3-chacha20-poly1305": 32}
 
 
+def _check_mlkem_value(sink, value, path):
+    """mlkem768x25519plus.<mode>.<rtt>[.padding].<key>: the final
+    segment must base64url-decode to 32 or 1184 bytes. Missing or
+    short segments crash/reject at load (kernel-measured 26.11.9:
+    empty and 3-char segments panic, 100-byte key rejects, 32- and
+    1184-byte keys load). Non-MLKEM values (none, empty) skip."""
+    if not isinstance(value, str):
+        return
+    if not value.startswith("mlkem768x25519plus"):
+        return
+    parts = value.split(".")
+    ok = False
+    if len(parts) >= 4 and parts[-1]:
+        seg = parts[-1]
+        try:
+            raw = base64.urlsafe_b64decode(
+                seg + "=" * (-len(seg) % 4))
+            ok = len(raw) in (32, 1184)
+        except Exception:
+            ok = False
+    if not ok:
+        sink.cross("vless-mlkem-key-invalid", path)
+
+
+def _check_testseed(sink, value, path):
+    """Vision testseed: non-negative ints; [1]/[3] positive (they
+    bound a random range at first write; 0 panics at runtime while
+    config test passes). Negative/non-int rejects at load
+    (kernel-measured 26.11.9). Absent is fine."""
+    if value is None:
+        return
+    bad = not isinstance(value, list) or not value
+    if not bad:
+        for idx, entry in enumerate(value):
+            if not _is_int(entry) or entry < 0:
+                bad = True
+                break
+            if idx in (1, 3) and entry == 0:
+                bad = True
+                break
+    if bad:
+        sink.cross("vision-testseed-invalid", path, repr(value)[:60])
+
+
 def _check_ss(sink, method, password, path):
     if not isinstance(method, str):
         return
@@ -4736,8 +4872,18 @@ def _cross_nodes(sink, cfg, inbounds, outbounds):
             if proto == "shadowsocks":
                 _check_ss(sink, settings.get("method"),
                           settings.get("password"), f"{base}.settings")
-                for client in _clients(settings):
-                    _check_ss(sink, client.get("method"),
+                clients = _clients(settings)
+                if str(settings.get("method", "")).lower() == \
+                        "2022-blake3-chacha20-poly1305" and clients:
+                    sink.cross("ss-2022-chacha-multi-user",
+                               f"{base}.settings.clients")
+                for client in clients:
+                    # Inbound clients usually carry no method of
+                    # their own; the settings-level method governs
+                    # their key length (kernel-measured: a 32-byte
+                    # client key under aes-128 is rejected).
+                    _check_ss(sink, client.get("method")
+                              or settings.get("method"),
                               client.get("password"),
                               f"{base}.settings.clients")
                 for server in _dicts(settings.get("servers")):
@@ -4762,6 +4908,36 @@ def _cross_nodes(sink, cfg, inbounds, outbounds):
                 if any(_is_int(a) and a > 0 for a in alter_ids):
                     sink.cross("vmess-alter-id-deprecated",
                                f"{base}.settings")
+            # wireguard remoteDNS must be literal IPs (hostname
+            # crashes the loader; kernel-measured 26.11.9)
+            if proto == "wireguard":
+                remote_dns = settings.get("remoteDNS")
+                if isinstance(remote_dns, list):
+                    for entry in remote_dns:
+                        if not _valid("ip", entry, {}):
+                            sink.cross(
+                                "wireguard-remote-dns-invalid",
+                                f"{base}.settings.remoteDNS",
+                                str(entry))
+                            break
+                elif remote_dns is not None:
+                    sink.cross("wireguard-remote-dns-invalid",
+                               f"{base}.settings.remoteDNS",
+                               "not a list")
+            # VLESS MLKEM key segment + Vision testseed, wherever
+            # users/clients/decryption appear
+            if proto == "vless":
+                _check_mlkem_value(sink, settings.get("decryption"),
+                                   f"{base}.settings.decryption")
+                holders = list(_clients(settings))
+                for vnext in _dicts(settings.get("vnext")):
+                    holders += _dicts(vnext.get("users"))
+                for holder in holders:
+                    _check_mlkem_value(
+                        sink, holder.get("encryption"),
+                        f"{base}.settings")
+                    _check_testseed(sink, holder.get("testseed"),
+                                    f"{base}.settings")
             # wireguard peer overlap
             if proto == "wireguard":
                 nets = []

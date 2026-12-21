@@ -1,7 +1,20 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.60.0 更新）：
-> 实际版本 v0.60.0，1,009 测试，注册表 3,410。v0.60.0 完成
+> 状态（2026-12-21 v0.61.0 更新）：
+> 实际版本 v0.61.0，1,037 测试，注册表 3,417。v0.61.0 完成
+> 外部挖掘新批次（sing-box/mihomo/Xray/Hysteria2 近三月
+> issue 只读扫描、与注册表及既往挖掘记录去重、占位符配置
+> 本地官方内核复现）：Xray dns 字符串端口、MLKEM 密钥段
+> 截断、WireGuard remoteDNS 主机名、Vision testseed 零值、
+> SS2022 chacha 多用户与 client 密钥长度接线、mihomo
+> custom-certificates 拼写静默忽略、rule-set: 节点域名策略
+> 启动健康检查绕过、sing-box ws Host 缺失，7 个新代码 +
+> 2 处既有代码修复，见 CHANGELOG。未编码候选（sniff 域名
+> reject 对 QUIC 非 fail-closed、FakeIP+resolve 域名丢失、
+> tcp-only final 与 h3、mihomo ip-version 预解析失效、
+> route-exclude 截断、system nameserver+native、redir-host
+> +ssh 等）已归档挖掘记录，待更强证据或平台信号。
+> v0.60.0 完成
 > Shadowsocks/V2Ray 枚举严重度/大小写真值审计
 > （shadowsocks-rust 1.25.0 + V2Ray 5.53.0 官方二进制逐值
 > 探测，release digest 已核；mtproto 已从当前 V2Ray 移除、
@@ -15,7 +28,7 @@
 > 126 组合 + 9 種节点×3 核心已实测全过官方内核，无缺口，
 > 故生成器轨道同样等新证据），sing-box 1.15 稳定后做
 > ikev2/masque/tailcat 语义不变。
-> 下一候选：外部挖掘新批次；sing-box 1.15
+> 下一候选：归档候选的证据补强（见挖掘记录）；sing-box 1.15
 > 稳定后 ikev2/masque/tailcat 语义。上游核实（官方
 > 发布页）：sing-box 稳定 1.14.10、1.15 仍 beta（beta.3/4）；
 > mihomo 1.19.35；Xray 26.11.9——与本地 A/B 内核一致，无新

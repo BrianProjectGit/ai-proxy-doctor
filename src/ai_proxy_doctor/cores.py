@@ -2039,6 +2039,9 @@ def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
     tls = _dict_or_none(cfg.get("tls"))
     if tls and bool(tls.get("certificate")) != bool(tls.get("private-key")):
         _add(sink, "mihomo/tls-cert-key-incomplete", "tls")
+    if tls is not None and "custom-certificates" in tls:
+        _add(sink, "mihomo/custom-certificates-spelling",
+             "tls.custom-certificates")
 
     ports: dict[int, str] = {}
     for key in ("mixed-port", "port", "socks-port", "redir-port",
@@ -2319,6 +2322,19 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
             and not _dns_entries(dns.get("proxy-server-nameserver")):
         _add(sink, "mihomo/proxy-server-policy-useless",
              "dns.proxy-server-nameserver-policy")
+    _ps_policy = _dict_or_none(
+        dns.get("proxy-server-nameserver-policy")) or {}
+    if any(isinstance(k, str) and k.startswith("rule-set:")
+           for k in _ps_policy):
+        _hc_on = any(
+            isinstance(_dict_or_none(prov), dict)
+            and (_dict_or_none(_dict_or_none(prov).get(
+                "health-check")) or {}).get("enable") is True
+            for prov in ctx.proxy_providers.values())
+        if _hc_on:
+            _add(sink,
+                 "mihomo/proxy-server-policy-ruleset-health-check",
+                 "dns.proxy-server-nameserver-policy")
     if dns.get("use-hosts") is False and hosts:
         _add(sink, "mihomo/use-hosts-off-with-hosts", "dns.use-hosts")
 

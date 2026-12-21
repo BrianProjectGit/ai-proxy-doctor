@@ -351,6 +351,21 @@ EXPLICIT_CASES = {
         "nameserver": ["https://1.1.1.1/dns-query#NOPE"]}),
     "mihomo/hosts-invalid-address": cfg(hosts={"nas.lan": "not a host!!"}),
     "mihomo/hosts-empty": cfg(hosts={}),
+    "mihomo/custom-certificates-spelling": cfg(
+        tls={"custom-certificates": ["cert"]}),
+    "mihomo/proxy-server-policy-ruleset-health-check": cfg(
+        dns={"enable": True,
+             "proxy-server-nameserver": ["udp://192.0.2.53"],
+             "proxy-server-nameserver-policy":
+                 {"rule-set:node-domains": "udp://198.51.100.53"}},
+        **{"proxy-providers": {"p1": {
+            "type": "file", "path": "./p1.yaml",
+            "health-check": {"enable": True,
+                             "url": "http://cp.example.test/",
+                             "interval": 600}}},
+           "rule-providers": {"node-domains": {
+               "type": "file", "behavior": "domain",
+               "format": "yaml", "path": "./nd.yaml"}}}),
     "mihomo/tuic-ech-opts-ignored": cfg(proxies=[P(
         ptype="tuic", uuid="11111111-2222-3333-4444-555555555555",
         password="pw123456", sni="example.com", alpn=["h3"],

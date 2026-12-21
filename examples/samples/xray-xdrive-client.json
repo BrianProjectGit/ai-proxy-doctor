@@ -27,7 +27,7 @@
             "port": 443,
             "users": [
               {
-                "encryption": "mlkem768x25519plus.native.0rtt.dummy-example-value",
+                "encryption": "mlkem768x25519plus.native.0rtt.BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
                 "id": "11111111-2222-3333-4444-555555555555"
               }
             ]

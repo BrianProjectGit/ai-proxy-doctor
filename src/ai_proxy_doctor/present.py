@@ -5589,6 +5589,10 @@ for _row in _XRAY_CROSS:
 for _ctx in _XRAY_ALLOWLISTS:
     if _ctx != "top":
         SEVERITIES.setdefault(f"xray/unknown-field-{_ctx}", "info")
+from .mihomo_fields import CHECK_DEFS as _MIHOMO_DEFS  # noqa: E402
+for _code, _def in _MIHOMO_DEFS.items():
+    SEVERITIES.setdefault(_code, _def["severity"])
+del _code, _def
 del _ctx, _field, _suffix, _sev, _rest, _row
 
 

@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-21
+
+### Added: external-mining batch (upstream issues, locally reproduced)
+
+- Read-only sweep of recent sing-box / mihomo / Xray / Hysteria2
+  issues (Oct-Dec 2026), deduped against the registry and prior
+  mining records; candidates reproduced locally with placeholder
+  configs against the official kernels (Xray 26.11.9 `run -test`,
+  mihomo 1.19.35 `-t`). Seven new codes, two existing-code fixes:
+  - Xray: `dns.servers` string form has no working explicit-port
+    syntax -- bare `8.8.8.8:53` fails startup, `udp://host:5353`
+    loads but is misparsed as a hostname with `:53` appended
+    (new `xray/dns-server-string-port` error; object form is the
+    fix). VLESS `mlkem768x25519plus` encryption/decryption with
+    a missing/truncated final key segment crashes or rejects at
+    load; only 32-/1184-byte decoded keys load (new
+    `xray/vless-mlkem-key-invalid`). WireGuard `remoteDNS`
+    hostname entries crash the loader (new
+    `xray/wireguard-remote-dns-invalid`; `remoteDNS`/`noKernelTun`
+    also stop drawing unknown-field info). Vision `testseed`
+    [1]/[3] = 0 passes config test but panics at first write;
+    negative/non-integer entries reject at load (new
+    `xray/vision-testseed-invalid`; `testseed` stops drawing
+    unknown-field info). Shadowsocks 2022 chacha20 with
+    `clients` rejects at startup -- only blake3-aes-*-gcm
+    supports multi-user (new `xray/ss-2022-chacha-multi-user`),
+    and inbound client key length is now checked against the
+    settings-level method (existing `xray/ss-2022-key-length`
+    was never wired to it).
+  - mihomo: correctly spelled `tls.custom-certificates` is
+    silently dropped -- the kernel only reads the misspelled
+    `custom-certifactes` (new
+    `mihomo/custom-certificates-spelling` warn). `rule-set:` keys
+    in `proxy-server-nameserver-policy` cannot match during
+    startup proxy-provider health checks (rule-providers load
+    later), so node-domain lookups fall back and the wrong
+    answer is cached (new
+    `mihomo/proxy-server-policy-ruleset-health-check` warn).
+  - sing-box: ws/httpupgrade with absent Host and endpoint !=
+    SNI now draws the existing `robust/cdn-host-mismatch` info
+    (default Host is not the SNI; some providers answer 403).
+    Previously only a present-but-different Host fired.
+  - The xdrive sample's placeholder MLKEM value was itself a
+    truncated-key shape; it now carries a valid-length segment.
+  Registry 3,410 -> 3,417 codes; 1,037 tests.
+
+
 ## [0.60.0] - 2026-12-21
 
 ### Fixed: Shadowsocks / V2Ray enum severity/case truth audit vs official kernels

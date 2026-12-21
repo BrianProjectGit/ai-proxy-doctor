@@ -1489,6 +1489,42 @@ EXPLICIT_CHECKS += [
      "{detail} 当前 mihomo 会解析 tuic 节点上的 ech-opts，但拨号时从不应用它，真实 SNI 会以明文出现在 QUIC Initial 里，也不会带 ECH 扩展。配置能加载、能连通，看起来一切正常。",
      "不要指望这个 TUIC 节点有 ECH：删掉 ech-opts，或换用 ECH 路径真正生效的节点类型，等核心修复 TUIC 拨号路径。",
      "ech-opts:\n  enable: false  # TUIC: not applied by current mihomo"),
+    ("mihomo/custom-certificates-spelling", "warn",
+     "tls.custom-certificates is silently ignored (kernel spelling differs)",
+     "tls.custom-certificates 被静默忽略（内核拼写不同）",
+     "{detail} Current mihomo only recognises the misspelled key "
+     "custom-certifactes for custom trust certificates; the "
+     "correctly spelled custom-certificates is an unknown key and "
+     "is silently dropped, so the custom CA never takes effect "
+     "even though the config loads.",
+     "Rename the key to custom-certifactes (the spelling the "
+     "current kernel actually reads).",
+     "{detail} 当前 mihomo 只认拼错的键名 custom-certifactes "
+     "来读自定义信任证书；拼写正确的 custom-certificates 是"
+     "未知键，会被静默丢弃，自定义 CA 永远不生效，配置却能"
+     "正常加载。",
+     "把键名改成 custom-certifactes（当前内核真正读取的拼写）。",
+     "tls:\n  custom-certifactes:\n    - |\n      -----BEGIN CERTIFICATE-----"),
+    ("mihomo/proxy-server-policy-ruleset-health-check", "warn",
+     "rule-set: proxy-server policy is bypassed at startup health checks",
+     "rule-set: 节点域名策略在启动健康检查时被绕过",
+     "{detail} At startup/reload, proxy-provider health checks "
+     "resolve node domains before rule-providers are loaded, so a "
+     "rule-set: key in proxy-server-nameserver-policy cannot match "
+     "yet; those lookups fall back to proxy-server-nameserver and "
+     "the wrong answer is cached until TTL expiry. Domain-pattern "
+     "keys do not have this ordering problem.",
+     "Use a domain-pattern key (e.g. '+.example.com') instead of "
+     "rule-set: for node domains, or disable provider health "
+     "checks at startup.",
+     "{detail} 启动/重载时，proxy-provider 健康检查会在 "
+     "rule-providers 加载之前先解析节点域名，此时 "
+     "proxy-server-nameserver-policy 里的 rule-set: 键还匹配"
+     "不上；这些查询会落到 proxy-server-nameserver，错误结果"
+     "还会被缓存到 TTL 过期。域名模式键没有这个顺序问题。",
+     "节点域名改用域名模式键（例如 '+.example.com'）代替 "
+     "rule-set:，或关掉 provider 启动健康检查。",
+     "dns:\n  proxy-server-nameserver-policy:\n    '+.example.com': https://dns.example/dns-query"),
     ("mihomo/hosts-empty", "info", "hosts section is empty",
      "hosts 段是空的",
      "An empty hosts section does nothing.",

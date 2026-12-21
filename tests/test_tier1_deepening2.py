@@ -156,7 +156,7 @@ class XrayXdriveTest(unittest.TestCase):
 
     def test_xdrive_good_shape_clean(self):
         cfg = self.vless(
-            "tls", encryption="mlkem768x25519plus.native.0rtt.dummy",
+            "tls", encryption="mlkem768x25519plus.native.0rtt.BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
             tlsSettings={"serverName": "www.google.com",
                          "fingerprint": "chrome"})
         self.assertEqual(errors(cfg, "xray"), [])

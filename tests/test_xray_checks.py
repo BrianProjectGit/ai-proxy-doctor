@@ -113,6 +113,33 @@ REALITY_CLIENT = {"network": "tcp", "security": "reality",
                       "shortId": "abcd1234"}}
 
 CROSS_CASES = {
+    "dns-server-string-port": {"inbounds": [SOCKS],
+        "outbounds": [FREEDOM],
+        "dns": {"servers": ["8.8.8.8:53"]}},
+    "vless-mlkem-key-invalid": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(user={
+            "id": UUID,
+            "encryption": "mlkem768x25519plus.native.0rtt."})]},
+    "wireguard-remote-dns-invalid": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "wireguard", "settings": {
+            "secretKey": ZERO_KEY, "address": ["10.0.0.2/32"],
+            "remoteDNS": ["dns.example.com"],
+            "peers": [{"publicKey": ZERO_KEY,
+                       "endpoint": "192.0.2.1:51820"}]}}]},
+    "vision-testseed-invalid": {"inbounds": [SOCKS],
+        "outbounds": [vless_out(user={
+            "id": UUID, "encryption": "none",
+            "flow": "xtls-rprx-vision",
+            "testseed": [0, 0, 0, 0]})]},
+    "ss-2022-chacha-multi-user": {"inbounds": [{
+        "protocol": "shadowsocks", "listen": "127.0.0.1",
+        "port": 8388, "settings": {
+            "method": "2022-blake3-chacha20-poly1305",
+            "password": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+            "clients": [{
+                "password":
+                    "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+                "email": "u1"}]}}], "outbounds": [FREEDOM]},
     "no-inbounds": {"outbounds": [FREEDOM]},
     "no-outbounds": {"inbounds": [SOCKS]},
     "tag-collision-in-out": {
