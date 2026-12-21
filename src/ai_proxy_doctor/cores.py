@@ -3430,9 +3430,54 @@ def _valid_ports_value(value: Any) -> bool:
     return False
 
 
+_LISTENER_TRANSPORTS = {
+    "socks": {"tcp", "udp"}, "http": {"tcp"},
+    "mixed": {"tcp", "udp"}, "redir": {"tcp"},
+    "tproxy": {"tcp", "udp"}, "shadowsocks": {"tcp", "udp"},
+    "ss": {"tcp", "udp"}, "vmess": {"tcp"}, "vless": {"tcp"},
+    "trojan": {"tcp"}, "anytls": {"tcp"}, "snell": {"tcp"},
+    "mieru": {"tcp"}, "sudoku": {"tcp"}, "trusttunnel": {"tcp"},
+    "tuic": {"udp"}, "hysteria2": {"udp"}, "shadowquic": {"udp"},
+}
+_TOP_PORT_TRANSPORTS = {
+    "mixed-port": {"tcp", "udp"}, "port": {"tcp"},
+    "socks-port": {"tcp", "udp"}, "redir-port": {"tcp"},
+    "tproxy-port": {"tcp", "udp"},
+}
+
+
+def _ports_of(value: Any) -> set[int]:
+    """Expand a listener port value (int or "200,401-429")."""
+    ports: set[int] = set()
+    if isinstance(value, int) and not isinstance(value, bool):
+        if 1 <= value <= 65535:
+            ports.add(value)
+    elif isinstance(value, str):
+        for part in value.split(","):
+            part = part.strip()
+            if "-" in part:
+                lo, _, hi = part.partition("-")
+                try:
+                    lo_i, hi_i = int(lo), int(hi)
+                except ValueError:
+                    continue
+                if 1 <= lo_i <= hi_i <= 65535 and hi_i - lo_i <= 4096:
+                    ports.update(range(lo_i, hi_i + 1))
+            elif part.isdigit() and 1 <= int(part) <= 65535:
+                ports.add(int(part))
+    return ports
+
+
+def _addr_overlap(a: str, b: str) -> bool:
+    wild = {"", "0.0.0.0", "::", "*"}
+    a, b = a.strip("[]").lower(), b.strip("[]").lower()
+    return a in wild or b in wild or a == b
+
+
 def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
     cfg = ctx.cfg
     seen: set[str] = set()
+    endpoints: list = []
     top_auth = bool(cfg.get("authentication"))
     for i, listener in enumerate(ctx.listeners):
         path = f"listeners[{i}]"
@@ -3493,6 +3538,58 @@ def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
         if users is not None and not isinstance(users, (list, dict)):
             _add(sink, "mihomo/listener-users-type", f"{path}.users",
                  f"{label} users is written as {_type_name(users)}.")
+        if listener.get("client-auth-type") in (
+                "verify-if-given", "require-and-verify") and \
+                not listener.get("client-auth-cert"):
+            _add(sink, "mihomo/listener-client-auth-no-cert",
+                 f"{path}.client-auth-type", f"{label}.")
+        if ltype == "hysteria2":
+            if listener.get("obfs") and \
+                    not listener.get("obfs-password"):
+                _add(sink,
+                     "mihomo/listener-hysteria2-obfs-no-password",
+                     f"{path}.obfs", f"{label}.")
+            elif listener.get("obfs-password") and \
+                    not listener.get("obfs"):
+                _add(sink,
+                     "mihomo/listener-hysteria2-obfs-password-unused",
+                     f"{path}.obfs-password", f"{label}.")
+        if ltype == "sudoku":
+            pmin, pmax = (listener.get("padding-min"),
+                          listener.get("padding-max"))
+            if isinstance(pmin, int) and isinstance(pmax, int) \
+                    and not isinstance(pmin, bool) \
+                    and not isinstance(pmax, bool) and pmin > pmax:
+                _add(sink, "mihomo/listener-sudoku-padding-order",
+                     f"{path}.padding-min", f"{label}.")
+        transports = _LISTENER_TRANSPORTS.get(ltype)
+        ports = _ports_of(listener.get("port"))
+        if transports and ports:
+            listen = listener.get("listen")
+            addr = listen if isinstance(listen, str) else ""
+            endpoints.append((addr, ports, transports, path, label))
+    # Endpoint collisions: listener vs listener and listener vs
+    # top-level ports. Only same-transport overlaps on overlapping
+    # bind addresses count (a UDP hysteria2 and a TCP socks may
+    # share a port number legitimately).
+    bind_addr = cfg.get("bind-address")
+    bind_addr = bind_addr if isinstance(bind_addr, str) else ""
+    for key, transports in _TOP_PORT_TRANSPORTS.items():
+        ports = _ports_of(cfg.get(key))
+        if ports:
+            endpoints.append((bind_addr, ports, transports, key,
+                              f"top-level {key}"))
+    for a in range(len(endpoints)):
+        for b in range(a + 1, len(endpoints)):
+            addr_a, ports_a, trans_a, path_a, label_a = endpoints[a]
+            addr_b, ports_b, trans_b, path_b, label_b = endpoints[b]
+            if trans_a & trans_b and ports_a & ports_b and \
+                    _addr_overlap(addr_a, addr_b):
+                _add(sink, "mihomo/listener-endpoint-duplicate",
+                     path_b if path_b.startswith("listeners")
+                     else path_a,
+                     f"{label_b} collides with {label_a} on "
+                     f"port {sorted(ports_a & ports_b)[0]}.")
     for i, tunnel in enumerate(_list_or_empty(cfg.get("tunnels"))):
         path = f"tunnels[{i}]"
         if isinstance(tunnel, str):

@@ -668,6 +668,31 @@ EXPLICIT_CASES = {
     "mihomo/listener-users-type": cfg(listeners=[
         {"name": "in1", "type": "socks", "port": 1080,
          "listen": "127.0.0.1", "users": "user:pass"}]),
+    "mihomo/listener-endpoint-duplicate": cfg(listeners=[
+        {"name": "in1", "type": "socks", "port": 1080,
+         "listen": "127.0.0.1"},
+        {"name": "in2", "type": "http", "port": 1080,
+         "listen": "127.0.0.1"}]),
+    "mihomo/listener-client-auth-no-cert": cfg(listeners=[
+        {"name": "in1", "type": "trojan", "port": 8443,
+         "listen": "127.0.0.1",
+         "users": [{"username": "u", "password": "p"}],
+         "certificate": "cert.pem", "private-key": "key.pem",
+         "client-auth-type": "require-and-verify"}]),
+    "mihomo/listener-hysteria2-obfs-no-password": cfg(listeners=[
+        {"name": "in1", "type": "hysteria2", "port": 8443,
+         "listen": "127.0.0.1", "users": {"u": "p"},
+         "certificate": "cert.pem", "private-key": "key.pem",
+         "obfs": "salamander"}]),
+    "mihomo/listener-hysteria2-obfs-password-unused": cfg(listeners=[
+        {"name": "in1", "type": "hysteria2", "port": 8443,
+         "listen": "127.0.0.1", "users": {"u": "p"},
+         "certificate": "cert.pem", "private-key": "key.pem",
+         "obfs-password": "a-long-password"}]),
+    "mihomo/listener-sudoku-padding-order": cfg(listeners=[
+        {"name": "in1", "type": "sudoku", "port": 8443,
+         "listen": "127.0.0.1", "key": "secretkey123",
+         "padding-min": 50, "padding-max": 10}]),
     "mihomo/tunnel-malformed": cfg(tunnels=["tcp,127.0.0.1:5353"]),
     "mihomo/tunnel-network-unknown": cfg(tunnels=[
         "icmp,127.0.0.1:5353,8.8.8.8:53,DIRECT"]),
@@ -775,6 +800,24 @@ class ExplicitChecksTest(unittest.TestCase):
 # --------------------------------------------------------------------- #
 
 class SamplesTest(unittest.TestCase):
+    def test_listener_endpoint_sharing_clean(self):
+        # UDP hysteria2 + TCP trojan may share a port number;
+        # same TCP port on different bind addresses is fine.
+        config = cfg(listeners=[
+            {"name": "hy", "type": "hysteria2", "port": 8443,
+             "listen": "127.0.0.1", "users": {"u": "p"},
+             "certificate": "cert.pem", "private-key": "key.pem"},
+            {"name": "tj", "type": "trojan", "port": 8443,
+             "listen": "127.0.0.1",
+             "users": [{"username": "u", "password": "p"}],
+             "certificate": "cert.pem", "private-key": "key.pem"},
+            {"name": "s1", "type": "socks", "port": 1080,
+             "listen": "127.0.0.1"},
+            {"name": "s2", "type": "http", "port": 1080,
+             "listen": "192.168.1.2"}])
+        self.assertNotIn("mihomo/listener-endpoint-duplicate",
+                         codes(config))
+
     def test_samples_zero_errors(self):
         files = sorted(glob.glob(os.path.join(
             ROOT, "examples", "samples", "mihomo-*.yaml")))

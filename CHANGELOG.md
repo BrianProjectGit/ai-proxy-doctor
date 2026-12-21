@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-21
+
+### Added: mihomo listener endpoint collisions and semantics
+
+- New error `mihomo/listener-endpoint-duplicate`: two
+  listeners, or a listener and a top-level port
+  (mixed-port/port/socks-port/redir-port/tproxy-port), binding
+  the same address/port/transport. Only same-transport
+  overlaps on overlapping bind addresses count, so a UDP
+  hysteria2 and a TCP trojan may still share a port number,
+  and the same TCP port on different bind addresses is fine.
+  Config test does not bind, so this runtime failure was
+  previously invisible (kernel A/B on mihomo 1.19.35: -t
+  passes all colliding shapes).
+- Listener parity with existing proxy checks:
+  `listener-hysteria2-obfs-no-password` (error),
+  `listener-hysteria2-obfs-password-unused` (info),
+  `listener-sudoku-padding-order` (warn), plus
+  `listener-client-auth-no-cert` (warn) for
+  verify-if-given/require-and-verify without client-auth-cert.
+  Registry 3,329 -> 3,334 codes; 867 tests.
+
 ## [0.50.0] - 2026-12-21
 
 ### Added: Xray sockopt happyEyeballs/customSockopt internal checks
