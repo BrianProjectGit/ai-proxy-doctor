@@ -489,3 +489,63 @@ class IntentPresetTests(unittest.TestCase):
         self.assertEqual(len(data["presets"]), 5)
         self.assertTrue(all(p["evidence"]
                             for p in data["presets"]))
+
+
+class IntentExplainDiffTests(unittest.TestCase):
+    """v0.43: plain-language explain and consequence diff."""
+
+    def test_explain_bilingual_and_unresolved(self):
+        from ai_proxy_doctor.intent import explain_intent
+        en = explain_intent(Intent(use="gaming"))
+        self.assertTrue(any("unresolved trade-off" in line
+                            for line in en))
+        zh = explain_intent(Intent(apple_via_proxy=True), "zh")
+        self.assertTrue(any("Apple 服务走代理" in line
+                            for line in zh))
+
+    def test_diff_flags_risk_increase(self):
+        from ai_proxy_doctor.intent import diff_intents
+        result = diff_intents(
+            Intent(), Intent(allow_webrtc=True, use="video-call"))
+        self.assertTrue(result["risk_increased"])
+        self.assertEqual(result["profile_from"], "anti-leak")
+        self.assertEqual(result["profile_to"], "split")
+        webrtc = [c for c in result["changes"]
+                  if c["field"] == "allow_webrtc"][0]
+        self.assertEqual(webrtc["risk"], "increase")
+        self.assertIn("暴露", webrtc["consequence_zh"])
+
+    def test_diff_requires_acknowledgement_not_crash(self):
+        from ai_proxy_doctor.intent import diff_intents
+        result = diff_intents(
+            Intent(), Intent(disable_leak_guards=True))
+        self.assertTrue(result["requires_acknowledgement"])
+        self.assertTrue(result["profile_to"].startswith("invalid"))
+
+    def test_diff_identical_and_risk_decrease(self):
+        from ai_proxy_doctor.intent import diff_intents
+        same = diff_intents(Intent(), Intent())
+        self.assertEqual(same["changes"], [])
+        self.assertFalse(same["risk_increased"])
+        down = diff_intents(Intent(allow_webrtc=True), Intent())
+        self.assertFalse(down["risk_increased"])
+        self.assertEqual(down["changes"][0]["risk"], "decrease")
+
+    def test_explain_diff_cli(self):
+        import contextlib
+        import io
+        from ai_proxy_doctor.intent import intent_main
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = intent_main(["explain", "--preset", "apple-push",
+                              "--format", "text"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Apple services via proxy", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = intent_main(
+                ["diff", "--preset", "domestic-split",
+                 "--against-preset", "global-privacy",
+                 "--format", "text"])
+        self.assertEqual(rc, 0)
+        self.assertIn("anti-leak -> robust", out.getvalue())

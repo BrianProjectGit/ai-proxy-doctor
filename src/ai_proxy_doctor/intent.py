@@ -735,6 +735,153 @@ def apply_preset(preset_name: str, explicit: dict | None = None,
     return intent, provenance, warnings
 
 
+# --------------------------------------------------------------------------- #
+# Explain / diff: plain-language reading of one intent, and the
+# consequence-language difference between two intents. Risk direction
+# is explicit: a change that exposes more (guards off, WebRTC on)
+# is flagged, never buried in a field list.
+# --------------------------------------------------------------------------- #
+
+def explain_intent(intent: Intent, lang: str = "en") -> list[str]:
+    zh = lang == "zh"
+    plan = resolve_intent(intent)
+    lines = []
+    use_text = {
+        "general": ("general use", "日常使用"),
+        "browsing": ("browsing", "浏览"),
+        "gaming": ("gaming", "游戏"),
+        "video-call": ("video calls", "视频通话"),
+    }[intent.use][1 if zh else 0]
+    lines.append(f"用途：{use_text}" if zh else f"use: {use_text}")
+    if intent.domestic_direct:
+        lines.append("国内站点直连，其余走代理" if zh else
+                     "domestic sites direct, everything else "
+                     "via proxy")
+    else:
+        lines.append("全部流量走代理" if zh else
+                     "all traffic via proxy")
+    if plan.apple_direct:
+        lines.append("Apple 服务直连（国内服务快，推送可能不稳）"
+                     if zh else
+                     "Apple services direct (fast domestic "
+                     "services; push can be less reliable)")
+    else:
+        lines.append("Apple 服务走代理（推送更稳，国内服务变慢）"
+                     if zh else
+                     "Apple services via proxy (push more "
+                     "reliable; domestic services slower)")
+    if plan.hardened:
+        lines.append("防泄漏加固开：拒绝 QUIC/STUN，严格分流 DNS"
+                     if zh else
+                     "leak guards on: QUIC/STUN rejected, strict "
+                     "split DNS")
+    elif intent.allow_webrtc and not intent.disable_leak_guards:
+        lines.append("允许 WebRTC 打洞（真实网卡地址可能暴露给"
+                     "对方）；DNS 分流仍开" if zh else
+                     "WebRTC allowed (real interface address can "
+                     "be exposed to peers); DNS split stays on")
+    else:
+        lines.append("防泄漏加固关（已明确确认后果）" if zh else
+                     "leak guards off (consequence explicitly "
+                     "acknowledged)")
+    if plan.platform or plan.client:
+        where = "/".join(x for x in (plan.platform, plan.client)
+                         if x)
+        lines.append(f"运行环境：{where}（需配套设置指南）" if zh
+                     else f"runs on: {where} (companion settings "
+                     "guide required)")
+    if intent.server_version:
+        lines.append(f"服务端版本已声明：{intent.server_version}"
+                     if zh else
+                     f"declared server version: "
+                     f"{intent.server_version}")
+    lines.append(f"派生 profile：{plan.profile}" if zh else
+                 f"derived profile: {plan.profile}")
+    for question in questions_for_intent(intent):
+        if not question.resolved:
+            text = question.question_zh if zh \
+                else question.question_en
+            lines.append(("未决取舍：" if zh else
+                          "unresolved trade-off: ") + text)
+    return lines
+
+
+_FIELD_CONSEQUENCES = {
+    "domestic_direct": (
+        ("domestic sites stop going direct; all traffic via "
+         "proxy (domestic services slower, less local exposure)",
+         "国内站点不再直连，全部走代理（国内服务变慢，本地暴露"
+         "减少）"),
+        ("domestic sites go direct again (faster domestic "
+         "services; domestic destinations see the real address)",
+         "国内站点恢复直连（国内服务变快；国内目标能看到真实"
+         "地址）")),
+    "apple_via_proxy": (
+        ("Apple services move to proxy (push more reliable, "
+         "domestic Apple services slower)",
+         "Apple 服务改走代理（推送更稳，国内服务变慢）"),
+        ("Apple services move back to direct",
+         "Apple 服务改回直连")),
+    "allow_webrtc": (
+        ("WebRTC allowed: real interface address can be "
+         "exposed to call/game peers",
+         "允许 WebRTC：真实网卡地址可能暴露给通话/游戏对方"),
+        ("WebRTC blocked again by leak guards",
+         "WebRTC 恢复被防泄漏加固拒绝")),
+    "disable_leak_guards": (
+        ("leak guards off: QUIC/STUN no longer rejected",
+         "防泄漏加固关：不再拒绝 QUIC/STUN"),
+        ("leak guards back on", "防泄漏加固恢复开")),
+}
+_RISK_UP = {("allow_webrtc", True), ("disable_leak_guards", True)}
+_RISK_DOWN = {("allow_webrtc", False),
+              ("disable_leak_guards", False)}
+
+
+def diff_intents(before: Intent, after: Intent) -> dict:
+    """Consequence-language diff of two declared intents.
+
+    Never raises for an after-intent that would need an
+    acknowledgement: that is exactly what the diff must surface.
+    """
+    changes = []
+    risk_increased = False
+    for name in _INTENT_FIELDS:
+        if name == "schema_version":
+            continue
+        old, new = getattr(before, name), getattr(after, name)
+        if old == new:
+            continue
+        if name in _FIELD_CONSEQUENCES and isinstance(new, bool):
+            en, zh = _FIELD_CONSEQUENCES[name][0 if new else 1]
+        else:
+            en = zh = f"{name}: {old!r} -> {new!r}"
+        if (name, new) in _RISK_UP:
+            risk = "increase"
+            risk_increased = True
+        elif (name, new) in _RISK_DOWN:
+            risk = "decrease"
+        else:
+            risk = "neutral"
+        changes.append({"field": name, "from": old, "to": new,
+                        "consequence_en": en,
+                        "consequence_zh": zh, "risk": risk})
+    def _profile(intent):
+        try:
+            return resolve_intent(intent).profile
+        except IntentError as exc:
+            return f"invalid: {exc}"
+    return {
+        "changes": changes,
+        "profile_from": _profile(before),
+        "profile_to": _profile(after),
+        "risk_increased": risk_increased,
+        "requires_acknowledgement": bool(
+            after.disable_leak_guards
+            and not after.acknowledge_leak_risk),
+    }
+
+
 def intent_main(argv: list[str] | None = None) -> int:
     """`ai-proxy-doctor intent plan|questions` -- resolve a declared
     intent to its plan/questions as JSON (agent) or text."""
@@ -748,12 +895,17 @@ def intent_main(argv: list[str] | None = None) -> int:
                     "plan, or list its consequence-language "
                     "trade-off questions.")
     parser.add_argument("action",
-                        choices=("plan", "questions", "presets"))
+                        choices=("plan", "questions", "presets",
+                                 "explain", "diff"))
     parser.add_argument("--preset", metavar="NAME",
                         help="named intent preset; explicit "
                              "intent fields override it")
     parser.add_argument("--intent-file", metavar="FILE")
     parser.add_argument("--intent-json", metavar="JSON")
+    parser.add_argument("--against-json", metavar="JSON",
+                        help="diff: the second intent document")
+    parser.add_argument("--against-preset", metavar="NAME",
+                        help="diff: the second intent as a preset")
     parser.add_argument("--answers", metavar="JSON",
                         help='trade-off answers, e.g. '
                              '\'{"webrtc":"allow","apple":"proxy"}\'')
@@ -814,6 +966,49 @@ def intent_main(argv: list[str] | None = None) -> int:
     except (IntentError, ValueError, OSError) as exc:
         print(f"ai-proxy-doctor intent: {exc}", file=sys.stderr)
         return 2
+    if args.action == "explain":
+        lines = explain_intent(intent, args.lang)
+        if args.format == "json":
+            print(json.dumps({"explain": lines},
+                             ensure_ascii=False, indent=2))
+        else:
+            for line in lines:
+                print(line)
+        return 0
+    if args.action == "diff":
+        if bool(args.against_json) == bool(args.against_preset):
+            print("ai-proxy-doctor intent diff: pass exactly one "
+                  "of --against-json / --against-preset",
+                  file=sys.stderr)
+            return 2
+        try:
+            if args.against_preset:
+                after, _prov, _warn = apply_preset(
+                    args.against_preset)
+            else:
+                after = parse_intent(
+                    json.loads(args.against_json))
+        except (IntentError, ValueError) as exc:
+            print(f"ai-proxy-doctor intent: {exc}",
+                  file=sys.stderr)
+            return 2
+        result = diff_intents(intent, after)
+        if args.format == "json":
+            print(json.dumps(result, ensure_ascii=False,
+                             indent=2))
+        else:
+            print(f"profile: {result['profile_from']} -> "
+                  f"{result['profile_to']}")
+            for change in result["changes"]:
+                text = (change["consequence_zh"]
+                        if args.lang == "zh"
+                        else change["consequence_en"])
+                print(f"[{change['risk']}] {text}")
+            if result["requires_acknowledgement"]:
+                print("warning: the new intent disables leak "
+                      "guards without the explicit "
+                      "acknowledgement")
+        return 1 if result["requires_acknowledgement"] else 0
     if args.action == "questions":
         questions = questions_for_intent(intent)
         if args.format == "json":

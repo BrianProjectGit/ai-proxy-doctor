@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-21
+
+### Added: intent explain and consequence-language intent diff
+
+- `intent explain` reads a declared intent back in plain
+  language (EN / 简体中文): routing, Apple choice, guard state,
+  derived profile, and unresolved trade-offs by name -- so a
+  user/agent can confirm the intent says what they meant before
+  generating.
+- `intent diff --against-json/--against-preset` diffs two
+  intents in consequence language, not field names: each change
+  carries EN/中文 consequence and an explicit risk direction
+  (increase/decrease/neutral). Disabling guards or allowing
+  WebRTC is flagged as risk increase; a new intent that disables
+  guards without the acknowledgement is reported
+  (`requires_acknowledgement`, exit 1) instead of crashing.
+- Registry unchanged at 3,292 codes; 851 tests. Preset-generated
+  Xray config passes the official 26.11.9 kernel check.
+
 ## [0.42.0] - 2026-12-21
 
 ### Added: named intent presets with provenance and evidence grades
