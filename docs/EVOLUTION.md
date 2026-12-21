@@ -1,7 +1,17 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.67.0 更新）：
-> 实际版本 v0.67.0，1,106 测试，注册表 3,427。v0.67.0 做
+> 状态（2026-12-21 v0.68.0 更新）：
+> 实际版本 v0.68.0，1,114 测试，注册表 3,430。v0.68.0 做
+> 带宽字面量真值审计（字面量轨延续）：sing-box 1.14.10 /
+> mihomo 1.19.35 官方内核对照实测。sing-box hysteria
+> up/down 是整数+单位（十进制、后缀大小写敏感，100M/100 Mb/
+> 100 Pbps 合法，100.5 Mbps/100 bps/前导空格加载即拒），
+> 裸整数为 B/s，出站有效速度低于 16384 B/s 或为 0 内核
+> 拒绝，此前双向皆错；入站带宽字段此前未查，新增
+> inbound/hysteria-bandwidth-required、
+> inbound/hysteria-bandwidth-invalid、
+> inbound/hysteria2-bandwidth-invalid 三码。mihomo 带宽
+> 加载惰性维持 warn，单位表补 p/e/KiB 形式。v0.67.0 做
 > 端口/端口范围字面量真值审计（字面量轨延续）：sing-box
 > 1.14.10 / Xray 26.11.9 / mihomo 1.19.35 官方内核对照
 > 实测。sing-box port_range 开放端写法（:3000、4000:、:）

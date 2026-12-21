@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-21
+
+### Fixed: bandwidth literal grammar aligned with the kernels
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, mihomo
+  1.19.35 `-t`). sing-box hysteria `up`/`down` is an integer
+  plus a unit, decimal with a case-sensitive suffix: `100M`,
+  `100 Mb`, `100 Pbps` and a bare JSON integer (bytes/sec)
+  load, while `100.5 Mbps`, `100 bps`, `100 mbps`, a leading
+  space and uint64 overflow reject at decode; the doctor had
+  both directions wrong. The outbound also refuses an
+  effective speed below 16384 B/s (boundary measured) and
+  zero/absent, with either `up` or `up_mbps` able to supply
+  the speed.
+- Inbound bandwidth fields were not checked at all; new
+  `inbound/hysteria-bandwidth-required`,
+  `inbound/hysteria-bandwidth-invalid` and
+  `inbound/hysteria2-bandwidth-invalid` codes apply the
+  measured grammar there (registry 3,427 -> 3,430).
+- mihomo loads every hysteria2 `up` form (load-lazy), so its
+  bandwidth format stays a warning; the unit table now also
+  accepts p/e and KiB-style units. Negative speeds load in
+  sing-box (wrap) but stay semantic errors. 1,114 tests.
+
 ## [0.67.0] - 2026-12-21
 
 ### Fixed: port / port-range literal grammar aligned with the kernels

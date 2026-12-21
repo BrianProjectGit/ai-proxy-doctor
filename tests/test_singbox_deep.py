@@ -342,6 +342,14 @@ CASES.update({
         type="hysteria2", tls=TLS,
         users=[{"name": "u", "password": "pw"}],
         obfs={"type": "salamander"}),
+    "inbound/hysteria-bandwidth-required": I(
+        type="hysteria", tls=TLS, users=[{"auth_str": "x"}]),
+    "inbound/hysteria-bandwidth-invalid": I(
+        type="hysteria", tls=TLS, users=[{"auth_str": "x"}],
+        up="fast", down="100 Mbps"),
+    "inbound/hysteria2-bandwidth-invalid": I(
+        type="hysteria2", tls=TLS,
+        users=[{"name": "u", "password": "pw"}], up_mbps="100"),
     "inbound/hysteria2-masquerade-invalid": I(
         type="hysteria2", tls=TLS,
         users=[{"name": "u", "password": "pw"}], masquerade="example.com"),

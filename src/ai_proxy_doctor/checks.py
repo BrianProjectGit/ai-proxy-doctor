@@ -2179,6 +2179,80 @@ def _is_int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+# Hysteria (v1) bandwidth literal, kernel-measured (sing-box
+# 1.14.10): a bare JSON integer is bytes/sec; a string is an
+# integer plus a unit. Units are decimal (K=1000 B/s, Kbps=125
+# B/s, KiB=1024 B/s) and case-sensitive in the suffix: "Mbps"/
+# "MBps"/"mb" load but "mbps"/"kBps" reject, as do decimals,
+# signs, leading space and overflow past uint64. The outbound
+# additionally refuses an effective speed below 16384 B/s
+# ("invalid upload speed") and zero/absent ("missing"); the
+# inbound has no minimum but still requires a non-zero speed.
+_HY_BW_UNITS = {"B": 1, "b": 1, "Bps": 1}
+for _i, _p in enumerate("KMGTPE"):
+    _dec = 1000 ** (_i + 1)
+    for _u in (_p, _p.lower(), _p + "B", _p + "b", _p.lower() + "b"):
+        _HY_BW_UNITS[_u] = _dec
+    _HY_BW_UNITS[_p + "bps"] = _dec // 8
+    _HY_BW_UNITS[_p + "Bps"] = _dec
+    for _u in (_p + "iB", _p + "ib", _p.lower() + "iB",
+               _p.lower() + "ib", _p + "IB", _p.lower() + "IB"):
+        _HY_BW_UNITS[_u] = 1024 ** (_i + 1)
+_HY_BW_RE = re.compile(r"(\d+)\s*([A-Za-z]+)\s*")
+
+
+def _hy_bandwidth_bps(v):
+    """Hysteria v1 up/down value -> bytes/sec, or None if the
+    kernel decoder would reject it."""
+    if _is_int(v):
+        return v
+    if isinstance(v, str):
+        m = _HY_BW_RE.fullmatch(v)
+        if m and m.group(2) in _HY_BW_UNITS:
+            bps = int(m.group(1)) * _HY_BW_UNITS[m.group(2)]
+            if bps <= 2 ** 64 - 1:
+                return bps
+    return None
+
+
+def _hy_bandwidth_check(ctx, item, p, required_code, invalid_code,
+                        minimum):
+    """Validate hysteria v1 up/down (+ up_mbps/down_mbps) pairs.
+
+    Grammar/type errors always fire; magnitude is judged on the
+    effective speed (either form may supply it, kernel-measured:
+    up="0 Mbps" with up_mbps=100 loads, and vice versa).
+    """
+    missing = False
+    for key, mbps_key in (("up", "up_mbps"), ("down", "down_mbps")):
+        raw, mbps = item.get(key), item.get(mbps_key)
+        candidates = []
+        bad = False
+        if raw is not None:
+            bps = _hy_bandwidth_bps(raw)
+            if bps is None:
+                _deep_add(ctx, invalid_code, f"{p}.{key}", value=raw)
+                bad = True
+            else:
+                candidates.append(bps)
+        if mbps is not None:
+            if not _is_int(mbps):
+                _deep_add(ctx, invalid_code, f"{p}.{mbps_key}",
+                          value=mbps)
+                bad = True
+            else:
+                candidates.append(mbps * 125000)
+        if bad:
+            continue
+        if not candidates:
+            missing = True
+        elif max(candidates) < minimum:
+            _deep_add(ctx, invalid_code,
+                      f"{p}.{key if raw is not None else mbps_key}",
+                      value=raw if raw is not None else mbps)
+    if missing:
+        _deep_add(ctx, required_code, p)
+
 def _port_ok(v):
     return _is_int(v) and 1 <= v <= 65535
 
@@ -2626,22 +2700,9 @@ def _deep_outbounds(ctx, outbounds, S):
                 _deep_add(ctx, "outbound/http-version-unknown",
                           f"{p}.version", value=version)
         if t == "hysteria":
-            has_up = bool(ob.get("up") or ob.get("up_mbps"))
-            has_down = bool(ob.get("down") or ob.get("down_mbps"))
-            if not (has_up and has_down):
-                _deep_add(ctx, "outbound/hysteria-bandwidth-required", p)
-            for key in ("up", "down"):
-                v = ob.get(key)
-                if v and not re.fullmatch(
-                        r"\d+(?:\.\d+)?\s*(bps|Bps|Kbps|KBps|Mbps|MBps|"
-                        r"Gbps|GBps|Tbps|TBps)", str(v).strip()):
-                    _deep_add(ctx, "outbound/hysteria-bandwidth-invalid",
-                              f"{p}.{key}", value=v)
-            for key in ("up_mbps", "down_mbps"):
-                v = ob.get(key)
-                if v is not None and (not _is_int(v) or v <= 0):
-                    _deep_add(ctx, "outbound/hysteria-bandwidth-invalid",
-                              f"{p}.{key}", value=v)
+            _hy_bandwidth_check(
+                ctx, ob, p, "outbound/hysteria-bandwidth-required",
+                "outbound/hysteria-bandwidth-invalid", 16384)
             if ob.get("auth") and ob.get("auth_str"):
                 _deep_add(ctx, "outbound/hysteria-auth-conflict", p)
             if ob.get("recv_window") or ob.get("recv_window_conn"):
@@ -2916,7 +2977,16 @@ def _deep_inbounds(ctx, inbounds, S):
             if not ib.get("detour"):
                 _deep_add(ctx, "inbound/shadowtls-detour-missing",
                           f"{p}.detour")
+        if t == "hysteria":
+            _hy_bandwidth_check(
+                ctx, ib, p, "inbound/hysteria-bandwidth-required",
+                "inbound/hysteria-bandwidth-invalid", 1)
         if t == "hysteria2":
+            for key in ("up_mbps", "down_mbps"):
+                v = ib.get(key)
+                if v is not None and (not _is_int(v) or v < 0):
+                    _deep_add(ctx, "inbound/hysteria2-bandwidth-invalid",
+                              f"{p}.{key}", value=v)
             obfs = ib.get("obfs") if isinstance(ib.get("obfs"), dict) else {}
             if obfs.get("type") and str(obfs["type"]) not in (
                     "salamander", "gecko"):
