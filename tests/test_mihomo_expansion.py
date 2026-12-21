@@ -526,6 +526,16 @@ EXPLICIT_CASES = {
     "mihomo/group-duplicate-name": cfg(**{"proxy-groups": [G(), G()]}),
     "mihomo/group-relay-deprecated": cfg(**{
         "proxy-groups": [G(gtype="relay")]}),
+    "mihomo/proxy-type-unsupported": cfg(proxies=[
+        {"name": "n1", "type": "pass"}]),
+    "mihomo/type-case-mismatch": cfg(proxies=[
+        P(ptype="SS", cipher="aes-128-gcm", password="secret123456")]),
+    "mihomo/listener-type-unsupported": cfg(listeners=[
+        {"name": "l1", "type": "ss", "port": 8388,
+         "cipher": "aes-128-gcm", "password": "secret123456"}]),
+    "mihomo/dns-nameserver-scheme-unsupported": cfg(dns={
+        "enable": True, "default-nameserver": ["223.5.5.5"],
+        "nameserver": ["h3://dns.example.com/dns-query"]}),
     "mihomo/group-health-url-missing": cfg(**{
         "proxy-groups": [G(gtype="url-test", interval=300)]}),
     "mihomo/group-interval-too-small": cfg(**{

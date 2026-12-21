@@ -2139,6 +2139,16 @@ def _dns_plaintext(sink: _Sink, server: str, path: str, key: str) -> None:
              "#<proxy group> to send it through the proxy.")
 
 
+_DNS_UNSUPPORTED_SCHEMES = ("h3", "doq", "doh", "dot", "unix")
+
+
+def _dns_scheme_check(sink: _Sink, server: str, path: str) -> None:
+    scheme = server.split("://", 1)[0].lower() if "://" in server else ""
+    if scheme in _DNS_UNSUPPORTED_SCHEMES:
+        _add(sink, "mihomo/dns-nameserver-scheme-unsupported", path,
+             f"Nameserver '{server}' uses scheme '{scheme}://'.")
+
+
 def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
     cfg = ctx.cfg
     dns = _dict_or_none(cfg.get("dns"))
@@ -2234,8 +2244,11 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
             if not re.search(r",(fake-ip|real-ip)\s*$", entry):
                 _add(sink, "mihomo/fake-ip-filter-rule-syntax",
                      f"dns.fake-ip-filter[{i}]", f"Entry '{entry}'.")
+    for i, server in enumerate(_dns_entries(dns.get("direct-nameserver"))):
+        _dns_scheme_check(sink, server, f"dns.direct-nameserver[{i}]")
     for key in ("nameserver", "fallback", "proxy-server-nameserver"):
         for i, server in enumerate(_dns_entries(dns.get(key))):
+            _dns_scheme_check(sink, server, f"dns.{key}[{i}]")
             _dns_plaintext(sink, server, f"dns.{key}[{i}]", key)
             _dns_fragment_check(sink, ctx, server, f"dns.{key}[{i}]")
     for policy_key in ("nameserver-policy",
@@ -2266,6 +2279,8 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
                 or name.lower().rstrip(".") in (
                     "lan", "local", "home", "internal"))
             for server in _dns_entries(value):
+                _dns_scheme_check(
+                    sink, server, f"dns.{policy_key}.{name}")
                 if not local_key:
                     _dns_plaintext(sink, server,
                                    f"dns.{policy_key}.{name}", policy_key)
@@ -2457,6 +2472,15 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
         if ptype and ptype not in PROXY_TYPES:
             _add(sink, "mihomo/proxy-type-unknown", f"{path}.type",
                  f"Type '{proxy.get('type')}'.")
+        raw_ptype = proxy.get("type")
+        if raw_ptype in ("pass", "compatible"):
+            _add(sink, "mihomo/proxy-type-unsupported", f"{path}.type",
+                 f"Node '{name or i}' has type '{raw_ptype}'.")
+        elif isinstance(raw_ptype, str) and raw_ptype != ptype \
+                and ptype in PROXY_TYPES \
+                and ptype not in ("pass", "compatible"):
+            _add(sink, "mihomo/type-case-mismatch", f"{path}.type",
+                 f"Node '{name or i}' has type '{raw_ptype}'.")
         if f"proxy-{ptype}" in _SPECS_BY_SECTION:
             _run_specs(sink, f"proxy-{ptype}", proxy, f"{path}.")
         label = f"Node '{name or i}' ({ptype or 'unknown type'})"
@@ -2982,7 +3006,13 @@ def _mihomo_groups(sink: _Sink, ctx: _MihomoCtx) -> None:
             seen[name] = i
         gtype = str(group.get("type", "")).lower()
         label = f"Group '{name or i}' ({gtype or 'unknown type'})"
-        if gtype == "relay":
+        raw_gtype = group.get("type")
+        if isinstance(raw_gtype, str) and raw_gtype != gtype and gtype in (
+                "select", "url-test", "fallback", "load-balance",
+                "relay"):
+            _add(sink, "mihomo/type-case-mismatch", f"{path}.type",
+                 f"Group '{name or i}' has type '{raw_gtype}'.")
+        if raw_gtype == "relay":
             _add(sink, "mihomo/group-relay-deprecated", f"{path}.type",
                  f"{label}.")
         members = group.get("proxies")
@@ -3507,6 +3537,14 @@ def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
         if ltype and ltype not in LISTENER_TYPES:
             _add(sink, "mihomo/listener-type-unknown", f"{path}.type",
                  f"{label}.")
+        raw_ltype = listener.get("type")
+        if raw_ltype == "ss":
+            _add(sink, "mihomo/listener-type-unsupported",
+                 f"{path}.type", f"{label}.")
+        elif isinstance(raw_ltype, str) and raw_ltype != ltype \
+                and ltype in LISTENER_TYPES and ltype != "ss":
+            _add(sink, "mihomo/type-case-mismatch", f"{path}.type",
+                 f"Listener '{name or i}' has type '{raw_ltype}'.")
         if ltype != "tun":
             if listener.get("port") is None:
                 _add(sink, "mihomo/listener-port-missing", f"{path}.port",

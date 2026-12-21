@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-proxy-doctor"
-version = "0.54.0"
+version = "0.55.0"
 description = "Deterministic verifier for AI-generated proxy configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray): DNS leaks, FakeIP, split routing, mode consistency"
 readme = "README.md"
 requires-python = ">=3.10"

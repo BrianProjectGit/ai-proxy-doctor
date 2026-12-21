@@ -196,9 +196,13 @@ INBOUND_PROTOCOLS = ("dokodemo-door", "tunnel", "http", "shadowsocks",
 OUTBOUND_PROTOCOLS = ("blackhole", "dns", "freedom", "http", "loopback",
                       "shadowsocks", "socks", "trojan", "vless", "vmess",
                       "wireguard", "hysteria", "masque")
+# "http"/"h2"/"quic" stay in the enum so the removed-transport
+# cross-check (stream-network-removed) is the single finding;
+# "splithttp" is the accepted former name of xhttp (kernel-verified
+# on 26.11.9), so it must not draw the unknown-network error.
 NETWORKS = ("tcp", "raw", "kcp", "mkcp", "ws", "websocket", "http",
-            "grpc", "httpupgrade", "xhttp", "hysteria", "masque",
-            "xdrive")
+            "grpc", "httpupgrade", "xhttp", "splithttp", "hysteria",
+            "masque", "xdrive", "h2", "quic")
 SS_METHODS = ("2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm",
               "2022-blake3-chacha20-poly1305", "aes-128-gcm",
               "aes-256-gcm", "chacha20-poly1305", "xchacha20-poly1305",
@@ -2702,6 +2706,20 @@ CROSS_CATALOG += [
      "多个 peer 的 allowedIPs 重叠时按最长前缀选路，可能选到不是你想的那个 peer。",
      "把 allowedIPs 划清楚，不要重叠。",
      '"allowedIPs": ["10.0.0.0/24"]'),
+    ("stream-network-removed", E, "Transport was removed from Xray",
+     "这个传输方式已被 Xray 移除",
+     "The http (h2) and quic transports were removed from current Xray; the kernel rejects the config at startup (kernel-verified on 26.11.9). They are not aliases of xhttp.",
+     "Migrate to xhttp (splithttp is its accepted former name) and move httpSettings content into xhttpSettings, or use ws/grpc.",
+     "http（h2）和 quic 传输已从现在的 Xray 移除；内核启动时会拒绝这个配置（已在 26.11.9 实测）。它们不是 xhttp 的别名。",
+     "迁到 xhttp（splithttp 是它被接受的旧名），把 httpSettings 的内容搬进 xhttpSettings；或改用 ws/grpc。",
+     '"streamSettings": { "network": "xhttp", "security": "tls", "xhttpSettings": { "path": "/yourpath" } }'),
+    ("stream-security-removed", E, "security xtls was removed from Xray",
+     "security xtls 已被 Xray 移除",
+     "Legacy XTLS security was removed from current Xray; the kernel rejects security xtls at startup (kernel-verified on 26.11.9). The flow xtls-rprx-vision is a different thing and still works over tls/reality.",
+     "Set security to tls or reality; keep flow xtls-rprx-vision on the user if you use Vision.",
+     "旧版 XTLS security 已从现在的 Xray 移除；内核启动时会拒绝 security xtls（已在 26.11.9 实测）。flow xtls-rprx-vision 是另一回事，套在 tls/reality 上仍然可用。",
+     "把 security 改成 tls 或 reality；用 Vision 的话，flow xtls-rprx-vision 保留在 user 上。",
+     '"streamSettings": { "network": "tcp", "security": "reality" }'),
     ("stream-settings-mismatch", W,
      "Transport settings do not match the network",
      "传输设置和 network 对不上",
@@ -4900,6 +4918,7 @@ _TRANSPORT_BLOCKS = {"tcp": ("tcpSettings", "rawSettings"),
                      "grpc": ("grpcSettings",),
                      "httpupgrade": ("httpupgradeSettings",),
                      "xhttp": ("xhttpSettings",),
+                     "splithttp": ("xhttpSettings",),
                      "hysteria": ("hysteriaSettings",),
                      "masque": ("masqueSettings",)}
 
@@ -4970,6 +4989,11 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
             sink.cross("vision-without-tls-reality", base)
         return
     spath = f"{base}.streamSettings"
+    if network in ("http", "h2", "quic"):
+        sink.cross("stream-network-removed", spath,
+                   f"network={network}")
+    if security == "xtls":
+        sink.cross("stream-security-removed", spath, "security=xtls")
     expected = _TRANSPORT_BLOCKS.get(network, ())
     for block in ("tcpSettings", "rawSettings", "kcpSettings",
                   "wsSettings", "httpSettings", "grpcSettings",

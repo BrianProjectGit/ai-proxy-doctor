@@ -1,4 +1,7 @@
-"""Type-registry truth audit vs the official stable kernel (v0.54.0).
+"""Type-registry truth audit vs the official stable kernels.
+
+v0.54.0: sing-box.  v0.55.0: mihomo 1.19.35 + Xray 26.11.9
+(second half of this file).
 
 Every type name the doctor treated as known (inbound / outbound /
 endpoint / service / DNS server) was probed against the official
@@ -18,6 +21,7 @@ sing-box 1.14.10 kernel check.  Findings pinned here:
 import unittest
 
 from ai_proxy_doctor import Severity, audit_config
+from ai_proxy_doctor.cores import audit_mihomo, audit_xray
 
 
 def by_code(cfg):
@@ -140,6 +144,157 @@ class BetaOnlyTypeTest(unittest.TestCase):
         for code in ("inbound/beta-only-type", "outbound/beta-only-type",
                      "endpoint/beta-only-type", "dns/beta-only-type"):
             self.assertNotIn(code, found)
+
+
+# --------------------------------------------------------------------- #
+# v0.55.0: mihomo 1.19.35 + Xray 26.11.9 type registries.
+# Every known type was probed with the official kernel config-test:
+# mihomo proxy/listener/group/rule types and DNS nameserver schemes,
+# Xray inbound/outbound protocols and stream network/security.
+# --------------------------------------------------------------------- #
+
+def mihomo_by_code(cfg):
+    return {f.code: f.severity for f in audit_mihomo(cfg)}
+
+
+def xray_stream(net, sec="tls"):
+    cfg = {"outbounds": [{
+        "protocol": "vless",
+        "settings": {"vnext": [{
+            "address": "example.com", "port": 443,
+            "users": [{"id": "11111111-2222-3333-4444-555555555555",
+                       "encryption": "none"}]}]},
+        "streamSettings": {"network": net, "security": sec}}]}
+    return {f.code: f.severity for f in audit_xray(cfg)}
+
+
+class MihomoUnsupportedTypeTest(unittest.TestCase):
+    def test_pass_and_compatible_proxy_entries_are_errors(self):
+        for t in ("pass", "compatible"):
+            found = mihomo_by_code({
+                "proxies": [{"name": "n", "type": t}],
+                "rules": ["MATCH,DIRECT"]})
+            self.assertEqual(
+                found.get("mihomo/proxy-type-unsupported"),
+                Severity.ERROR, t)
+
+    def test_pass_as_rule_target_stays_quiet(self):
+        found = mihomo_by_code({"rules": [
+            "DOMAIN,example.com,PASS",
+            "DOMAIN,example.org,COMPATIBLE", "MATCH,DIRECT"]})
+        self.assertNotIn("mihomo/proxy-type-unsupported", found)
+
+    def test_listener_ss_is_error_shadowsocks_quiet(self):
+        base = {"name": "l", "port": 8388, "cipher": "aes-128-gcm",
+                "password": "secret123456"}
+        found = mihomo_by_code({
+            "listeners": [dict(base, type="ss")],
+            "rules": ["MATCH,DIRECT"]})
+        self.assertEqual(
+            found.get("mihomo/listener-type-unsupported"),
+            Severity.ERROR)
+        found = mihomo_by_code({
+            "listeners": [dict(base, type="shadowsocks")],
+            "rules": ["MATCH,DIRECT"]})
+        self.assertNotIn("mihomo/listener-type-unsupported", found)
+        self.assertNotIn("mihomo/listener-type-unknown", found)
+
+
+class MihomoTypeCaseTest(unittest.TestCase):
+    def test_wrong_case_types_are_errors(self):
+        cases = [
+            {"proxies": [{"name": "n", "type": "SS",
+                          "server": "example.com", "port": 443,
+                          "cipher": "aes-128-gcm",
+                          "password": "secret123456"}],
+             "rules": ["MATCH,n"]},
+            {"listeners": [{"name": "l", "type": "SOCKS", "port": 1080,
+                            "listen": "127.0.0.1"}],
+             "rules": ["MATCH,DIRECT"]},
+            {"proxies": [{"name": "n", "type": "direct"}],
+             "proxy-groups": [{"name": "G", "type": "Select",
+                               "proxies": ["n"]}],
+             "rules": ["MATCH,G"]},
+        ]
+        for cfg in cases:
+            self.assertEqual(
+                mihomo_by_code(cfg).get("mihomo/type-case-mismatch"),
+                Severity.ERROR, cfg)
+
+    def test_exact_case_stays_quiet(self):
+        found = mihomo_by_code({
+            "proxies": [{"name": "n", "type": "ss",
+                         "server": "example.com", "port": 443,
+                         "cipher": "aes-128-gcm",
+                         "password": "secret123456"}],
+            "proxy-groups": [{"name": "G", "type": "select",
+                              "proxies": ["n"]}],
+            "rules": ["MATCH,G"]})
+        self.assertNotIn("mihomo/type-case-mismatch", found)
+
+    def test_relay_group_is_error_not_warn(self):
+        found = mihomo_by_code({
+            "proxies": [{"name": "n", "type": "direct"}],
+            "proxy-groups": [{"name": "G", "type": "relay",
+                              "proxies": ["n"]}],
+            "rules": ["MATCH,G"]})
+        self.assertEqual(found.get("mihomo/group-relay-deprecated"),
+                         Severity.ERROR)
+
+    def test_wildcard_process_rules_are_known(self):
+        found = mihomo_by_code({"rules": [
+            "PROCESS-NAME-WILDCARD,chr*,DIRECT",
+            "PROCESS-PATH-WILDCARD,*/chrome,DIRECT",
+            "MATCH,DIRECT"]})
+        self.assertNotIn("mihomo/rule-type-unknown", found)
+
+
+class MihomoDnsSchemeTest(unittest.TestCase):
+    def _dns(self, server):
+        return mihomo_by_code({
+            "dns": {"enable": True,
+                    "default-nameserver": ["223.5.5.5"],
+                    "nameserver": [server]},
+            "rules": ["MATCH,DIRECT"]})
+
+    def test_unsupported_schemes_are_errors(self):
+        for server in ("h3://dns.example.com/dns-query",
+                       "doq://dns.example.com",
+                       "doh://dns.example.com/dns-query",
+                       "dot://1.1.1.1"):
+            self.assertEqual(
+                self._dns(server).get(
+                    "mihomo/dns-nameserver-scheme-unsupported"),
+                Severity.ERROR, server)
+
+    def test_supported_schemes_stay_quiet(self):
+        for server in ("https://dns.example.com/dns-query",
+                       "tls://1.1.1.1", "quic://dns.example.com",
+                       "dhcp://en0", "rcode://success"):
+            self.assertNotIn(
+                "mihomo/dns-nameserver-scheme-unsupported",
+                self._dns(server), server)
+
+
+class XrayRemovedTransportTest(unittest.TestCase):
+    def test_removed_networks_are_errors(self):
+        for net in ("http", "h2", "quic"):
+            found = xray_stream(net)
+            self.assertEqual(found.get("xray/stream-network-removed"),
+                             Severity.ERROR, net)
+            self.assertNotIn("xray/stream-network-unknown", found, net)
+
+    def test_splithttp_alias_stays_quiet(self):
+        found = xray_stream("splithttp")
+        self.assertNotIn("xray/stream-network-unknown", found)
+        self.assertNotIn("xray/stream-network-removed", found)
+
+    def test_xtls_security_is_error_tls_quiet(self):
+        self.assertEqual(
+            xray_stream("tcp", "xtls").get(
+                "xray/stream-security-removed"), Severity.ERROR)
+        self.assertNotIn("xray/stream-security-removed",
+                         xray_stream("tcp", "tls"))
 
 
 if __name__ == "__main__":

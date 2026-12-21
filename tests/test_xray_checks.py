@@ -293,6 +293,10 @@ CROSS_CASES = {
             {"publicKey": ZERO_KEY, "allowedIPs": ["10.0.0.0/8"]},
             {"publicKey": ZERO_KEY,
              "allowedIPs": ["10.1.0.0/16"]}]}}]},
+    "stream-network-removed": {"outbounds": [vless_out(stream={
+        "network": "http", "security": "tls"})]},
+    "stream-security-removed": {"outbounds": [vless_out(stream={
+        "network": "tcp", "security": "xtls"})]},
     "stream-settings-mismatch": {"outbounds": [vless_out(stream={
         "network": "tcp", "security": "none",
         "wsSettings": {"path": "/ws"}})]},

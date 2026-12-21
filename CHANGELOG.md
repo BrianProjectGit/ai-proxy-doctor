@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-21
+
+### Fixed: type-registry truth audit for mihomo and Xray
+
+- The v0.54.0 method applied to the other two main cores: every
+  type name treated as known was probed against the official
+  mihomo 1.19.35 and Xray 26.11.9 kernel config-tests (proxy /
+  listener / group / rule types and DNS nameserver schemes;
+  inbound/outbound protocols and stream network/security). Six
+  new codes, one severity correction, two false-positive fixes,
+  all kernel A/B-verified:
+  - `mihomo/proxy-type-unsupported` (error, new): PASS and
+    COMPATIBLE are built-in rule targets, not definable proxy
+    types; a `proxies:` entry with type pass/compatible is
+    rejected at startup and previously passed silently. Using
+    them as rule targets stays quiet.
+  - `mihomo/listener-type-unsupported` (error, new): the
+    listener type is `shadowsocks`; `type: ss` on a listener is
+    rejected at startup.
+  - `mihomo/type-case-mismatch` (error, new): mihomo type names
+    are case-sensitive; a proxy/listener/group type differing
+    only by capitalisation (`SS`, `SOCKS`, `Select`) is rejected
+    as an unsupported type, but the doctor lower-cased before
+    checking and stayed silent.
+  - `mihomo/dns-nameserver-scheme-unsupported` (error, new):
+    h3://, doq://, doh://, dot:// and unix:// nameservers are
+    rejected at startup (supported: https/tls/quic/udp/tcp/
+    dhcp/rcode/et).
+  - `mihomo/group-relay-deprecated` warn -> error: current
+    mihomo rejects the removed relay group type at startup, it
+    does not merely warn. Code kept stable.
+  - `xray/stream-network-removed` (error, new): the http (h2)
+    and quic transports were removed from current Xray and are
+    rejected at startup; http previously passed silently.
+  - `xray/stream-security-removed` (error, new): legacy
+    `security: xtls` was removed and is rejected at startup
+    (flow xtls-rprx-vision over tls/reality is unaffected).
+  - False positives fixed: mihomo `PROCESS-NAME-WILDCARD` /
+    `PROCESS-PATH-WILDCARD` rules and the Xray `splithttp`
+    transport name (accepted former name of xhttp) no longer
+    draw unknown-type findings.
+  Registry 3,393 -> 3,399 codes; 928 tests.
+
 ## [0.54.0] - 2026-12-21
 
 ### Fixed: type-registry truth audit vs the official stable kernel
