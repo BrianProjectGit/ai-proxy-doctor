@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-22
+
+### Fixed: sing-box inbound/outbound wrong-side fields
+
+- Truth audit measured against the official kernel with
+  placeholder configs (sing-box 1.14.10 `check`): every
+  candidate field probed on every inbound and outbound type.
+  Outbound-only fields on an inbound (`server`/`server_port`/
+  `server_ports`, the dial fields `connect_timeout`,
+  `network_strategy`, `inet4/inet6_bind_address`,
+  `bind_address_no_port`, `network_type` and friends, and the
+  outbound credential fields `uuid`, `username`, `flow`,
+  `packet_encoding`, `security`, `alter_id`, `plugin`,
+  `global_padding`, `udp_relay_mode`, `idle_session_*`, `ssh`)
+  are strict-decode unknown fields refusing the start (new
+  error `inbound/field-wrong-side`). Inbound-only fields on an
+  outbound (`listen`/`listen_port`, `udp_timeout`, `users`,
+  `handshake`, `fallback`, `masquerade`,
+  `ignore_client_bandwidth`, `auth_timeout`, `strict_mode`,
+  `handshake_for_server_name`) likewise (new error
+  `outbound/field-wrong-side`). Previously the audit passed
+  all of these, so a client config pasted into `inbounds`
+  (or a server config into `outbounds`) looked clean and then
+  refused to start.
+- Measured exceptions stay silent: `domain_resolver` on
+  socks/http/mixed inbounds, a top-level `password` on
+  shadowsocks/shadowtls inbounds, `up/down_mbps` and `obfs`
+  on hysteria/hysteria2 inbounds, `congestion_control`/
+  `zero_rtt_handshake`/`heartbeat` on tuic inbounds,
+  `padding_scheme` on anytls inbounds, and `brutal_debug`/
+  `bbr_profile` on hysteria2 outbounds. An empty list/object
+  value is elided by the decoder and loads; `false`/`null`/
+  `""`/`0` refuse. Unmeasured types (snell inbound, tailcat
+  beta, removed dns/wireguard outbounds) are excluded rather
+  than guessed.
+- Registry 3,471 -> 3,473. 1,241 tests.
+
 ## [0.77.0] - 2026-12-22
 
 ### Fixed: sing-box TLS wrong-side fields, full set

@@ -1,7 +1,25 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.77.0 更新）：
-> 实际版本 v0.77.0，1,228 测试，注册表 3,471。v0.77.0 做
+> 状态（2026-12-22 v0.78.0 更新）：
+> 实际版本 v0.78.0，1,241 测试，注册表 3,473。v0.78.0 做
+> sing-box 入站/出站写错边字段全集（内核实测 1.14.10 check，
+> 候选字段逐个在每个入站/出站类型上探测）：出站字段写到入站
+> （server/server_port、拨号字段、uuid/username/flow/
+> packet_encoding/plugin 等凭据字段）与入站字段写到出站
+> （listen/listen_port、udp_timeout、users、handshake、
+> fallback、masquerade 等）均为严格解码未知字段拒启动
+> （新 error inbound/field-wrong-side、
+> outbound/field-wrong-side）。此前全部放行。实测例外不报
+> （socks/http/mixed 入站 domain_resolver、shadowsocks/
+> shadowtls 入站顶层 password、hysteria/hysteria2 入站
+> up/down_mbps+obfs、tuic 入站 congestion_control 等、anytls
+> 入站 padding_scheme、hysteria2 出站 brutal_debug/
+> bbr_profile）；空列表/空对象省略可加载；未测类型（snell
+> 入站、tailcat beta、已移除 dns/wireguard 出站）排除不猜。
+> 计划调整：无（下一候选外部挖掘待强证据项
+> sing-box#4781/mihomo#3284、1.15 ikev2/masque/tailcat 语义、
+> 轮换轨道、下一字面量族；约每 10 版元审查，下次约 v0.80）。
+> v0.77.0 做
 > sing-box TLS 写错边字段全集（内核实测 1.14.10 check，全部
 > 已记录 TLS 字段逐个双边探测）：仅客户端字段写到服务端
 > （disable_sni/certificate_public_key_sha256/

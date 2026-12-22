@@ -1024,6 +1024,61 @@ DEFS += [
          "删掉这里的 reality.{field}；把它放到它所属的那一边。",
          '"reality": { "enabled": true, "public_key": "...", '
          '"short_id": "0123" }', severity="error"),
+    note("inbound/field-wrong-side",
+         "Outbound field on an inbound",
+         "出站字段写到了入站上",
+         "An inbound has no {field} field: server/server_port, "
+         "the dial fields (connect_timeout, network_strategy, "
+         "inet4/inet6_bind_address, ...) and the outbound "
+         "credential fields (uuid, username, flow, "
+         "packet_encoding, plugin, ...) belong on the outbound "
+         "side; inbound credentials live in users[]. sing-box "
+         "strict decoding refuses the start on the unknown "
+         "field (an empty list/object value is elided and "
+         "loads). Measured exceptions stay silent: "
+         "domain_resolver on socks/http/mixed inbounds, a "
+         "top-level password on shadowsocks/shadowtls, "
+         "up/down_mbps and obfs on hysteria/hysteria2, "
+         "congestion_control/zero_rtt_handshake/heartbeat on "
+         "tuic, padding_scheme on anytls.",
+         "入站没有 {field} 这个字段：server/server_port、拨号字段"
+         "（connect_timeout、network_strategy、"
+         "inet4/inet6_bind_address 等）和出站凭据字段（uuid、"
+         "username、flow、packet_encoding、plugin 等）属于出站"
+         "一侧；入站凭据写在 users[] 里。sing-box 严格解码会因"
+         "未知字段拒绝启动（空列表/空对象会被解码器省略，可以"
+         "加载）。实测例外不报：socks/http/mixed 入站的 "
+         "domain_resolver、shadowsocks/shadowtls 的顶层 "
+         "password、hysteria/hysteria2 的 up/down_mbps 与 obfs、"
+         "tuic 的 congestion_control/zero_rtt_handshake/"
+         "heartbeat、anytls 的 padding_scheme。",
+         "Remove {field} here; put it on the outbound, or move "
+         "the credential into users[].",
+         "删掉这里的 {field}；把它放到出站上，或把凭据移进 "
+         "users[]。",
+         '"users": [{ "uuid": "..." }]', severity="error"),
+    note("outbound/field-wrong-side",
+         "Inbound field on an outbound",
+         "入站字段写到了出站上",
+         "An outbound has no {field} field: listen/listen_port, "
+         "udp_timeout, users, handshake, fallback, masquerade "
+         "and the other server-side fields belong on the "
+         "inbound side. sing-box strict decoding refuses the "
+         "start on the unknown field (an empty list/object "
+         "value is elided and loads). brutal_debug and "
+         "bbr_profile exist on hysteria2 outbounds too and "
+         "stay silent there.",
+         "出站没有 {field} 这个字段：listen/listen_port、"
+         "udp_timeout、users、handshake、fallback、masquerade "
+         "等服务端字段属于入站一侧。sing-box 严格解码会因未知"
+         "字段拒绝启动（空列表/空对象会被解码器省略，可以"
+         "加载）。brutal_debug 与 bbr_profile 在 hysteria2 "
+         "出站上也有，那里不报。",
+         "Remove {field} here; put it on the inbound it "
+         "belongs to.",
+         "删掉这里的 {field}；把它放到它所属的入站上。",
+         '"server": "example.com", "server_port": 443',
+         severity="error"),
     req("tls/reality-public-key-required", "Reality client", "Reality 客户端",
         "reality.public_key", "reality.public_key（公钥）",
         '"reality": { "enabled": true, "public_key": "..." }'),

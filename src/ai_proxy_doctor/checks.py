@@ -2418,6 +2418,80 @@ _BETA_ONLY_OUT = {"tailcat"}
 _BETA_ONLY_ENDPOINT = {"ikev2-client", "ikev2-server",
                        "masque-client", "masque-server"}
 _BETA_ONLY_DNS = {"ikev2"}
+# Inbound/outbound wrong-side fields (v0.78.0, kernel-measured
+# sing-box 1.14.10 `check`, every field probed on every type
+# below): outbound-only fields on an inbound and inbound-only
+# fields on an outbound are strict-decode unknown fields
+# refusing the start.  Exceptions are measured, not assumed:
+# domain_resolver exists on socks/http/mixed inbounds, a
+# top-level password on shadowsocks/shadowtls inbounds,
+# up/down_mbps+obfs on hysteria/hysteria2 inbounds,
+# congestion_control/zero_rtt_handshake/heartbeat on tuic
+# inbounds, padding_scheme on anytls inbounds, and
+# brutal_debug/bbr_profile on hysteria2 outbounds too.
+# Unmeasured types (snell inbound decode order masks the field
+# error, tailcat is 1.15-beta, dns/wireguard outbounds are
+# removed) are excluded rather than guessed.  An empty
+# list/object value is elided by the decoder and loads.
+_WRONG_SIDE_IN_TYPES = {"direct", "mixed", "socks", "http",
+                        "shadowsocks", "vmess", "trojan", "naive",
+                        "hysteria", "shadowtls", "tuic", "hysteria2",
+                        "vless", "anytls", "tun", "tproxy",
+                        "redirect", "cloudflared"}
+_WRONG_SIDE_OUT_TYPES = {"direct", "block", "selector", "urltest",
+                         "socks", "http", "shadowsocks", "vmess",
+                         "trojan", "hysteria", "shadowtls", "vless",
+                         "tuic", "hysteria2", "anytls", "tor", "ssh",
+                         "naive", "bridge"}
+_OUT_ONLY_FIELDS = ("server", "server_port", "server_ports",
+                    "inet4_bind_address", "inet6_bind_address",
+                    "bind_address_no_port", "connect_timeout",
+                    "network_type", "fallback_network_type",
+                    "fallback_delay", "network_strategy", "uuid",
+                    "username", "flow", "packet_encoding",
+                    "security", "alter_id", "plugin", "plugin_opts",
+                    "global_padding", "authenticated_length",
+                    "udp_relay_mode", "udp_over_stream",
+                    "idle_session_check_interval",
+                    "idle_session_timeout", "min_idle_session", "ssh")
+_OUT_ONLY_EXCEPT = {  # field -> inbound types where it exists
+    "domain_resolver": {"socks", "http", "mixed"},
+    "password": {"shadowsocks", "shadowtls"},
+    "up_mbps": {"hysteria", "hysteria2"},
+    "down_mbps": {"hysteria", "hysteria2"},
+    "obfs": {"hysteria", "hysteria2"},
+    "congestion_control": {"tuic"},
+    "zero_rtt_handshake": {"tuic"},
+    "heartbeat": {"tuic"},
+    "padding_scheme": {"anytls"},
+}
+_IN_ONLY_FIELDS = ("listen", "listen_port", "udp_timeout", "users",
+                   "handshake", "fallback", "masquerade",
+                   "ignore_client_bandwidth", "auth_timeout",
+                   "strict_mode", "handshake_for_server_name")
+_IN_ONLY_EXCEPT = {  # field -> outbound types where it exists
+    "brutal_debug": {"hysteria2"},
+    "bbr_profile": {"hysteria2"},
+}
+
+
+def _check_wrong_side(ctx, item, p, t, inbound):
+    if inbound:
+        if t not in _WRONG_SIDE_IN_TYPES:
+            return
+        fields, excepts, code = (_OUT_ONLY_FIELDS, _OUT_ONLY_EXCEPT,
+                                 "inbound/field-wrong-side")
+    else:
+        if t not in _WRONG_SIDE_OUT_TYPES:
+            return
+        fields, excepts, code = (_IN_ONLY_FIELDS, _IN_ONLY_EXCEPT,
+                                 "outbound/field-wrong-side")
+    for field in fields + tuple(excepts):
+        if field in item and t not in excepts.get(field, ()) \
+                and _wrong_side_present(item[field]):
+            _deep_add(ctx, code, f"{p}.{field}", field=field)
+
+
 _TOP_KEYS = {"log", "dns", "ntp", "inbounds", "outbounds", "endpoints",
              "route", "experimental", "services", "certificate",
              "certificate_providers", "http_clients", "network_namespaces",
@@ -2636,6 +2710,7 @@ def _deep_outbounds(ctx, outbounds, S):
             _deep_add(ctx, "outbound/unknown-type", f"{p}.type", value=t)
         if t in _BETA_ONLY_OUT:
             _deep_add(ctx, "outbound/beta-only-type", f"{p}.type", value=t)
+        _check_wrong_side(ctx, ob, p, t, inbound=False)
         if t == "hysteria2":
             _deep_realm(ctx, ob, p, outbound=True)
         if t in _SERVER_OUT:
@@ -2898,6 +2973,7 @@ def _deep_inbounds(ctx, inbounds, S):
             _deep_add(ctx, "inbound/unknown-type", f"{p}.type", value=t)
         if t in _BETA_ONLY_IN:
             _deep_add(ctx, "inbound/beta-only-type", f"{p}.type", value=t)
+        _check_wrong_side(ctx, ib, p, t, inbound=True)
         if t == "hysteria2":
             _deep_realm(ctx, ib, p, outbound=False)
         if t != "tun":

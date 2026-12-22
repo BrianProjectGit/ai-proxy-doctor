@@ -417,6 +417,11 @@ CASES.update({
     "tls/cert-key-type-mismatch": ITLS(dict(
         TLS, certificate='-----BEGIN CERTIFICATE-----\nMEAwLAIBATALBgkqhkiG9w0BAQEwADAAMAAwFDANBgkqhkiG9w0BAQEFAAMDAAECMAsGCSqGSIb3\nDQEBAQMDAAEC\n-----END CERTIFICATE-----\n', key='-----BEGIN EC PRIVATE KEY-----\nMAkCAQECAQECAQE=\n-----END EC PRIVATE KEY-----\n')),
     "tls/key-field-wrong-side": OTLS(dict(TLS, key_path="k.pem")),
+    "inbound/field-wrong-side": I(
+        type="vless", uuid=UUID, users=[{"uuid": UUID}]),
+    "outbound/field-wrong-side": O(
+        type="vless", server="example.com", server_port=443,
+        uuid=UUID, users=[{"uuid": UUID}]),
     "tls/field-wrong-side": ITLS(dict(
         TLS, certificate_path="cert.pem", key_path="key.pem",
         disable_sni=True)),
