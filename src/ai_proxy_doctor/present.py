@@ -3964,7 +3964,7 @@ SEVERITIES: dict[str, str] = {
     "mihomo/proxy-sni-type": "warn",
     "mihomo/proxy-socks5-password-type": "warn",
     "mihomo/proxy-socks5-username-type": "warn",
-    "mihomo/proxy-ss-2022-key-length": "warn",
+    "mihomo/proxy-ss-2022-key-length": "error",
     "mihomo/proxy-ss-cipher-missing": "error",
     "mihomo/proxy-ss-cipher-none": "error",
     "mihomo/proxy-ss-cipher-stream": "warn",
@@ -5873,6 +5873,10 @@ def docs_url(code: str) -> str:
     return DOCS_URL_BY_PREFIX.get(prefix, _DOCS_URL_FALLBACK)
 
 for _code, _def in _HARDENING_DEFS.items():
+    SEVERITIES.setdefault(_code, _def[0])
+for _code, _def in _COMMUNITY_DEFS.items():
+    SEVERITIES.setdefault(_code, _def[0])
+for _code, _def in _SS_DEFS.items():
     SEVERITIES.setdefault(_code, _def[0])
 
 # Evidence grades for hardening findings (additive agent-JSON field;

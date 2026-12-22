@@ -2557,9 +2557,9 @@ CROSS_CATALOG += [
      '"method": "2022-blake3-aes-128-gcm"'),
     ("ss-2022-key-length", E, "Shadowsocks 2022 key length is wrong",
      "Shadowsocks 2022 密钥长度不对",
-     "2022-blake3 methods need a base64 pre-shared key of exactly 16 bytes (aes-128) or 32 bytes (aes-256/chacha20). A plain password will not work.",
+     "2022-blake3 methods need a standard base64 (with padding) pre-shared key of exactly 16 bytes (aes-128) or 32 bytes (aes-256/chacha20). Multi-user client keys join with ':' and only work with the aes methods; a plain password will not work.",
      "Generate one: openssl rand -base64 16 (or 32).",
-     "2022-blake3 方法需要 base64 预共享密钥，长度必须正好 16 字节（aes-128）或 32 字节（aes-256/chacha20），普通密码不行。",
+     "2022-blake3 方法需要带 padding 的标准 base64 预共享密钥，长度必须正好 16 字节（aes-128）或 32 字节（aes-256/chacha20）。多用户客户端密钥用 ':' 拼接，且只适用于 aes 方法；普通密码不行。",
      "生成一个：openssl rand -base64 16（或 32）。",
      '"password": "AAAAAAAAAAAAAAAAAAAAAA=="'),
     ("socks-auth-password-no-accounts", E,
@@ -3438,6 +3438,26 @@ CROSS_CATALOG += [
      "把 method 换成 2022-blake3-aes-256-gcm（配 32 字节密钥），"
      "或删掉 clients 只用单个 password。",
      '"method": "2022-blake3-aes-256-gcm"'),
+    ("ss-2022-psk-required", E,
+     "Shadowsocks 2022 clients need a server key too",
+     "Shadowsocks 2022 有 clients 还需要服务端密钥",
+     "A 2022-blake3 inbound with a clients list still needs "
+     "settings.password: it is the server pre-shared key, and "
+     "each client password is only that user's key. Without it "
+     "Xray refuses to start ('bad key', kernel-measured on "
+     "26.11.9).",
+     "Add the server key as settings.password (base64 of 16 "
+     "bytes for aes-128, 32 for aes-256); clients join it with "
+     "their user key as server-key:user-key.",
+     "2022-blake3 入站写了 clients 列表，也仍然需要 "
+     "settings.password：那是服务端预共享密钥，每个 client "
+     "的 password 只是该用户的密钥。没有它 Xray 启动会被拒绝"
+     "（bad key，26.11.9 内核实测）。",
+     "把服务端密钥写进 settings.password（aes-128 是 16 字节"
+     "的 base64，aes-256 是 32 字节）；客户端用 "
+     "服务端密钥:用户密钥 的形式拼接。",
+     '"password": "<base64 of 16 random bytes>",\n'
+     '"clients": [{"password": "<base64 of 16 bytes>"}]'),
 ]
 
 ALLOWLISTS["stats"] = ()
@@ -4891,24 +4911,24 @@ def _check_testseed(sink, value, path):
         sink.cross("vision-testseed-invalid", path, repr(value)[:60])
 
 
-def _check_ss(sink, method, password, path):
+def _check_ss(sink, method, password, path, single=False):
     if not isinstance(method, str):
         return
     m = method.lower()
     if m in _SS_WEAK:
         sink.cross("ss-weak-method", path, m)
     if m in _SS2022_LEN and isinstance(password, str) and password:
-        ok = True
-        for part in password.split(":"):
-            try:
-                raw = base64.b64decode(
-                    part + "=" * (-len(part) % 4), validate=False)
-            except Exception:
-                ok = False
-                break
-            if len(raw) != _SS2022_LEN[m]:
-                ok = False
-                break
+        # Kernel-measured grammar (ss2022_literal): standard
+        # padded base64, CR/LF ignored, spaces refuse the start;
+        # client side accepts an aes colon chain, server/user
+        # keys are single; chacha20 chains refuse the start.
+        from .ss2022_literal import client_chain_ok, \
+            server_single_state
+        if single:
+            ok = server_single_state(
+                m, password, allow_oversize=False) == "ok"
+        else:
+            ok = client_chain_ok(m, password)
         if not ok:
             sink.cross("ss-2022-key-length", path, m)
 
@@ -4958,12 +4978,22 @@ def _cross_nodes(sink, cfg, inbounds, outbounds):
             # shadowsocks method strength wherever it appears
             if proto == "shadowsocks":
                 _check_ss(sink, settings.get("method"),
-                          settings.get("password"), f"{base}.settings")
+                          settings.get("password"), f"{base}.settings",
+                          single=(side == "in"))
                 clients = _clients(settings)
-                if str(settings.get("method", "")).lower() == \
-                        "2022-blake3-chacha20-poly1305" and clients:
+                method_l = str(settings.get("method", "")).lower()
+                if method_l == "2022-blake3-chacha20-poly1305" \
+                        and clients:
                     sink.cross("ss-2022-chacha-multi-user",
                                f"{base}.settings.clients")
+                elif side == "in" and clients \
+                        and method_l in _SS2022_LEN \
+                        and not settings.get("password"):
+                    # Kernel-measured: clients are user keys; the
+                    # settings password is the server PSK and its
+                    # absence refuses the start ("bad key").
+                    sink.cross("ss-2022-psk-required",
+                               f"{base}.settings.password", method_l)
                 for client in clients:
                     # Inbound clients usually carry no method of
                     # their own; the settings-level method governs
@@ -4972,7 +5002,7 @@ def _cross_nodes(sink, cfg, inbounds, outbounds):
                     _check_ss(sink, client.get("method")
                               or settings.get("method"),
                               client.get("password"),
-                              f"{base}.settings.clients")
+                              f"{base}.settings.clients", single=True)
                 for server in _dicts(settings.get("servers")):
                     _check_ss(sink, server.get("method"),
                               server.get("password"),

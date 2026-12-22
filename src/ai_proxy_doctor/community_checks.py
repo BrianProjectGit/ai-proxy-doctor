@@ -10,8 +10,6 @@ Details passed to the caller must never contain secrets.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import ipaddress
 from typing import Any
 from urllib.parse import urlparse
@@ -89,17 +87,81 @@ DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
         "error", "Shadowsocks 2022 key has the wrong length",
         "Shadowsocks 2022 密钥长度不对",
         "2022-blake3 methods do not take a free-form password: the key "
-        "must be base64 of exactly 16 bytes (aes-128) or 32 bytes "
-        "(aes-256/chacha20). A wrong-length key fails silently, like a "
-        "timeout, with no handshake error.",
-        "2022-blake3 方法不用自由密码：密钥必须是 base64，且正好 "
-        "16 字节（aes-128）或 32 字节（aes-256/chacha20）。长度不对时"
-        "不会有握手报错，只会像超时一样连不上。",
+        "must be standard base64 (with padding) of exactly 16 bytes "
+        "(aes-128) or 32 bytes (aes-256/chacha20). Multi-user client "
+        "keys join with ':' and only work with the aes methods. "
+        "Anything else refuses the start.",
+        "2022-blake3 方法不用自由密码：密钥必须是带 padding 的标准 "
+        "base64，且正好 16 字节（aes-128）或 32 字节"
+        "（aes-256/chacha20）。多用户客户端密钥用 ':' 拼接，且只"
+        "适用于 aes 方法。其他写法启动会被拒绝。",
         "Generate the key with the right size (openssl rand -base64 16 "
         "or 32) and copy it exactly to both ends.",
         "按正确长度生成密钥（openssl rand -base64 16 或 32），两端原样复制。",
         '"method": "2022-blake3-aes-128-gcm",\n'
         '"password": "<base64 of 16 random bytes>"'),
+    "inbound/shadowsocks-2022-psk-required": (
+        "error", "Shadowsocks 2022 users need a server key too",
+        "Shadowsocks 2022 有 users 还需要服务端密钥",
+        "A 2022-blake3 inbound with a users list still needs the "
+        "top-level password: it is the server pre-shared key, and "
+        "each user password is only that user's key. Without it "
+        "sing-box refuses to start ('missing psk').",
+        "2022-blake3 入站写了 users 列表，也仍然需要顶层的 "
+        "password：那是服务端预共享密钥，每个 user 的 password "
+        "只是该用户的密钥。没有它 sing-box 启动会被拒绝"
+        "（missing psk）。",
+        "Add the server key as the inbound password (base64 of 16 "
+        "bytes for aes-128, 32 for aes-256); clients join it with "
+        "their user key as server-key:user-key.",
+        "把服务端密钥写进入站 password（aes-128 是 16 字节的 "
+        "base64，aes-256 是 32 字节）；客户端用 "
+        "服务端密钥:用户密钥 的形式拼接。",
+        '"method": "2022-blake3-aes-128-gcm",\n'
+        '"password": "<base64 of 16 random bytes>",\n'
+        '"users": [{"name": "u1", "password": "<base64 of 16 bytes>"}]'),
+    "inbound/shadowsocks-2022-chacha-multi-user": (
+        "error", "Shadowsocks 2022 chacha20 has no multi-user form",
+        "Shadowsocks 2022 chacha20 没有多用户形式",
+        "2022-blake3-chacha20-poly1305 with a users list is "
+        "rejected at startup: only the blake3-aes-*-gcm methods "
+        "support multi-user keys.",
+        "2022-blake3-chacha20-poly1305 带 users 列表时启动会被"
+        "拒绝：只有 blake3-aes-*-gcm 方法支持多用户密钥。",
+        "Switch the method to 2022-blake3-aes-256-gcm (32-byte "
+        "keys), or drop users and use the single password.",
+        "把 method 换成 2022-blake3-aes-256-gcm（32 字节密钥），"
+        "或者删掉 users 只用单个 password。",
+        '"method": "2022-blake3-aes-256-gcm"'),
+    "inbound/shadowsocks-2022-key-oversize": (
+        "warn", "Shadowsocks 2022 inbound key is longer than the method",
+        "Shadowsocks 2022 入站密钥比方法要求长",
+        "This inbound key decodes to more bytes than the method "
+        "uses (16 for aes-128, 32 for aes-256/chacha20). sing-box "
+        "loads it, but a client holding the exact-length key "
+        "cannot handshake, so the extra bytes are not harmless.",
+        "这个入站密钥解码后的字节数比方法用的多（aes-128 是 16，"
+        "aes-256/chacha20 是 32）。sing-box 能加载，但拿着正确"
+        "长度密钥的客户端握手会失败，多出来的字节不是无害的。",
+        "Regenerate the key at the exact size (openssl rand "
+        "-base64 16 or 32) and copy it to both ends.",
+        "按正确长度重新生成密钥（openssl rand -base64 16 或 "
+        "32），两端原样复制。",
+        '"method": "2022-blake3-aes-128-gcm",\n'
+        '"password": "<base64 of exactly 16 random bytes>"'),
+    "inbound/managed-users-unsupported": (
+        "error", "Managed Shadowsocks server cannot list users",
+        "托管 Shadowsocks 服务端不能写 users",
+        "A managed (SSM API) Shadowsocks inbound rejects a users "
+        "list at startup: user keys are managed through the API, "
+        "not the config file.",
+        "托管（SSM API）Shadowsocks 入站带 users 列表时启动会被"
+        "拒绝：用户密钥通过 API 管理，不写在配置文件里。",
+        "Remove users from the managed inbound and manage keys "
+        "through the SSM API, or drop managed for a static list.",
+        "从托管入站删掉 users，改用 SSM API 管理密钥；或者去掉 "
+        "managed 用静态列表。",
+        '"managed": true  // no "users" list'),
     "dns/bootstrap-detour-loop": (
         "error", "DNS and proxy wait for each other at startup",
         "开机时 DNS 和代理互相等对方",
@@ -758,24 +820,12 @@ class _Out:
 # sing-box
 # --------------------------------------------------------------------------- #
 
-_SS2022_LEN = {"2022-blake3-aes-128-gcm": 16,
-               "2022-blake3-aes-256-gcm": 32,
-               "2022-blake3-chacha20-poly1305": 32}
-
-
 def _ss2022_bad(method: Any, password: Any) -> bool:
-    want = _SS2022_LEN.get(str(method or "").lower())
-    if not want or not isinstance(password, str) or not password:
-        return False
-    # Multi-user form is "server-key:user-key"; each part is a key.
-    for part in password.split(":"):
-        try:
-            raw = base64.b64decode(part, validate=True)
-        except (binascii.Error, ValueError):
-            return True
-        if len(raw) != want:
-            return True
-    return False
+    # Client-side chain grammar, kernel-measured (ss2022_literal).
+    from .ss2022_literal import client_chain_ok, want_len
+    return want_len(method) is not None and isinstance(
+        password, str) and bool(password) and not client_chain_ok(
+            method, password)
 
 
 def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
@@ -897,12 +947,37 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
     for i, ib in enumerate(inbounds):
         if str(ib.get("type", "")).lower() != "shadowsocks":
             continue
-        passwords = [ib.get("password")] + [
-            u.get("password") for u in _dicts(ib.get("users"))]
-        if any(_ss2022_bad(ib.get("method"), pw) for pw in passwords):
-            out.add("outbound/shadowsocks-2022-key-length",
-                    f"inbounds[{i}].password",
-                    f"method {ib.get('method')}.")
+        # Kernel-measured (sing-box 1.14.10, ss2022_literal): the
+        # inbound password is the server PSK and each user password
+        # a user PSK -- single keys, no colon chain; oversize loads
+        # but cannot handshake (warn); users without a server PSK
+        # refuse the start; chacha20 has no multi-user form;
+        # managed servers reject a users list entirely.
+        from .ss2022_literal import server_single_state, want_len
+        users = _dicts(ib.get("users"))
+        if ib.get("managed") is True and users:
+            out.add("inbound/managed-users-unsupported",
+                    f"inbounds[{i}].users")
+        if want_len(ib.get("method")) is None:
+            continue
+        method = str(ib.get("method", "")).lower()
+        if users and "chacha20" in method:
+            out.add("inbound/shadowsocks-2022-chacha-multi-user",
+                    f"inbounds[{i}].users")
+        elif users and not ib.get("password"):
+            out.add("inbound/shadowsocks-2022-psk-required",
+                    f"inbounds[{i}].password")
+        spots = [(ib.get("password"), f"inbounds[{i}].password")]
+        spots += [(u.get("password"), f"inbounds[{i}].users[{j}].password")
+                  for j, u in enumerate(users)]
+        for pw, path in spots:
+            state = server_single_state(method, pw, allow_oversize=True)
+            if state == "bad":
+                out.add("outbound/shadowsocks-2022-key-length", path,
+                        f"method {ib.get('method')}.")
+            elif state == "oversize":
+                out.add("inbound/shadowsocks-2022-key-oversize", path,
+                        f"method {ib.get('method')}.")
     return out.rows
 
 

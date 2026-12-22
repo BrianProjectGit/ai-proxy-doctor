@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-22
+
+### Fixed: Shadowsocks 2022 PSK literal grammar aligned with each kernel
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test`, mihomo 1.19.35 `-t`, shadowsocks-rust 1.25.0
+  start-or-refuse, V2Ray 5.53.0 `test`, plus a live sing-box
+  handshake). Each engine decoded the 2022-blake3 pre-shared
+  key with its own leniency, diverging in both directions.
+  One shared validator (`ss2022_literal.py`) now carries the
+  measured dialects.
+- Go kernels (sing-box/Xray/mihomo): standard-alphabet padded
+  base64 only; CR/LF are ignored, spaces, the URL alphabet and
+  missing/extra padding refuse the start. Client keys accept a
+  colon chain of any length for the aes methods (every part
+  exact length); a chacha20 colon chain refuses the start
+  everywhere and previously passed. mihomo checked only the
+  last chain part as a warning; a bad proxy key refuses the
+  config test, so `mihomo/proxy-ss-2022-key-length` is now an
+  error over all parts.
+- Server side: sing-box inbound `password`/`users[].password`
+  and Xray `settings.password`/`clients[].password` are single
+  keys (no chain). Users/clients without the server PSK refuse
+  the start (new errors `inbound/shadowsocks-2022-psk-required`,
+  `xray/ss-2022-psk-required`); sing-box chacha20 with users
+  and managed servers with a users list refuse it too (new
+  errors `inbound/shadowsocks-2022-chacha-multi-user`,
+  `inbound/managed-users-unsupported`). An oversize sing-box
+  inbound key loads but cannot handshake with the exact-length
+  key, so it is the new warning
+  `inbound/shadowsocks-2022-key-oversize` instead of an error.
+- mihomo shadowsocks listener: no credential refuses the start
+  (new error `mihomo/listener-ss-no-credential`); a bad 2022
+  user/password key is load-lazy and can never authenticate
+  (new warning `mihomo/listener-ss-2022-key-length`).
+- Native Shadowsocks follows the shadowsocks-rust grammar:
+  standard alphabet, padding optional, no whitespace or URL
+  alphabet, colon chain for the aes methods only. V2Ray does
+  not know the 2022-blake3 methods at all (new error
+  `v2ray/ss2022-method-unsupported`, replacing the Xray
+  key-grammar findings for the same node).
+- Registry 3,443 -> 3,451. 1,175 tests.
+
 ## [0.73.0] - 2026-12-22
 
 ### Fixed: 32-byte key / certificate-pin literal grammar aligned with each kernel

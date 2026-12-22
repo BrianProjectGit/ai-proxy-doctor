@@ -167,6 +167,7 @@ DEFS.update(_d([
  ("v2ray/vmess-security-unknown","warn","Unknown VMess security","不认识的 VMess security","VMess user security is not auto/aes-128-gcm/chacha20-poly1305/none/zero; current V2Ray loads the config and silently falls back, so the encryption is not what this config says.","VMess 用户的 security 不是 auto/aes-128-gcm/chacha20-poly1305/none/zero；当前 V2Ray 能加载配置并静默回退，实际加密和写的不一样。","Set security to auto (or aes-128-gcm).","把 security 改成 auto（或 aes-128-gcm）。",'"security": "auto"'),
  ("v2ray/vless-decryption-missing","info","VLESS decryption not written","没写 VLESS decryption","A VLESS inbound normally writes \"decryption\": \"none\" explicitly; omitting it relies on the core default and confuses converters that expect the field.","VLESS 入站通常明确写 \"decryption\": \"none\"；不写就靠核心默认值，期待这个字段的转换工具也会糊涂。","Add \"decryption\": \"none\" to the VLESS inbound settings.","在 VLESS 入站 settings 里加上 \"decryption\": \"none\"。",'\"decryption\": \"none\"'),
  ("v2ray/vless-decryption-not-none","error","VLESS decryption is not none","VLESS decryption 不是 none","VLESS has no built-in encryption, so decryption must be \"none\"; any other value is rejected (encryption, if wanted, comes from tls/reality transport).","VLESS 本身不加密，所以 decryption 必须是 \"none\"；其他值会被拒绝（想要加密靠 tls/reality 传输层）。","Set decryption to \"none\" and use tls transport for encryption.","把 decryption 改成 \"none\"，加密用 tls 传输。",'\"decryption\": \"none\"'),
+ ("v2ray/ss2022-method-unsupported","error","2022-blake3 methods do not exist in V2Ray","V2Ray 没有 2022-blake3 方法","V2Ray does not know the Shadowsocks 2022-blake3 methods and rejects the config at startup (unknown cipher method, kernel-measured on 5.53.0).","V2Ray 不认识 Shadowsocks 的 2022-blake3 方法，启动时直接拒绝这份配置（unknown cipher method，5.53.0 内核实测）。","Run this node with Xray/sing-box/mihomo, or switch the method to chacha20-ietf-poly1305 / aes-256-gcm for V2Ray.","这个节点改用 Xray/sing-box/mihomo 运行，或者为 V2Ray 把 method 换成 chacha20-ietf-poly1305 / aes-256-gcm。",'"method": "chacha20-ietf-poly1305"'),
 ]))
 
 SS_CODES = tuple(c for c in DEFS if c.startswith("shadowsocks/"))
@@ -427,15 +428,20 @@ def _audit_method_password(e: _Emit, entry: dict, base: str,
         e("shadowsocks/password-whitespace", f"{base}password")
     if method in SS2022_KEY_BYTES:
         want = SS2022_KEY_BYTES[method]
-        # EIH multi-user form joins PSKs with ':'; each part must decode
-        # to the method key length.
-        parts = password.strip().split(":")
-        decoded_parts = [_b64_decode(p) for p in parts]
-        if any(d is None for d in decoded_parts):
-            e("shadowsocks/ss2022-password-not-base64", f"{base}password")
-        elif any(len(d) != want for d in decoded_parts if d is not None):
-            e("shadowsocks/ss2022-password-length", f"{base}password",
-              f"need {want} bytes")
+        # Kernel-measured grammar (shadowsocks-rust 1.25.0,
+        # ss2022_literal): standard alphabet, padding optional,
+        # no whitespace or URL alphabet; EIH colon chain only
+        # for the aes methods, each part exactly the key length.
+        from .ss2022_literal import _decode_rust, rust_chain_parts
+        decoded_parts = rust_chain_parts(method, password)
+        if decoded_parts is None:
+            if all(_decode_rust(p) is not None
+                   for p in password.split(":")):
+                e("shadowsocks/ss2022-password-length",
+                  f"{base}password", f"need {want} bytes")
+            else:
+                e("shadowsocks/ss2022-password-not-base64",
+                  f"{base}password")
         else:
             for d in decoded_parts:
                 if d and (len(set(d)) == 1
@@ -1033,6 +1039,11 @@ _V2RAY_SILENTLY_IGNORED = {
 _SUPERSEDED = {
     "xray/vmess-alter-id-deprecated", "xray/vmess-security-none",
     "xray/vmess-user-security-unknown", "xray/vless-decryption-empty",
+    # 2022-blake3 methods are unknown ciphers in V2Ray; the
+    # v2ray/ss2022-method-unsupported error replaces Xray's
+    # key-grammar findings for the same node.
+    "xray/ss-2022-key-length", "xray/ss-2022-chacha-multi-user",
+    "xray/ss-2022-psk-required",
 }
 
 
@@ -1092,6 +1103,17 @@ def audit_v2ray(config: Any) -> list[Finding]:
                                 or core_secret in (
                                     "0123456789abcdef0123456789abcdef",):
                             e("v2ray/mtproto-secret-weak", spath)
+            if protocol == "shadowsocks":
+                methods = [settings.get("method")]
+                methods += [srv.get("method") for srv in
+                            _dicts(settings.get("servers"))]
+                methods += [c.get("method") for c in
+                            _dicts(settings.get("clients"))]
+                if any(isinstance(m, str)
+                       and m.strip().lower() in SS2022_KEY_BYTES
+                       for m in methods):
+                    e("v2ray/ss2022-method-unsupported",
+                      f"{path}.settings.method")
             if protocol == "vmess":
                 for upath, user in _vmess_users(node):
                     full = f"{path}.{upath}"

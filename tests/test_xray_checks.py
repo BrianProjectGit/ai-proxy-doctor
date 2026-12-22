@@ -138,6 +138,12 @@ CROSS_CASES = {
             "id": UUID, "encryption": "none",
             "flow": "xtls-rprx-vision",
             "testseed": [0, 0, 0, 0]})]},
+    "ss-2022-psk-required": {"inbounds": [{
+        "protocol": "shadowsocks", "listen": "127.0.0.1",
+        "port": 8388, "settings": {
+            "method": "2022-blake3-aes-128-gcm",
+            "clients": [{"password": "AAAAAAAAAAAAAAAAAAAAAA=="}]}}],
+        "outbounds": [{"protocol": "freedom"}]},
     "ss-2022-chacha-multi-user": {"inbounds": [{
         "protocol": "shadowsocks", "listen": "127.0.0.1",
         "port": 8388, "settings": {

@@ -1,0 +1,2 @@
+[console_scripts]
+ai-proxy-doctor = ai_proxy_doctor.cli:main

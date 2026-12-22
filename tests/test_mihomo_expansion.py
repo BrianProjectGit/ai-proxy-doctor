@@ -521,6 +521,15 @@ EXPLICIT_CASES = {
     "mihomo/proxy-ss-cipher-stream": cfg(proxies=[SS(cipher="rc4-md5")]),
     "mihomo/proxy-ss-2022-key-length": cfg(proxies=[
         SS(cipher="2022-blake3-aes-256-gcm", password="c2hvcnQ=")]),
+    "mihomo/listener-ss-no-credential": cfg(listeners=[
+        {"name": "i", "type": "shadowsocks", "port": 18388,
+          "listen": "127.0.0.1",
+          "cipher": "2022-blake3-aes-128-gcm"}]),
+    "mihomo/listener-ss-2022-key-length": cfg(listeners=[
+        {"name": "i", "type": "shadowsocks", "port": 18388,
+          "listen": "127.0.0.1",
+          "cipher": "2022-blake3-aes-128-gcm",
+          "users": {"u1": "hunter2"}}]),
     "mihomo/proxy-ss-plugin-opts-missing": cfg(proxies=[
         SS(plugin="obfs")]),
     "mihomo/proxy-ssr-cipher-unknown": cfg(proxies=[

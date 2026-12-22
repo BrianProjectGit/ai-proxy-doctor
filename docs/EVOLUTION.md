@@ -1,7 +1,20 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.73.0 更新）：
-> 实际版本 v0.73.0，1,165 测试，注册表 3,443。v0.73.0 做
+> 状态（2026-12-22 v0.74.0 更新）：
+> 实际版本 v0.74.0，1,175 测试，注册表 3,451。v0.74.0 做
+> SS2022 PSK 字面量文法审计（字面量轨延续，跨五核心，内核
+> 实测 sing-box/Xray/mihomo/shadowsocks-rust/V2Ray + live
+> 握手）：Go 核心只收标准 padded base64（CR/LF 忽略、空格/
+> URL 字母表/缺 padding 拒启动）；客户端 aes 冒号链任意段、
+> chacha20 冒号链全拒；入站 users/clients 无服务端 PSK 拒
+> 启动（新码 inbound/shadowsocks-2022-psk-required、
+> xray/ss-2022-psk-required）、sing-box chacha+users 与
+> managed+users 拒启动、入站超长密钥能加载但握手失败降
+> warn；mihomo proxy 坏密钥 warn 升 error 且查全部链段、
+> listener 无凭据 error/坏密钥 load-lazy warn；原生 SS 按
+> rust 文法（padding 可选）；V2Ray 不认识 2022 方法新
+> error。此前四引擎各用一套宽严不一的解码双向皆错。
+> v0.73.0 做
 > 32 字节密钥/cert pin 字面量文法审计（字面量轨延续，跨三核心，
 > 内核实测）：Reality 密钥 sing-box/Xray privateKey 只收
 > raw-url 43、Xray 客户端/mihomo raw 任一字母表；WireGuard

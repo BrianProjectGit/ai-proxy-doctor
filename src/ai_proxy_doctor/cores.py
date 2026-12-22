@@ -2996,16 +2996,12 @@ def _mihomo_proxy_type_semantics(sink: _Sink, proxy: dict, ptype: str,
         if cipher.startswith("2022-blake3"):
             password = proxy.get("password")
             need = 16 if "aes-128" in cipher else 32
-            ok = False
-            if isinstance(password, str):
-                # multi-user keys are colon-separated; check the last part
-                candidate = password.split(":")[-1]
-                try:
-                    import base64 as _b64
-                    ok = len(_b64.b64decode(candidate, validate=False)) == need
-                except Exception:  # noqa: BLE001
-                    ok = False
-            if password and not ok:
+            # Kernel-measured (1.19.35, ss2022_literal): every
+            # colon-chain part must be a strict padded-base64 key
+            # of the exact length (aes only); a bad key refuses
+            # the whole config test, so this is an error.
+            from .ss2022_literal import client_chain_ok
+            if password and not client_chain_ok(cipher, password):
                 _add(sink, "mihomo/proxy-ss-2022-key-length",
                      f"{path}.password",
                      f"{label} cipher {cipher} needs a {need}-byte key.")
@@ -3899,6 +3895,33 @@ def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
                 _add(sink,
                      "mihomo/listener-hysteria2-obfs-password-unused",
                      f"{path}.obfs-password", f"{label}.")
+        if ltype == "shadowsocks":
+            # Kernel-measured (1.19.35, ss2022_literal): no
+            # credential refuses the start; a bad 2022 key in
+            # users/password is load-lazy and can never
+            # authenticate (warn).
+            users_map = listener.get("users") \
+                if isinstance(listener.get("users"), dict) else {}
+            if not users_map and not listener.get("password"):
+                _add(sink, "mihomo/listener-ss-no-credential", path,
+                     f"{label} has no users and no password.")
+            cipher = str(listener.get("cipher", "")).lower()
+            if cipher.startswith("2022-blake3"):
+                from .ss2022_literal import server_single_state
+                spots = [(listener.get("password"),
+                          f"{path}.password")]
+                spots += [(v, f"{path}.users")
+                          for v in users_map.values()]
+                for pw, spot in spots:
+                    if server_single_state(
+                            cipher, pw,
+                            allow_oversize=False) == "bad":
+                        _add(sink,
+                             "mihomo/listener-ss-2022-key-length",
+                             spot,
+                             f"{label} cipher {cipher} key is "
+                             "not a valid pre-shared key.")
+                        break
         if ltype == "sudoku":
             pmin, pmax = (listener.get("padding-min"),
                           listener.get("padding-max"))

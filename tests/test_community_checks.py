@@ -78,6 +78,28 @@ TRIGGERS = {
          "server_port": 8388, "method": "2022-blake3-aes-128-gcm",
          "password": "not-a-16-byte-key"},
         SB_BASE["outbounds"][1]]), "sing-box"),
+    "inbound/shadowsocks-2022-psk-required": (sb(inbounds=[
+        {"type": "shadowsocks", "listen": "127.0.0.1",
+          "listen_port": 8388, "method": "2022-blake3-aes-128-gcm",
+          "users": [{"name": "u", "password": "AAAAAAAAAAAAAAAAAAAAAA=="}]}]),
+        "sing-box"),
+    "inbound/shadowsocks-2022-chacha-multi-user": (sb(inbounds=[
+        {"type": "shadowsocks", "listen": "127.0.0.1",
+          "listen_port": 8388,
+          "method": "2022-blake3-chacha20-poly1305",
+          "password": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "users": [{"name": "u", "password": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}]}]),
+        "sing-box"),
+    "inbound/shadowsocks-2022-key-oversize": (sb(inbounds=[
+        {"type": "shadowsocks", "listen": "127.0.0.1",
+          "listen_port": 8388, "method": "2022-blake3-aes-128-gcm",
+          "password": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}]), "sing-box"),
+    "inbound/managed-users-unsupported": (sb(inbounds=[
+        {"type": "shadowsocks", "listen": "127.0.0.1",
+          "listen_port": 8388, "method": "2022-blake3-aes-128-gcm",
+          "managed": True, "password": "AAAAAAAAAAAAAAAAAAAAAA==",
+          "users": [{"name": "u", "password": "AAAAAAAAAAAAAAAAAAAAAA=="}]}]),
+        "sing-box"),
     "dns/bootstrap-detour-loop": (sb(
         outbounds=[dict(SB_BASE["outbounds"][0],
                         server="proxy.example.com"),
