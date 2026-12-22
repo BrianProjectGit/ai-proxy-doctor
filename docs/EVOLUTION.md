@@ -1,7 +1,20 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.71.0 更新）：
-> 实际版本 v0.71.0，1,136 测试，注册表 3,439。v0.71.0 做
+> 状态（2026-12-21 v0.72.0 更新）：
+> 实际版本 v0.72.0，1,148 测试，注册表 3,441。v0.72.0 做
+> MAC/UUID 字面量文法审计（字面量轨延续，跨三核心，内核实测）：
+> sing-box TUN MAC 加载解析（Go ParseMAC + 裸十六进制，
+> 连字符/点分/EUI-64 合法、首尾空格拒绝启动），此前冒号-only
+> 且 strip、双向皆错；route source_mac/wifi_bssid 与 mihomo
+> TUN MAC 为 load-lazy（mihomo 此前未检查，新增两个 warn 码）。
+> UUID 三方言：sing-box TUIC 加载解析（google/uuid：标准形/
+> 裸 32 位/花括号/urn:uuid:）；Xray id 加载解析（1-30 字节
+> 任意串 hash、31-36 字节须 32 位十六进制且连字符只在段
+> 边界，此前放行至 64 字符 strip 后、漏报拒绝启动的配置）；
+> load-lazy 面（sing-box VLESS/VMess、mihomo proxy uuid、
+> Xray TUN guid）只认无歧义编码且不 strip。生成器接受并
+> 规范化裸/花括号/urn UUID。计划调整：无（按既定字面量轨
+> 候选推进，MAC/UUID load-lazy 面已清）。v0.71.0 做
 > 正则字面量文法审计（字面量轨延续，跨三核心）：sing-box/Xray
 > 用 Go RE2、mihomo 用 .NET 风格引擎，此前全部用 Python re
 > 验证、双向皆错（RE2 拒绝的前瞻/反向引用/占有量词放行，

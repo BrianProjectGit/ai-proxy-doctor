@@ -1421,7 +1421,7 @@ FIELD_SPECS += [
      "TUN name must be a string", "TUN name 必须是字符串"),
     ("in-tun", "desc", "tun-desc-type", E, "str", {"good": "xray tun"},
      "TUN desc must be a string", "TUN desc 必须是字符串"),
-    ("in-tun", "guid", "tun-guid-invalid", E, "uuid",
+    ("in-tun", "guid", "tun-guid-invalid", E, "guid",
      {"good": "11111111-2222-4333-8444-555555555555"},
      "TUN guid is not a UUID", "TUN guid 不是 UUID"),
     ("in-tun", "mtu", "tun-mtu-out-of-range", E, "intrange",
@@ -3466,7 +3466,8 @@ BAD_VALUES: dict[str, Any] = {
     "strmap": ["nope"], "ip": "999.999.999.999", "cidr": "not-a-cidr",
     "cidrlist": ["not-a-cidr"], "iplist": ["999.999.0.0/16"],
     "hostport": "example.com:notaport", "listen": "999.999.999.999",
-    "sendthrough": "not-an-ip", "uuid": "not-a-uuid", "uuidish": "",
+    "sendthrough": "not-an-ip", "uuid": "x" * 40, "uuidish": "x" * 40,
+    "guid": "not-a-guid",
     "shortid": "abc", "shortidlist": ["abc"], "key32": "not-a-key",
     "url": "not a url", "path": "no-slash", "weak": "123456",
     "duration": "soon", "version3": "1.2", "hex64list": "xyz",
@@ -3643,13 +3644,18 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
     if kind == "sendthrough":
         return v in ("origin", "srcip") or _valid("ip", v, {}) or \
             _valid("cidr", v, {})
-    if kind == "uuid":
-        return isinstance(v, str) and bool(re.fullmatch(
-            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
-            r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", v.strip()))
-    if kind == "uuidish":
-        # VLESS ids may be arbitrary short strings (docs), not only UUIDs.
-        return isinstance(v, str) and 0 < len(v.strip()) <= 64
+    if kind in ("uuid", "uuidish"):
+        # kernel-measured (Xray 26.11.9, v0.72.0): ids parse at
+        # load; 1-30 bytes arbitrary (hashed), 31-36 bytes must
+        # carry 32 hex digits with dashes only before each
+        # 4-hex group. Braces/urn/padding refuse the start.
+        from .mac_uuid_literal import parse_uuid_literal
+        return parse_uuid_literal(v, "xray")
+    if kind == "guid":
+        # kernel-measured (Xray 26.11.9, v0.72.0): TUN guid is
+        # load-lazy (any string loads); shape check only.
+        from .mac_uuid_literal import parse_uuid_literal
+        return parse_uuid_literal(v, "shape")
     if kind == "shortid":
         return isinstance(v, str) and len(v) <= 16 and \
             len(v) % 2 == 0 and bool(re.fullmatch(r"[0-9a-fA-F]*", v))
@@ -4333,11 +4339,11 @@ _KIND_TEXT = {
               "Generate a fresh key with the Xray command for this protocol and paste it whole.",
               "{field} 不是 32 字节 base64 密钥（43-44 个字符），复制少了或用了占位值会被拒绝。",
               "用 Xray 对应命令重新生成密钥，完整复制过来。"),
-    "uuid": ("{field} is not a UUID, so authentication against the other side will fail.",
+    "uuid": ("{field} is not a UUID Xray can parse (canonical, bare 32 hex, or a short string up to 30 bytes), so Xray refuses to start or authentication against the other side will fail.",
              "Generate one with `xray uuid` and use the same value on both sides.",
              "{field} 不是 UUID，和对端鉴权会失败。",
              "用 `xray uuid` 生成一个，两边填一样的。"),
-    "uuidish": ("{field} is missing or malformed, so authentication against the other side will fail.",
+    "uuidish": ("{field} is missing or not a UUID Xray can parse (canonical, bare 32 hex, or a short string up to 30 bytes), so Xray refuses to start or authentication will fail.",
                 "Use a UUID from `xray uuid`, identical on both sides.",
                 "{field} 缺失或格式不对，和对端鉴权会失败。",
                 "用 `xray uuid` 生成 UUID，两边填一样的。"),

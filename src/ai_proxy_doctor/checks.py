@@ -1045,6 +1045,21 @@ def _check_outbound_safety(ctx: _Context, outbounds: list[dict[str, Any]]) -> No
 _UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
+
+
+def _uuid_shape_ok(v):
+    # kernel-measured (v0.72.0): sing-box VLESS/VMess uuid is
+    # load-lazy; canonical/bare/braces/urn encodings accepted,
+    # padding and other shapes reported (cannot match peer).
+    from .mac_uuid_literal import parse_uuid_literal
+    return parse_uuid_literal(v, "shape")
+
+
+def _uuid_google_ok(v):
+    # kernel-measured (sing-box 1.14.10, v0.72.0): TUIC uuid is
+    # parsed at load (google/uuid grammar).
+    from .mac_uuid_literal import parse_uuid_literal
+    return parse_uuid_literal(v, "google")
 _PROXY_TYPES = {
     "vless", "vmess", "trojan", "shadowsocks", "hysteria", "hysteria2",
     "tuic", "socks", "http", "ssh", "shadowtls", "anytls",
@@ -1220,7 +1235,7 @@ def _check_outbounds_v2(ctx, cfg, outbounds, endpoints, route, dns) -> None:
                 ctx.add(Severity.ERROR, "outbound/uuid-missing",
                         f"Outbound '{tag}' ({otype}) has no uuid.",
                         path=f"{path}.uuid")
-            elif not _UUID_RE.match(str(uuid)):
+            elif not _uuid_shape_ok(uuid):
                 ctx.add(Severity.ERROR, "outbound/uuid-malformed",
                         f"Outbound '{tag}' uuid is not a valid UUID "
                         f"({len(str(uuid))} chars); "
@@ -2304,8 +2319,13 @@ def _cidr_ok(v):
 
 
 def _mac_ok(v):
-    return bool(re.fullmatch(
-        r"[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}", str(v).strip()))
+    # kernel-measured (sing-box 1.14.10, v0.72.0): TUN MAC lists
+    # parse at load (Go net.ParseMAC + bare hex: colon/hyphen
+    # 6/8 groups, dot 3/4 groups, bare 12/16 hex; whitespace
+    # refuses the start). Route source_mac_address/wifi_bssid
+    # are load-lazy; same grammar, malformed entries never match.
+    from .mac_uuid_literal import parse_mac_literal
+    return parse_mac_literal(v)
 
 
 def _b64_32(v):
@@ -2652,9 +2672,11 @@ def _deep_outbounds(ctx, outbounds, S):
                 ctx.add(Severity.ERROR, "outbound/uuid-missing",
                         f"TUIC outbound '{ob.get('tag', i)}' has no uuid.",
                         path=f"{p}.uuid")
-            elif not _UUID_RE.match(str(uuid)):
+            elif not _uuid_google_ok(uuid):
                 ctx.add(Severity.ERROR, "outbound/uuid-malformed",
-                        "TUIC outbound uuid is not a valid UUID.",
+                        "TUIC outbound uuid is not a valid UUID; "
+                        "sing-box parses it at load and refuses "
+                        "to start.",
                         path=f"{p}.uuid")
         # shadowsocks
         if t == "shadowsocks":
@@ -2916,7 +2938,9 @@ def _deep_inbounds(ctx, inbounds, S):
                 names.append(name)
             uuid = user.get("uuid")
             if t in ("vmess", "vless", "tuic"):
-                if uuid and not _UUID_RE.match(str(uuid)):
+                uuid_ok = (_uuid_google_ok if t == "tuic"
+                           else _uuid_shape_ok)
+                if uuid and not uuid_ok(uuid):
                     _deep_add(ctx, "inbound/user-uuid-malformed",
                               f"{up}.uuid", value=uuid)
                 elif not uuid:

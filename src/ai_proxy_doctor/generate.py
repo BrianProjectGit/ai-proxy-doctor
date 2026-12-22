@@ -215,9 +215,14 @@ def _check_uuid(kind: str, value: str) -> str:
     value = (value or "").strip()
     if not value:
         raise _fail(kind, "missing uuid")
-    if not _UUID_RE.match(value):
+    # kernel-measured (v0.72.0): bare 32 hex, {braces} and
+    # urn:uuid: encodings parse in the kernels; normalize them
+    # to canonical instead of refusing the node.
+    from .mac_uuid_literal import parse_uuid_literal
+    if not parse_uuid_literal(value, "google"):
         raise _fail(kind, "uuid is not a valid UUID (8-4-4-4-12 hex)")
-    return value.lower()
+    import uuid as _uuid
+    return str(_uuid.UUID(value))
 
 
 def _split_host_port(kind: str, hostport: str,

@@ -135,6 +135,7 @@ FORMAT_EN = {
     "hijack": "any:53 or tcp://any:53 style",
     "regex": "a valid regular expression",
     "uuid": "a UUID like 11111111-2222-3333-4444-555555555555",
+    "mac": "a MAC address like aa:bb:cc:dd:ee:ff (hyphen/dot/bare hex also parse)",
     "domain": "a domain name like example.com",
     "wgkey": "a 44-character base64 WireGuard key ending in =",
     "fingerprint": "a SHA-256 certificate fingerprint (64 hex characters)",
@@ -157,6 +158,7 @@ FORMAT_ZH = {
     "hijack": "any:53 或 tcp://any:53 这样的写法",
     "regex": "合法的正则表达式",
     "uuid": "UUID，比如 11111111-2222-3333-4444-555555555555",
+    "mac": "MAC 地址，比如 aa:bb:cc:dd:ee:ff（连字符/点分/裸十六进制也能解析）",
     "domain": "域名，比如 example.com",
     "wgkey": "44 字符、以 = 结尾的 base64 WireGuard 密钥",
     "fingerprint": "SHA-256 证书指纹（64 个十六进制字符）",
@@ -598,8 +600,15 @@ SPECS += [
     F("tun", "route-address", "list_str", fmt="cidr"),
     F("tun", "route-exclude-address", "list_str", fmt="cidr"),
     F("tun", "exclude-uid-range", "list_str"),
-    F("tun", "include-mac-address", "list_str"),
-    F("tun", "exclude-mac-address", "list_str"),
+    # kernel-measured (mihomo 1.19.35, v0.72.0): TUN MAC lists
+    # are load-lazy (garbage loads, silently never matches), so
+    # malformed entries are warn, not error.
+    F("tun", "include-mac-address", "list_str", fmt="mac",
+      format_severity="warn",
+      example="tun:\n  include-mac-address:\n    - aa:bb:cc:dd:ee:ff"),
+    F("tun", "exclude-mac-address", "list_str", fmt="mac",
+      format_severity="warn",
+      example="tun:\n  exclude-mac-address:\n    - aa:bb:cc:dd:ee:ff"),
     F("tun", "include-android-user", "list"),
     F("tun", "exclude-android-user", "list"),
     # ---- proxy common / TLS documented additions ----------------------- #

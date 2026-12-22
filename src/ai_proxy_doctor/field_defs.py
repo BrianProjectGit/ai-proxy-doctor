@@ -566,9 +566,11 @@ DEFS += [
          severity="error"),
     note("inbound/user-uuid-malformed", "A user UUID is malformed",
          "有用户的 UUID 格式不对",
-         "A user uuid is not a valid UUID; that user will be "
-         "rejected.",
-         "有用户的 uuid 不是合法 UUID，这个用户会被拒绝。",
+         "A user uuid is not a valid UUID (canonical, bare 32 hex, "
+         "braces or urn:uuid: forms parse; padding does not); TUIC "
+         "parses it at load and refuses to start, other protocols "
+         "reject that user.",
+         "有用户的 uuid 不是合法 UUID（标准形、裸 32 位十六进制、花括号或 urn:uuid: 形都能解析，首尾空格不行）；TUIC 加载时解析、写错拒绝启动，其他协议会拒绝这个用户。",
          "Generate a UUID (sing-box generate uuid) and copy it exactly.",
          "生成一个 UUID（sing-box generate uuid）并原样复制。",
          '"uuid": "123e4567-e89b-12d3-a456-426614174000"', severity="error"),
@@ -1401,12 +1403,14 @@ DEFS += [
          "只在这些平台的配置里保留。",
          '"network_type": ["wifi"]', severity="info"),
     invalid("route/wifi-bssid-invalid", "wifi_bssid",
-            "a MAC address like aa:bb:cc:dd:ee:ff",
-            "像 aa:bb:cc:dd:ee:ff 这样的 MAC 地址",
+            "a MAC address like aa:bb:cc:dd:ee:ff (hyphen/dot/bare "
+            "hex forms also parse; padding does not)",
+            "像 aa:bb:cc:dd:ee:ff 这样的 MAC 地址（连字符/点分/裸十六进制也能解析，首尾空格不行）",
             '"wifi_bssid": ["aa:bb:cc:dd:ee:ff"]'),
     invalid("route/source-mac-invalid", "source_mac_address",
-            "MAC addresses like aa:bb:cc:dd:ee:ff",
-            "像 aa:bb:cc:dd:ee:ff 这样的 MAC 地址",
+            "MAC addresses like aa:bb:cc:dd:ee:ff (hyphen/dot/bare "
+            "hex forms also parse; padding does not)",
+            "像 aa:bb:cc:dd:ee:ff 这样的 MAC 地址（连字符/点分/裸十六进制也能解析，首尾空格不行）",
             '"source_mac_address": ["aa:bb:cc:dd:ee:ff"]'),
     useless("route/rule-set-match-source-without-rule-set",
             "rule_set_ip_cidr_match_source",
@@ -2068,8 +2072,9 @@ DEFS += [
         "Hysteria2 obfs", "password", "password（混淆密码）",
         '"obfs": { "type": "salamander", "password": "secret" }'),
     invalid("inbound/tun-mac-invalid", "TUN MAC address",
-            "a MAC like \"aa:bb:cc:dd:ee:ff\"",
-            "像 \"aa:bb:cc:dd:ee:ff\" 这样的 MAC 地址",
+            "a MAC like \"aa:bb:cc:dd:ee:ff\" (hyphen/dot/bare hex "
+            "and EUI-64 also parse at load; padding refuses start)",
+            "像 \"aa:bb:cc:dd:ee:ff\" 这样的 MAC 地址（连字符/点分/裸十六进制和 EUI-64 加载时也能解析，首尾空格会拒绝启动）",
             '"include_mac_address": ["aa:bb:cc:dd:ee:ff"]'),
     invalid("tls/reality-private-key-malformed", "Reality private_key",
             "a 43-character base64url X25519 key",

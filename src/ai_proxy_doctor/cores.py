@@ -1576,6 +1576,17 @@ def _type_name(value: Any) -> str:
 
 
 def _format_ok(fmt: str, value: Any) -> bool:
+    if fmt in ("mac", "uuid"):
+        # kernel-measured (v0.72.0): MAC/UUID literals are never
+        # stripped by the kernels; padding is malformed. Empty
+        # means unset; required checks handle absence.
+        if isinstance(value, str) and not value:
+            return True
+        from .mac_uuid_literal import (parse_mac_literal,
+                                       parse_uuid_literal)
+        if fmt == "mac":
+            return parse_mac_literal(value)
+        return parse_uuid_literal(value, "shape")
     s = str(value).strip()
     if not s:
         return True  # empty means unset; required checks handle absence
@@ -4017,7 +4028,7 @@ def _valid_uuid(value: Any) -> bool:
     if not isinstance(value, str):
         return False
     try:
-        _uuid.UUID(value.strip())
+        _uuid.UUID(value)
         return True
     except (ValueError, AttributeError):
         return False

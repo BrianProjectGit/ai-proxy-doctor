@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-21
+
+### Fixed: MAC / UUID literal grammar aligned with each kernel
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test`, mihomo 1.19.35 `-t`). sing-box TUN
+  `include_mac_address`/`exclude_mac_address` parse at load
+  (Go `net.ParseMAC` plus bare hex: colon/hyphen 6 or 8 groups,
+  dot 3 or 4 groups, bare 12/16 hex; surrounding whitespace
+  refuses the start). The doctor validated colon-only after
+  stripping, reporting loadable hyphen/dot/bare/EUI-64 forms as
+  errors and missing the padded form. Route
+  `source_mac_address`/`wifi_bssid` and mihomo TUN
+  `include-mac-address`/`exclude-mac-address` are load-lazy
+  (garbage loads, silently never matches); mihomo's two fields
+  were unchecked and now report as warn
+  (`mihomo/tun-include-mac-address-invalid`,
+  `mihomo/tun-exclude-mac-address-invalid`); registry
+  3,439 -> 3,441.
+- UUIDs split into three measured dialects in one shared
+  validator (`mac_uuid_literal.py`). sing-box TUIC (outbound
+  and inbound users) parses at load with google/uuid grammar:
+  canonical, bare 32 hex, `{canonical}` and
+  `urn:uuid:canonical` load, padding refuses the start. Xray
+  VLESS/VMess ids parse at load with their own grammar: any
+  1-30 byte string loads (hashed), 31-36 bytes must carry 32
+  hex digits with dashes only at canonical segment boundaries;
+  the doctor previously accepted up to 64 stripped characters,
+  missing configs that refuse to start, and rejected bare-32
+  and short hashed ids that load. Load-lazy surfaces
+  (sing-box VLESS/VMess uuid, mihomo proxy uuid, Xray TUN
+  guid) accept the unambiguous encodings and no longer strip
+  padding. The generator accepts and normalizes
+  bare/braces/urn UUIDs from share links. 1,148 tests.
+
 ## [0.71.0] - 2026-12-21
 
 ### Fixed: regex literal grammar aligned with each kernel engine
