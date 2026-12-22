@@ -3341,6 +3341,30 @@ CROSS_CATALOG += [
      "echConfigList 应是 base64 的 ECHConfigList，或 name+udp://8.8.8.8、name+https://dns.example/dns-query 这样的 DNS 查询形式。Xray 加载时不校验它，这个值要等出站拨号时才失败，ECH 会悄悄不生效。",
      "粘贴服务器发布的 base64 ECHConfigList，或改用 name+udp:// / name+https:// 查询形式。",
      '"tlsSettings": { "echConfigList": "<base64 ECHConfigList>" }'),
+    ("certificate-not-pem", W,
+     "Inline certificate is not a usable CERTIFICATE PEM block",
+     "内联证书不是可用的 CERTIFICATE PEM 块",
+     "certificates[].certificate should hold PEM lines of a CERTIFICATE block. Xray does not validate it at load: garbage, bare base64 or the private key pasted here starts fine, then fails every TLS handshake (no peer certificate).",
+     "Paste the whole -----BEGIN CERTIFICATE----- PEM block as a list of lines, or use certificateFile.",
+     "certificates[].certificate 应是 CERTIFICATE 块的 PEM 行。Xray 加载时不校验：乱码、裸 base64 或把私钥粘到这里都能启动，然后每次 TLS 握手都失败（没有对端证书）。",
+     "把完整的 -----BEGIN CERTIFICATE----- PEM 块按行粘贴成列表，或改用 certificateFile。",
+     '"certificates": [{ "certificateFile": "cert.pem", "keyFile": "key.pem" }]'),
+    ("key-not-pem", W,
+     "Inline key is not a usable private-key PEM block",
+     "内联私钥不是可用的私钥 PEM 块",
+     "certificates[].key should hold PEM lines of an unencrypted PRIVATE KEY / RSA PRIVATE KEY / EC PRIVATE KEY block. Xray does not validate it at load: garbage, the certificate pasted here or an ENCRYPTED PRIVATE KEY block starts fine, then fails every TLS handshake.",
+     "Paste the whole unencrypted private-key PEM block as a list of lines, or use keyFile.",
+     "certificates[].key 应是未加密的 PRIVATE KEY / RSA PRIVATE KEY / EC PRIVATE KEY 块的 PEM 行。Xray 加载时不校验：乱码、把证书粘到这里或 ENCRYPTED PRIVATE KEY 块都能启动，然后每次 TLS 握手都失败。",
+     "把完整的未加密私钥 PEM 块按行粘贴成列表，或改用 keyFile。",
+     '"certificates": [{ "certificateFile": "cert.pem", "keyFile": "key.pem" }]'),
+    ("cert-key-type-mismatch", W,
+     "Certificate and key types cannot match",
+     "证书和私钥类型不可能配对",
+     "The certificate public key and the private key are different algorithm families (for example an RSA certificate with an EC key). Xray does not validate the pair at load, so it starts fine and fails every TLS handshake.",
+     "Use the key generated together with this certificate, or reissue the certificate for this key.",
+     "证书公钥和私钥是不同的算法族（例如 RSA 证书配 EC 私钥）。Xray 加载时不校验这对材料，能启动，但每次 TLS 握手都失败。",
+     "用和这张证书一起生成的私钥，或为这把私钥重新签发证书。",
+     '"certificates": [{ "certificateFile": "cert.pem", "keyFile": "key.pem" }]'),
     ("masque-inbound-client-fields-ignored", W,
      "Client-only masqueSettings fields on an inbound",
      "客户端专属 masqueSettings 字段写在入站上",
@@ -5411,7 +5435,7 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         if side == "in" and not certs:
             sink.cross("tls-no-certificates-inbound",
                        f"{spath}.tlsSettings")
-        for cert in certs:
+        for ci, cert in enumerate(certs):
             has_files = bool(cert.get("certificateFile")
                              and cert.get("keyFile"))
             has_inline = bool(cert.get("certificate")
@@ -5419,6 +5443,23 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
             if not (has_files or has_inline):
                 sink.cross("tls-cert-incomplete",
                            f"{spath}.tlsSettings.certificates")
+            # Inline PEM literal grammar, kernel-measured
+            # (v0.76.0, see pem_literal.py): load-lazy, garbage
+            # starts then fails every handshake (warning).
+            from .pem_literal import (certificate_ok, key_ok,
+                                      pair_type_mismatch)
+            cpath = f"{spath}.tlsSettings.certificates[{ci}]"
+            if cert.get("certificate") not in (None, [], "") \
+                    and not certificate_ok(cert.get("certificate")):
+                sink.cross("certificate-not-pem",
+                           f"{cpath}.certificate")
+            if cert.get("key") not in (None, [], "") \
+                    and not key_ok(cert.get("key")):
+                sink.cross("key-not-pem", f"{cpath}.key")
+            if cert.get("certificate") and cert.get("key") \
+                    and pair_type_mismatch(cert.get("certificate"),
+                                           cert.get("key")):
+                sink.cross("cert-key-type-mismatch", cpath)
         min_v, max_v = tls.get("minVersion"), tls.get("maxVersion")
         if isinstance(min_v, str) and isinstance(max_v, str) \
                 and min_v > max_v:

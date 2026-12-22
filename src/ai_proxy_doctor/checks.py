@@ -3173,8 +3173,10 @@ def _deep_tls(ctx, tls, p, is_server, S):
         _deep_add(ctx, "tls/key-conflict", p)
     if tls.get("client_certificate") and tls.get("client_certificate_path"):
         _deep_add(ctx, "tls/client-cert-conflict", p)
-    has_cert = bool(tls.get("certificate") or tls.get("certificate_path"))
-    has_key = bool(tls.get("key") or tls.get("key_path"))
+    has_cert = tls.get("certificate") not in (None, []) \
+        or bool(tls.get("certificate_path"))
+    has_key = tls.get("key") not in (None, []) \
+        or bool(tls.get("key_path"))
     if is_server and tls.get("enabled") is True and has_cert and not has_key:
         _deep_add(ctx, "tls/cert-without-key", p)
     if is_server and tls.get("enabled") is True and has_key and not has_cert:
@@ -3182,6 +3184,47 @@ def _deep_tls(ctx, tls, p, is_server, S):
     if (tls.get("client_certificate") or tls.get("client_certificate_path")) \
             and not (tls.get("client_key") or tls.get("client_key_path")):
         _deep_add(ctx, "tls/client-cert-without-key", p)
+    # Certificate/key PEM literal grammar, kernel-measured
+    # (v0.76.0, see pem_literal.py): sing-box parses eagerly
+    # and refuses the start on unusable PEM; key fields on the
+    # wrong side are strict-decode unknown fields.
+    from .pem_literal import (certificate_ok, key_ok,
+                              pair_type_mismatch)
+    for field in (("client_key", "client_key_path") if is_server
+                  else ("key", "key_path")):
+        if field in tls:
+            _deep_add(ctx, "tls/key-field-wrong-side",
+                      f"{p}.{field}", field=field)
+    if tls.get("enabled") is True:
+        def _present(v):
+            return v is not None and v != []
+        cert_v, key_v = tls.get("certificate"), tls.get("key")
+        if is_server and _present(cert_v) \
+                and not certificate_ok(cert_v):
+            _deep_add(ctx, "tls/certificate-not-pem",
+                      f"{p}.certificate")
+        if not is_server and cert_v not in (None, "", []) \
+                and not certificate_ok(cert_v, pool=True):
+            _deep_add(ctx, "tls/certificate-not-pem",
+                      f"{p}.certificate")
+        if is_server and _present(key_v) and not key_ok(key_v):
+            _deep_add(ctx, "tls/key-not-pem", f"{p}.key")
+        if is_server and _present(cert_v) and _present(key_v) \
+                and pair_type_mismatch(cert_v, key_v):
+            _deep_add(ctx, "tls/cert-key-type-mismatch", p)
+        cc_v = tls.get("client_certificate")
+        if cc_v not in (None, "", []) and not certificate_ok(
+                cc_v, pool=is_server):
+            _deep_add(ctx, "tls/certificate-not-pem",
+                      f"{p}.client_certificate")
+        if not is_server:
+            ck_v = tls.get("client_key")
+            if _present(ck_v) and not key_ok(ck_v):
+                _deep_add(ctx, "tls/key-not-pem",
+                          f"{p}.client_key")
+            if _present(cc_v) and _present(ck_v) \
+                    and pair_type_mismatch(cc_v, ck_v):
+                _deep_add(ctx, "tls/cert-key-type-mismatch", p)
     utls = tls.get("utls") if isinstance(tls.get("utls"), dict) else {}
     if utls.get("fingerprint") and str(utls["fingerprint"]) \
             not in _UTLS:

@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-22
+
+### Fixed: TLS certificate/key PEM literal grammar aligned with each kernel
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test` plus a live handshake, mihomo 1.19.35 `-t` plus
+  live listener/controller handshakes). The audit previously
+  accepted any string in these fields on every core. One
+  shared validator (`pem_literal.py`) now carries the measured
+  dialects; only structure is checked (PEM type plus a
+  well-formed DER SEQUENCE), never dates or trust chains.
+- sing-box parses eagerly: inline `certificate` / `key` /
+  `client_certificate` / `client_key` with no usable PEM
+  block (bare base64, a file path pasted as the value, the
+  certificate and key pasted into each other's fields, an
+  `ENCRYPTED PRIVATE KEY` block, a truncated DER body, an
+  empty server string) refuse the start (new errors
+  `tls/certificate-not-pem`, `tls/key-not-pem`). Chains and
+  CA pools load as the kernel loads them (a pool needs one
+  usable certificate; a server chain parses every block).
+  A pair whose key type cannot match the certificate public
+  key (RSA certificate, EC key) refuses it too (new error
+  `tls/cert-key-type-mismatch`); `key`/`key_path` on a client
+  and `client_key`/`client_key_path` on a server are
+  strict-decode unknown fields (new error
+  `tls/key-field-wrong-side`, even when TLS is disabled).
+- Xray inline `certificates[].certificate`/`key` and mihomo
+  `certificate`/`private-key` (listeners, top-level `tls`,
+  plus `ca-str`, `tls.custom-certifactes` entries and
+  listener `client-auth-cert`) hold PEM content, not paths,
+  and are load-lazy: garbage, a swapped pair or a path pasted
+  as the value starts fine, then fails every TLS handshake
+  (new warnings `xray/certificate-not-pem`,
+  `xray/key-not-pem`, `xray/cert-key-type-mismatch`,
+  `mihomo/certificate-not-pem`, `mihomo/private-key-not-pem`,
+  `mihomo/cert-key-type-mismatch`).
+- Registry 3,459 -> 3,469. 1,220 tests.
+
 ## [0.75.0] - 2026-12-22
 
 ### Fixed: ECH config/key literal grammar aligned with each kernel

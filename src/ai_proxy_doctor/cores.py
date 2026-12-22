@@ -2079,6 +2079,31 @@ def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
     tls = _dict_or_none(cfg.get("tls"))
     if tls and bool(tls.get("certificate")) != bool(tls.get("private-key")):
         _add(sink, "mihomo/tls-cert-key-incomplete", "tls")
+    if tls:
+        # Certificate/key PEM literal grammar, kernel-measured
+        # (v0.76.0, see pem_literal.py): content, not a path;
+        # load-lazy, garbage/path values fail every handshake.
+        from .pem_literal import (certificate_ok, key_ok,
+                                  pair_type_mismatch)
+        if tls.get("certificate") not in (None, "") \
+                and not certificate_ok(tls.get("certificate")):
+            _add(sink, "mihomo/certificate-not-pem",
+                 "tls.certificate")
+        if tls.get("private-key") not in (None, "") \
+                and not key_ok(tls.get("private-key")):
+            _add(sink, "mihomo/private-key-not-pem",
+                 "tls.private-key")
+        if tls.get("certificate") and tls.get("private-key") \
+                and pair_type_mismatch(tls.get("certificate"),
+                                       tls.get("private-key")):
+            _add(sink, "mihomo/cert-key-type-mismatch", "tls")
+        _custom = tls.get("custom-certifactes")
+        if isinstance(_custom, list):
+            for _ci, _entry in enumerate(_custom):
+                if _entry not in (None, "") \
+                        and not certificate_ok(_entry, pool=True):
+                    _add(sink, "mihomo/certificate-not-pem",
+                         f"tls.custom-certifactes[{_ci}]")
     if tls is not None and tls.get("ech-key") not in (None, ""):
         from .ech_literal import pem_block_ok as _ech_pem
         if not _ech_pem(tls.get("ech-key"), "ECH KEYS"):
@@ -2813,6 +2838,11 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                 if _cfg not in (None, "") and not _ech_b64(_cfg):
                     _add(sink, "mihomo/proxy-ech-config-not-base64",
                          f"{_opath}.config", f"{label}.")
+        if proxy.get("ca-str") not in (None, ""):
+            from .pem_literal import certificate_ok as _ca_ok
+            if not _ca_ok(proxy.get("ca-str"), pool=True):
+                _add(sink, "mihomo/certificate-not-pem",
+                     f"{path}.ca-str", f"{label}.")
         _mihomo_tlsmirror(sink, proxy, ptype, path, label)
         _mihomo_amnezia(sink, proxy, path, label)
         _mihomo_proxy_type_semantics(sink, proxy, ptype, path, label)
@@ -3896,6 +3926,28 @@ def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
                 listener.get("private-key")):
             _add(sink, "mihomo/listener-cert-key-incomplete", path,
                  f"{label}.")
+        from .pem_literal import (certificate_ok as _cert_ok,
+                                  key_ok as _key_ok,
+                                  pair_type_mismatch as _pair_mm)
+        if listener.get("certificate") not in (None, "") \
+                and not _cert_ok(listener.get("certificate")):
+            _add(sink, "mihomo/certificate-not-pem",
+                 f"{path}.certificate", f"{label}.")
+        if listener.get("private-key") not in (None, "") \
+                and not _key_ok(listener.get("private-key")):
+            _add(sink, "mihomo/private-key-not-pem",
+                 f"{path}.private-key", f"{label}.")
+        if listener.get("certificate") \
+                and listener.get("private-key") \
+                and _pair_mm(listener.get("certificate"),
+                             listener.get("private-key")):
+            _add(sink, "mihomo/cert-key-type-mismatch", path,
+                 f"{label}.")
+        if listener.get("client-auth-cert") not in (None, "") \
+                and not _cert_ok(listener.get("client-auth-cert"),
+                                 pool=True):
+            _add(sink, "mihomo/certificate-not-pem",
+                 f"{path}.client-auth-cert", f"{label}.")
         users = listener.get("users")
         if users is not None and not isinstance(users, (list, dict)):
             _add(sink, "mihomo/listener-users-type", f"{path}.users",

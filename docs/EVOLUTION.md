@@ -1,7 +1,22 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.75.0 更新）：
-> 实际版本 v0.75.0，1,202 测试，注册表 3,459。v0.75.0 做
+> 状态（2026-12-22 v0.76.0 更新）：
+> 实际版本 v0.76.0，1,220 测试，注册表 3,469。v0.76.0 做
+> TLS 证书/私钥 PEM 字面量文法审计（字面量轨延续，跨三核心，
+> 内核实测 sing-box check 急切解析 + Xray/mihomo load-lazy
+> 活握手）：sing-box 内联 certificate/key/client_certificate/
+> client_key 无可用 PEM 块（裸 base64、路径当值、证书私钥互
+> 粘、ENCRYPTED PRIVATE KEY、截断 DER）拒启动（新 error
+> tls/certificate-not-pem、tls/key-not-pem），证书私钥算法族
+> 不配对拒启动（tls/cert-key-type-mismatch），key 字段写错边
+> 严格解码拒启动（tls/key-field-wrong-side）；Xray 内联
+> certificates 与 mihomo certificate/private-key（listener、
+> 顶层 tls、ca-str、custom-certifactes、client-auth-cert）
+> 为 load-lazy，乱码/路径当值能启动但每次握手失败，降 warn
+> （各三新码）。此前三核心任意字符串全部放行。计划调整：无
+> （字面量轨未饱和；下一候选 sing-box TLS 写错边字段全集、
+> 外部挖掘待强证据项、1.15 ikev2/masque/tailcat 语义）。
+> v0.75.0 做
 > ECH config/key 字面量文法审计（字面量轨延续，跨三核心，内核
 > 实测 sing-box/Xray/mihomo + load-lazy 面 start-or-refuse）：
 > sing-box 客户端 ech.config/服务端 ech.key 必须是单个 PEM 块

@@ -410,6 +410,13 @@ CASES.update({
         TLS, utls={"enabled": True, "fingerprint": "bogus"})),
     "tls/utls-fingerprint-without-enabled": OTLS(dict(
         TLS, utls={"fingerprint": "chrome"})),
+    "tls/certificate-not-pem": ITLS(dict(
+        TLS, certificate="hello", key_path="key.pem")),
+    "tls/key-not-pem": ITLS(dict(
+        TLS, certificate_path="cert.pem", key="hello")),
+    "tls/cert-key-type-mismatch": ITLS(dict(
+        TLS, certificate='-----BEGIN CERTIFICATE-----\nMEAwLAIBATALBgkqhkiG9w0BAQEwADAAMAAwFDANBgkqhkiG9w0BAQEFAAMDAAECMAsGCSqGSIb3\nDQEBAQMDAAEC\n-----END CERTIFICATE-----\n', key='-----BEGIN EC PRIVATE KEY-----\nMAkCAQECAQECAQE=\n-----END EC PRIVATE KEY-----\n')),
+    "tls/key-field-wrong-side": OTLS(dict(TLS, key_path="k.pem")),
     "tls/ech-no-config": OTLS(dict(TLS, ech={"enabled": True})),
     "tls/ech-config-not-pem": OTLS(dict(
         TLS, ech={"enabled": True, "config": "AAAA"})),

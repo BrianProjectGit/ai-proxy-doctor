@@ -423,6 +423,10 @@ EXPLICIT_CASES = {
         ptype="trojan", password="x",
         **{"ech-opts": {"enable": True, "config": "!!!"}})]),
     "mihomo/ech-key-malformed": cfg(tls={"ech-key": "garbage"}),
+    "mihomo/certificate-not-pem": cfg(tls={"certificate": "hello"}),
+    "mihomo/private-key-not-pem": cfg(tls={"private-key": "hello"}),
+    "mihomo/cert-key-type-mismatch": cfg(tls={
+        "certificate": '-----BEGIN CERTIFICATE-----\nMEAwLAIBATALBgkqhkiG9w0BAQEwADAAMAAwFDANBgkqhkiG9w0BAQEFAAMDAAECMAsGCSqGSIb3\nDQEBAQMDAAEC\n-----END CERTIFICATE-----\n', "private-key": '-----BEGIN EC PRIVATE KEY-----\nMAkCAQECAQECAQE=\n-----END EC PRIVATE KEY-----\n'}),
     "mihomo/tun-auto-redirect-without-auto-route": cfg(tun={
         "enable": True, "auto-redirect": True}),
     "mihomo/tun-strict-route-without-auto-route": cfg(tun={

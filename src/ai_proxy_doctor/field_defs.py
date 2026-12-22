@@ -908,6 +908,80 @@ DEFS += [
              '"ech": { "enabled": true, "config_path": "ech.pem" }'),
     conflict("tls/ech-key-conflict", "ech.key", "ech.key_path",
              '"ech": { "enabled": true, "key_path": "ech-key.pem" }'),
+    note("tls/certificate-not-pem",
+         "TLS certificate is not a usable CERTIFICATE PEM block",
+         "TLS 证书不是可用的 CERTIFICATE PEM 块",
+         "sing-box parses the inline certificate eagerly: a "
+         "value with no usable CERTIFICATE PEM block (bare "
+         "base64, a file path pasted as the value, the private "
+         "key pasted here, a truncated body, an empty string "
+         "on a server) refuses the start ('failed to find any "
+         "PEM data in certificate input' / 'malformed "
+         "certificate'). A chain of CERTIFICATE blocks loads.",
+         "sing-box 会急切解析内联证书：没有可用 CERTIFICATE PEM 块"
+         "的值（裸 base64、把文件路径当值粘贴、把私钥粘到这里、"
+         "截断的正文、服务端写空字符串）都会拒绝启动"
+         "（failed to find any PEM data in certificate input / "
+         "malformed certificate）。多个 CERTIFICATE 块组成的链"
+         "可以加载。",
+         "Paste the whole -----BEGIN CERTIFICATE----- PEM "
+         "block (chain included), or use certificate_path.",
+         "粘贴完整的 -----BEGIN CERTIFICATE----- PEM 块"
+         "（含证书链），或改用 certificate_path。",
+         '"certificate_path": "cert.pem"', severity="error"),
+    note("tls/key-not-pem",
+         "TLS key is not a usable private-key PEM block",
+         "TLS 私钥不是可用的私钥 PEM 块",
+         "sing-box parses the inline key eagerly: a value "
+         "with no usable PRIVATE KEY / RSA PRIVATE KEY / EC "
+         "PRIVATE KEY block (bare base64, a file path pasted "
+         "as the value, the certificate pasted here, an "
+         "ENCRYPTED PRIVATE KEY block) refuses the start "
+         "('failed to find any PEM data in key input' / "
+         "'failed to parse private key').",
+         "sing-box 会急切解析内联私钥：没有可用 PRIVATE KEY / "
+         "RSA PRIVATE KEY / EC PRIVATE KEY 块的值（裸 base64、"
+         "把文件路径当值粘贴、把证书粘到这里、ENCRYPTED "
+         "PRIVATE KEY 块）都会拒绝启动（failed to find any PEM "
+         "data in key input / failed to parse private key）。",
+         "Paste the whole unencrypted private-key PEM block, "
+         "or use key_path / client_key_path.",
+         "粘贴完整的未加密私钥 PEM 块，或改用 key_path / "
+         "client_key_path。",
+         '"key_path": "key.pem"', severity="error"),
+    note("tls/cert-key-type-mismatch",
+         "Certificate and key types cannot match",
+         "证书和私钥类型不可能配对",
+         "The certificate public key and the private key are "
+         "different algorithm families (for example an RSA "
+         "certificate with an EC key); sing-box refuses the "
+         "start ('private key type does not match public key "
+         "type'). The pair was probably copied from two "
+         "different key generations.",
+         "证书公钥和私钥是不同的算法族（例如 RSA 证书配 EC "
+         "私钥）；sing-box 会拒绝启动（private key type does "
+         "not match public key type）。这对材料多半是从两次"
+         "不同的密钥生成里抄来的。",
+         "Use the key generated together with this "
+         "certificate, or reissue the certificate for this key.",
+         "用和这张证书一起生成的私钥，或为这把私钥重新签发证书。",
+         '"certificate_path": "cert.pem", "key_path": "key.pem"',
+         severity="error"),
+    note("tls/key-field-wrong-side", "Key field on the wrong side",
+         "私钥字段写错了边",
+         "tls.{field} does not exist on this side: clients "
+         "take client_key/client_key_path, servers take "
+         "key/key_path. sing-box strict decoding refuses the "
+         "start on the unknown field, even when TLS is "
+         "disabled.",
+         "这一边没有 tls.{field} 这个字段：客户端用 "
+         "client_key/client_key_path，服务端用 key/key_path。"
+         "sing-box 严格解码会因未知字段拒绝启动，哪怕 TLS "
+         "没开启。",
+         "Remove tls.{field} here; put it on the side it "
+         "belongs to.",
+         "删掉这里的 tls.{field}；把它放到它所属的那一边。",
+         '"client_key_path": "client-key.pem"', severity="error"),
     req("tls/reality-public-key-required", "Reality client", "Reality 客户端",
         "reality.public_key", "reality.public_key（公钥）",
         '"reality": { "enabled": true, "public_key": "..." }'),
