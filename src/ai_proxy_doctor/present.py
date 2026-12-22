@@ -4865,6 +4865,7 @@ SEVERITIES: dict[str, str] = {
     "tls/reality-public-key-required": "error",
     "tls/reality-short-id-malformed": "error",
     "tls/server-name-is-ip": "warn",
+    "tls/server-name-not-hostname": "warn",
     "tls/utls-fingerprint-unknown": "error",
     "tls/utls-fingerprint-without-enabled": "info",
     "tls/version-range-inverted": "error",

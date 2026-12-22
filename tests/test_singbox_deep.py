@@ -394,6 +394,8 @@ CASES.update({
     "tls/disable-sni-with-server-name": OTLS(dict(TLS, disable_sni=True)),
     "tls/server-name-is-ip": OTLS({"enabled": True,
                                    "server_name": "1.2.3.4"}),
+    "tls/server-name-not-hostname": OTLS(
+        {"enabled": True, "server_name": "https://example.com"}),
     "tls/certificate-conflict": ITLS(dict(TLS, certificate=["-----BEGIN"],
                                           certificate_path="cert.pem",
                                           key_path="key.pem")),

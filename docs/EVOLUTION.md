@@ -1,7 +1,25 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.80.0 更新）：
-> 实际版本 v0.80.0，1,261 测试，注册表 3,476。v0.80.0 做
+> 状态（2026-12-22 v0.81.0 更新）：
+> 实际版本 v0.81.0，1,274 测试，注册表 3,479。v0.81.0 做
+> TLS server_name/SNI 主机名文法审计（字面量轨轮换，跨三核心，
+> 内核实测 sing-box 1.14.10 / mihomo 1.19.35 / Xray 26.11.9
+> 加载 + 本机 TLS 服务器捕获 ClientHello SNI）：三核心都照样
+> 加载任意字符串并原样当 SNI 发出（仅尾点被剥除、IP 字面量
+> 不发 SNI），粘贴的网址/主机:端口/路径/通配符/空格/空标签/
+> 下划线/超长标签/非 ASCII 名此前全部放行、实际对不上证书
+> 或虚拟主机（新 warn tls/server-name-not-hostname、
+> mihomo/proxy-sni-not-hostname、
+> xray/tls-server-name-not-hostname，含 REALITY
+> serverName/serverNames）。合法反例不报（普通 FQDN、大写、
+> 单尾点、单标签、punycode）；sing-box IP 维持既有 warn 不
+> 双报。外部候选复核：mihomo#3284 根因是 nftables 区间末
+> 地址 255.255.255.255 令整批被丢，上游已修（sing-tun#37
+> 合并），不编码检查；sing-box#4781 仍是启发式、误报风险
+> 未消，继续归档待强证据。下一候选：live 实测反馈、客户端
+> 矩阵、生成器、下一字面量族、rule-set/http_clients/
+> certificate_providers 写错类型（小面）、1.15 稳定后
+> ikev2/masque/tailcat 语义；下次元审查约 v0.90。v0.80.0 做
 > sing-box endpoint/service 写错类型字段全集（内核实测
 > 1.14.10 check，候选字段逐个在每个稳定 endpoint/service
 > 类型上探测）：属于同段其他类型的字段（tailscale 上的

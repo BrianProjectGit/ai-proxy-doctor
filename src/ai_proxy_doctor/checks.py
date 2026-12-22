@@ -3272,6 +3272,13 @@ def _deep_tls(ctx, tls, p, is_server, S):
     if tls.get("server_name") and _is_ip(str(tls["server_name"])):
         _deep_add(ctx, "tls/server-name-is-ip", f"{p}.server_name",
                   value=tls["server_name"])
+    elif tls.get("server_name"):
+        # SNI hostname grammar, kernel-measured (v0.81.0, see
+        # sni_literal.py): load-lazy, sent verbatim on the wire.
+        from .sni_literal import is_sni_hostname
+        if not is_sni_hostname(tls["server_name"]):
+            _deep_add(ctx, "tls/server-name-not-hostname",
+                      f"{p}.server_name", value=tls["server_name"])
     if tls.get("certificate") and tls.get("certificate_path"):
         _deep_add(ctx, "tls/certificate-conflict", p)
     if tls.get("key") and tls.get("key_path"):

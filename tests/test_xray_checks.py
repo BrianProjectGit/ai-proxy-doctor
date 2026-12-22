@@ -409,6 +409,13 @@ CROSS_CASES = {
                             "serverNames": ["WWW.MICROSOFT.COM"],
                             "privateKey": ZERO_KEY_RAW,
                             "shortIds": ["abcd1234"]}})]},
+    "tls-server-name-not-hostname": {"inbounds": [vless_in(
+        streamSettings={"network": "tcp", "security": "reality",
+                        "realitySettings": {
+                            "dest": "www.microsoft.com:443",
+                            "serverNames": ["https://example.com"],
+                            "privateKey": ZERO_KEY_RAW,
+                            "shortIds": ["abcd1234"]}})]},
     "reality-empty-short-id-allowed": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": dict(

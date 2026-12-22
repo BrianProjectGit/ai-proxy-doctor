@@ -2839,6 +2839,14 @@ CROSS_CATALOG += [
      "REALITY 把客户端 SNI 和 serverNames 逐字节匹配，不做大小写折叠。域名本身大小写不敏感，客户端通常发送小写 SNI，所以条目（或客户端 serverName）里有大写字母就和对端对不上，握手会落到 dest。",
      "把 serverNames 和客户端 serverName 都写成全小写，并保持完全一致。",
      '"serverNames": ["www.example.com"]'),
+    ("tls-server-name-not-hostname", W,
+     "TLS server name is not a hostname",
+     "TLS 服务器名不是主机名",
+     "The serverName (or a serverNames entry) is not a hostname. Xray loads it and sends it verbatim as the SNI, so a pasted URL, host:port, path, wildcard or whitespace can never match the server certificate, vhost or REALITY serverNames entry; an IP literal omits SNI entirely.",
+     "Set serverName to the plain hostname on the certificate (or the REALITY dest name), with no scheme, port or path.",
+     "serverName（或 serverNames 里的一项）不是主机名。Xray 会照样加载，并把它原样当 SNI 发出去；粘贴进来的网址、主机:端口、路径、通配符或空格永远对不上服务器证书、虚拟主机或 REALITY 的 serverNames；写 IP 则根本不发 SNI。",
+     "把 serverName 改成证书上的普通主机名（或 REALITY 回落站域名），不要带协议、端口或路径。",
+     '"tlsSettings": { "serverName": "example.com" }'),
     ("wg-key-shape", W,
      "WireGuard key is not 32 bytes", "WireGuard 密钥不是 32 字节",
      "Xray decodes outbound WireGuard keys leniently, so this value loads, but it is not a 32-byte key and cannot complete a handshake with the peer.",
@@ -5474,6 +5482,14 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         if tls.get("masterKeyLog"):
             sink.cross("tls-master-key-log",
                        f"{spath}.tlsSettings.masterKeyLog")
+        # SNI hostname grammar, kernel-measured (v0.81.0, see
+        # sni_literal.py): load-lazy, sent verbatim on the wire.
+        from .sni_literal import is_sni_hostname
+        _sni = tls.get("serverName")
+        if isinstance(_sni, str) and _sni \
+                and not is_sni_hostname(_sni):
+            sink.cross("tls-server-name-not-hostname",
+                       f"{spath}.tlsSettings.serverName", _sni)
         # ECH literal grammar, kernel-measured (v0.75.0, see
         # ech_literal.py).
         from .ech_literal import ech_config_list_ok, std_padded_b64
@@ -5510,6 +5526,16 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         if _case_names:
             sink.cross("reality-server-name-case", rpath,
                        ", ".join(_case_names))
+        from .sni_literal import is_sni_hostname
+        _bad_names = [n for n in (names or [])
+                      if isinstance(n, str) and n
+                      and not is_sni_hostname(n)]
+        if isinstance(_client_name, str) and _client_name \
+                and not is_sni_hostname(_client_name):
+            _bad_names.append(_client_name)
+        if _bad_names:
+            sink.cross("tls-server-name-not-hostname", rpath,
+                       ", ".join(_bad_names))
         short_ids = reality.get("shortIds")
         if isinstance(short_ids, list) and "" in short_ids:
             sink.cross("reality-empty-short-id-allowed", rpath)

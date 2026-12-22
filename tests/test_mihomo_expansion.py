@@ -893,6 +893,9 @@ EXPLICIT_CASES = {
              "amnezia-wg-option": {"version": 3,
                                    "header-protection-key":
                                    "aGVsbG8="}})]),
+    "mihomo/proxy-sni-not-hostname": cfg(proxies=[
+        P(ptype="trojan", password="placeholder",
+          sni="https://example.com")]),
 }
 
 

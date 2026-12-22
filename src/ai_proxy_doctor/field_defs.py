@@ -868,6 +868,21 @@ DEFS += [
          "Set server_name to the domain on the certificate.",
          "把 server_name 改成证书上的域名。",
          '"server_name": "example.com"', severity="warn"),
+    note("tls/server-name-not-hostname",
+         "TLS server_name is not a hostname",
+         "TLS server_name 不是主机名",
+         "server_name '{value}' is not a hostname. sing-box loads "
+         "it and sends it verbatim as the SNI, so a pasted URL, "
+         "host:port, path, wildcard or whitespace can never match "
+         "the server certificate or vhost.",
+         "server_name「{value}」不是主机名。sing-box 会照样加载，"
+         "并把它原样当 SNI 发出去；粘贴进来的网址、主机:端口、"
+         "路径、通配符或空格永远对不上服务器证书或虚拟主机。",
+         "Set server_name to the plain hostname on the certificate, "
+         "with no scheme, port or path.",
+         "把 server_name 改成证书上的普通主机名，不要带协议、"
+         "端口或路径。",
+         '"server_name": "example.com"', severity="warn"),
     conflict("tls/certificate-conflict", "certificate", "certificate_path",
              '"certificate_path": "cert.pem"'),
     conflict("tls/key-conflict", "key", "key_path", '"key_path": "key.pem"'),

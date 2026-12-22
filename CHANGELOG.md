@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-22
+
+### Added: TLS server-name (SNI) hostname grammar audit
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10, mihomo 1.19.35,
+  Xray 26.11.9; load check plus live ClientHello capture
+  against a local TLS server): every core loads any string
+  as the TLS server name and sends it verbatim as the SNI,
+  except that one trailing dot is stripped and an IP
+  literal omits SNI entirely.  A pasted URL
+  (`https://example.com`), host:port, path, wildcard,
+  whitespace, empty label, underscore, oversize label or
+  non-ASCII name therefore reaches the server as-is and
+  cannot match its certificate or vhost.  Previously the
+  audit passed all of these on all three cores.  New
+  warnings `tls/server-name-not-hostname` (sing-box),
+  `mihomo/proxy-sni-not-hostname` (sni/servername) and
+  `xray/tls-server-name-not-hostname` (tlsSettings and
+  REALITY serverName/serverNames); load-lazy everywhere,
+  so warnings, not errors.  Legal counterexamples stay
+  silent: plain FQDN, uppercase, one trailing dot, single
+  label (localhost/intranet), punycode; a sing-box IP
+  literal keeps its existing `tls/server-name-is-ip`
+  warning only.
+- Archived external candidates re-checked this version:
+  mihomo#3284's root cause was an nftables interval ending
+  at 255.255.255.255 dropping a whole batch, fixed
+  upstream (sing-tun#37 merged), so no check is encoded
+  for it; sing-box#4781 (fragmented QUIC reject fail-open)
+  remains a heuristic with false-positive risk and stays
+  archived pending stronger evidence.
+- Registry 3,476 -> 3,479. 1,274 tests.
+
 ## [0.80.0] - 2026-12-22
 
 ### Fixed: sing-box endpoint/service fields on the wrong type

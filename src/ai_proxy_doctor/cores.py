@@ -2692,6 +2692,16 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
             else:
                 _add(sink, "mihomo/proxy-skip-cert-verify",
                      f"{path}.skip-cert-verify", f"{label}.")
+        # SNI hostname grammar, kernel-measured (v0.81.0, see
+        # sni_literal.py): load-lazy, sent verbatim on the wire.
+        from .sni_literal import is_sni_hostname
+        for _sni_field in ("sni", "servername"):
+            _sni = proxy.get(_sni_field)
+            if isinstance(_sni, str) and _sni \
+                    and not is_sni_hostname(_sni):
+                _add(sink, "mihomo/proxy-sni-not-hostname",
+                     f"{path}.{_sni_field}",
+                     f"{label} {_sni_field} {_sni!r}.")
         dialer = _scalar_str(proxy.get("dialer-proxy"))
         if dialer:
             if name and dialer == name:
