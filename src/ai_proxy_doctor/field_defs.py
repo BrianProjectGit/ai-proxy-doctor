@@ -1339,6 +1339,44 @@ DEFS += [
     # ------------------------------------------------------------------ #
     # DNS servers / DNS policy (deep)
     # ------------------------------------------------------------------ #
+    note("dns/server-field-wrong-type",
+         "Field on the wrong DNS server type",
+         "字段写到了错误的 DNS 服务器类型上",
+         "A {value} DNS server has no {field} field: server/"
+         "server_port belong to udp/tcp/tls/https/quic/h3, "
+         "path/headers to https/h3 (path also hosts), tls to "
+         "tls/https/quic/h3, inet4_range/inet6_range to fakeip, "
+         "predefined to hosts, endpoint to tailscale/openvpn/"
+         "openconnect, service to resolved, interface to "
+         "dhcp/mdns, prefer_go to local/dhcp/mdns, and the dial "
+         "fields (detour, domain_resolver, bind_interface, "
+         "connect_timeout, network_strategy, ...) only to "
+         "udp/tcp/tls/https/quic/h3/local/dhcp/mdns. "
+         "strategy/timeout/client_subnet are DNS rule "
+         "route-options, not server fields on any type. "
+         "sing-box strict decoding refuses the start on the "
+         "unknown field (an empty list/object value is elided "
+         "and loads).",
+         "{value} 类型的 DNS 服务器没有 {field} 这个字段："
+         "server/server_port 属于 udp/tcp/tls/https/quic/h3，"
+         "path/headers 属于 https/h3（path 也属于 hosts），"
+         "tls 属于 tls/https/quic/h3，inet4_range/inet6_range "
+         "属于 fakeip，predefined 属于 hosts，endpoint 属于 "
+         "tailscale/openvpn/openconnect，service 属于 "
+         "resolved，interface 属于 dhcp/mdns，prefer_go 属于 "
+         "local/dhcp/mdns，拨号字段（detour、domain_resolver、"
+         "bind_interface、connect_timeout、network_strategy "
+         "等）只属于 udp/tcp/tls/https/quic/h3/local/dhcp/"
+         "mdns。strategy/timeout/client_subnet 是 DNS 规则的 "
+         "route-options，任何服务器类型上都没有。sing-box "
+         "严格解码会因未知字段拒绝启动（空列表/空对象会被"
+         "解码器省略，可以加载）。",
+         "Remove {field} here; put it on the server type (or "
+         "DNS rule) it belongs to.",
+         "删掉这里的 {field}；把它放到它所属的服务器类型"
+         "（或 DNS 规则）上。",
+         '"type": "https", "server": "1.1.1.1", '
+         '"path": "/dns-query"', severity="error"),
     req("dns/server-address-required", "remote DNS server", "远程 DNS 服务器",
         "server", "server（DNS 服务器地址）", '"server": "1.1.1.1"'),
     invalid("dns/https-path-invalid", "DoH path",

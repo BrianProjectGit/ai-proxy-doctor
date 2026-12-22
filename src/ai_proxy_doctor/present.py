@@ -2721,6 +2721,7 @@ SEVERITIES: dict[str, str] = {
     "dns/rule-set-undefined": "error",
     "dns/rule-strategy-unknown": "warn",
     "dns/server-address-required": "error",
+    "dns/server-field-wrong-type": "error",
     "dns/server-bootstrap": "warn",
     "dns/server-port-invalid": "error",
     "dns/server-strategy-unknown": "error",

@@ -1,7 +1,22 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.78.0 更新）：
-> 实际版本 v0.78.0，1,241 测试，注册表 3,473。v0.78.0 做
+> 状态（2026-12-22 v0.79.0 更新）：
+> 实际版本 v0.79.0，1,250 测试，注册表 3,474。v0.79.0 做
+> sing-box DNS 服务器写错类型字段全集（内核实测 1.14.10
+> check，候选字段逐个在每个稳定 DNS 服务器类型上探测）：
+> 属于其他类型的字段（local 等类型上的 server/server_port、
+> 非 https/h3 的 path/headers、非 fakeip 的 inet*_range、
+> hosts/fakeip/tailscale/resolved/openvpn/openconnect 上的
+> 拨号字段等）与 strategy/timeout/client_subnet（DNS 规则
+> route-options，任何服务器类型都没有）均为严格解码未知
+> 字段拒启动（新 error dns/server-field-wrong-type）。此前
+> 全部放行。同批修 dhcp 误报（dhcp 根本没有 server 字段，
+> 正确配置此前被报缺地址）与 dns-deep 范例 client_subnet
+> 位置（移至 dns 顶层，内核可加载）。空列表/空对象省略可
+> 加载；ikev2 beta 排除不猜。计划调整：无（下一候选外部
+> 挖掘待强证据项 sing-box#4781/mihomo#3284、1.15
+> ikev2/masque/tailcat 语义、轮换轨道、下一字面量族；
+> 约每 10 版元审查，下次约 v0.80）。v0.78.0 做
 > sing-box 入站/出站写错边字段全集（内核实测 1.14.10 check，
 > 候选字段逐个在每个入站/出站类型上探测）：出站字段写到入站
 > （server/server_port、拨号字段、uuid/username/flow/

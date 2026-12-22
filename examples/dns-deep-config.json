@@ -1,6 +1,7 @@
 {
   "dns": {
     "cache_capacity": 4096,
+    "client_subnet": "1.2.3.0/24",
     "final": "dns-remote",
     "reverse_mapping": true,
     "rules": [
@@ -50,7 +51,6 @@
     ],
     "servers": [
       {
-        "client_subnet": "1.2.3.0/24",
         "detour": "proxy",
         "server": "1.1.1.1",
         "tag": "dns-remote",

@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-22
+
+### Fixed: sing-box DNS server fields on the wrong server type
+
+- Truth audit measured against the official kernel with
+  placeholder configs (sing-box 1.14.10 `check`): every
+  candidate field probed on every stable DNS server type.
+  A field belonging to another type (`server`/`server_port`
+  on local/hosts/fakeip/dhcp/mdns/tailscale/resolved/
+  openvpn/openconnect, `path`/`headers` off https/h3,
+  `tls` off tls/https/quic/h3, `inet4_range`/`inet6_range`
+  off fakeip, `predefined` off hosts, `endpoint` off
+  tailscale/openvpn/openconnect, `service` off resolved,
+  `interface` off dhcp/mdns, `prefer_go` off local/dhcp/
+  mdns, and the dial fields `detour`/`domain_resolver`/
+  `bind_interface`/`connect_timeout`/`network_strategy`
+  and friends on hosts/fakeip/tailscale/resolved/openvpn/
+  openconnect, which have no dialer) is a strict-decode
+  unknown field refusing the start (new error
+  `dns/server-field-wrong-type`). `strategy`/`timeout`/
+  `client_subnet` are DNS rule route-options (or dns
+  top-level), not server fields on any type, and refuse
+  likewise. Previously the audit passed all of these.
+  An empty list/object value is elided by the decoder and
+  loads; `false`/`null`/`""`/`0` refuse. ikev2 (1.15 beta)
+  is excluded rather than guessed.
+- The same audit found `dhcp` takes no `server` field at
+  all: a correct dhcp server was reported as missing its
+  address (`dns/server-address-required` false positive,
+  fixed), and the bundled dns-deep example carried
+  `client_subnet` on a server, which the kernel refuses;
+  it now sits at dns top level, where it loads.
+- Registry 3,473 -> 3,474. 1,250 tests.
+
 ## [0.78.0] - 2026-12-22
 
 ### Fixed: sing-box inbound/outbound wrong-side fields

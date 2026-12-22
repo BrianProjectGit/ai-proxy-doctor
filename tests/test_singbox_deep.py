@@ -606,6 +606,9 @@ CASES.update({
 CASES.update({
     # DNS
     "dns/server-address-required": SRV(type="https"),
+    "dns/server-field-wrong-type": SRV(
+        type="https", server="1.1.1.1",
+        inet4_range="198.18.0.0/15"),
     "dns/https-path-invalid": SRV(type="https", server="1.1.1.1",
                                   path="dns-query"),
     "dns/headers-invalid": SRV(type="https", server="1.1.1.1",

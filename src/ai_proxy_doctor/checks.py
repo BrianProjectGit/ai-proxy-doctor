@@ -3694,6 +3694,13 @@ def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S,
         _deep_dial_one(ctx, ep, f"endpoints[{i}]", S,
                        _scalar_str(ep.get("tag")))
     for i, srv in enumerate(dns_servers):
+        # hosts/fakeip/tailscale/resolved/openvpn/openconnect DNS
+        # servers have no dialer (kernel-measured): their dial
+        # fields are reported as dns/server-field-wrong-type, not
+        # misdiagnosed here.  Unknown/beta types keep the checks.
+        if str(srv.get("type", "")).lower() in (
+                _DNS_SERVER_TYPES - _DNS_DIAL_TYPES):
+            continue
         # dns/detour-undefined already covers DNS server detours
         _deep_dial_one(ctx, srv, f"dns.servers[{i}]", S,
                        check_detour=False)
@@ -3720,7 +3727,58 @@ def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S,
     # route rule route-options dial-ish fields handled in _deep_route
 
 
-_DNS_ADDRESS_TYPES = {"udp", "tcp", "tls", "https", "quic", "h3", "dhcp"}
+# dhcp is not an address type: a dhcp server takes no `server`
+# field at all (kernel-measured 1.14.10; `server` on dhcp is a
+# strict-decode unknown field, see _DNS_SERVER_FIELD_TYPES).
+_DNS_ADDRESS_TYPES = {"udp", "tcp", "tls", "https", "quic", "h3"}
+
+# DNS server fields by type (v0.79.0, kernel-measured sing-box
+# 1.14.10 `check`, placeholder configs, every candidate field
+# probed on every stable server type): a field belonging to
+# another server type is a strict-decode unknown field refusing
+# the start (new error dns/server-field-wrong-type).  The dial
+# fields exist only on the address/local/dhcp/mdns types;
+# hosts/fakeip/tailscale/resolved/openvpn/openconnect have no
+# dialer.  strategy/timeout/client_subnet are DNS rule
+# route-options, not server fields on any type.  An empty
+# list/object value is elided by the decoder and loads;
+# false/null/""/0 refuse.  ikev2 is 1.15-beta, excluded.
+_DNS_DIAL_TYPES = {"udp", "tcp", "tls", "https", "quic", "h3",
+                   "local", "dhcp", "mdns"}
+_DNS_SERVER_FIELD_TYPES = {
+    "server": {"udp", "tcp", "tls", "https", "quic", "h3"},
+    "server_port": {"udp", "tcp", "tls", "https", "quic", "h3"},
+    "path": {"https", "h3", "hosts"},
+    "headers": {"https", "h3"},
+    "tls": {"tls", "https", "quic", "h3"},
+    "inet4_range": {"fakeip"},
+    "inet6_range": {"fakeip"},
+    "predefined": {"hosts"},
+    "endpoint": {"tailscale", "openvpn", "openconnect"},
+    "service": {"resolved"},
+    "interface": {"dhcp", "mdns"},
+    "accept_default_resolvers": {"tailscale", "resolved",
+                                  "openvpn", "openconnect"},
+    "accept_search_domain": {"tailscale", "openvpn", "openconnect"},
+    "prefer_go": {"local", "dhcp", "mdns"},
+    "strategy": set(),
+    "timeout": set(),
+    "client_subnet": set(),
+}
+for _dial_field in ("detour", "domain_resolver", "bind_interface",
+                    "inet4_bind_address", "inet6_bind_address",
+                    "bind_address_no_port", "connect_timeout",
+                    "tcp_fast_open", "tcp_multi_path", "udp_fragment",
+                    "network_type", "fallback_network_type",
+                    "fallback_delay", "network_strategy",
+                    "domain_strategy", "routing_mark", "reuse_addr",
+                    "disable_tcp_keep_alive", "tcp_keep_alive",
+                    "tcp_keep_alive_interval"):
+    _DNS_SERVER_FIELD_TYPES[_dial_field] = _DNS_DIAL_TYPES
+_DNS_SERVER_TYPES = {"udp", "tcp", "tls", "https", "quic", "h3",
+                     "local", "hosts", "fakeip", "dhcp", "mdns",
+                     "tailscale", "resolved", "openvpn",
+                     "openconnect"}
 _QUERY_TYPES = {
     "A", "AAAA", "NS", "CNAME", "SOA", "PTR", "MX", "TXT", "SRV", "SVCB",
     "HTTPS", "ANY", "DNSKEY", "DS", "NAPTR", "SMIMEA", "SSHFP", "TLSA",
@@ -3738,6 +3796,12 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
             _deep_add(ctx, "dns/unknown-server-type", f"{p}.type", value=t)
         if t in _BETA_ONLY_DNS:
             _deep_add(ctx, "dns/beta-only-type", f"{p}.type", value=t)
+        if t in _DNS_SERVER_TYPES:
+            for field, types in _DNS_SERVER_FIELD_TYPES.items():
+                if field in srv and t not in types \
+                        and _wrong_side_present(srv[field]):
+                    _deep_add(ctx, "dns/server-field-wrong-type",
+                              f"{p}.{field}", field=field, value=t)
         if t in _DNS_ADDRESS_TYPES and not srv.get("server"):
             _deep_add(ctx, "dns/server-address-required", f"{p}.server")
         if t in ("https", "h3"):
