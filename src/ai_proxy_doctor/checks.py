@@ -3129,6 +3129,30 @@ _UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios",
 _TLS_VERSIONS = {"1.0": 10, "1.1": 11, "1.2": 12, "1.3": 13}
 
 
+# TLS fields that exist on one side only (v0.77.0, kernel-measured
+# sing-box 1.14.10 `check`, placeholder configs, every documented
+# TLS field probed on both sides): strict decoding refuses the
+# start on the wrong side, even when TLS is disabled -- except an
+# empty list/object value, which the decoder elides (measured:
+# utls {}, certificate_public_key_sha256 [] load; false/null/""
+# refuse).  key/key_path and client_key/client_key_path keep
+# their v0.76.0 code; ech/reality subfields have their own.
+_TLS_CLIENT_ONLY = ("disable_sni", "certificate_public_key_sha256",
+                    "certificate_sha256", "utls", "fragment",
+                    "record_fragment", "engine")
+_TLS_SERVER_ONLY = ("client_certificate_public_key_sha256",
+                    "client_certificate_sha256",
+                    "client_authentication", "certificate_provider",
+                    "acme", "certificate_authority")
+_REALITY_CLIENT_ONLY = ("public_key",)
+_REALITY_SERVER_ONLY = ("private_key", "handshake",
+                        "max_time_difference")
+
+
+def _wrong_side_present(value):
+    return value != [] and value != {}
+
+
 def _deep_tls(ctx, tls, p, is_server, S):
     if not isinstance(tls, dict) or not tls:
         return
@@ -3137,6 +3161,11 @@ def _deep_tls(ctx, tls, p, is_server, S):
                                "certificate", "certificate_path", "reality",
                                "utls", "ech", "min_version", "max_version")):
         _deep_add(ctx, "tls/disabled-with-fields", p)
+    for field in (_TLS_CLIENT_ONLY if is_server
+                  else _TLS_SERVER_ONLY):
+        if field in tls and _wrong_side_present(tls[field]):
+            _deep_add(ctx, "tls/field-wrong-side", f"{p}.{field}",
+                      field=field)
     for key, code in (("min_version", "tls/min-version-unknown"),
                       ("max_version", "tls/max-version-unknown")):
         v = tls.get(key)
@@ -3162,7 +3191,7 @@ def _deep_tls(ctx, tls, p, is_server, S):
         _deep_add(ctx, "tls/alpn-duplicate", f"{p}.alpn")
     if any(not a.strip() for a in alpn):
         _deep_add(ctx, "tls/alpn-empty", f"{p}.alpn")
-    if tls.get("disable_sni") and tls.get("server_name"):
+    if not is_server and tls.get("disable_sni") and tls.get("server_name"):
         _deep_add(ctx, "tls/disable-sni-with-server-name", p)
     if tls.get("server_name") and _is_ip(str(tls["server_name"])):
         _deep_add(ctx, "tls/server-name-is-ip", f"{p}.server_name",
@@ -3192,7 +3221,7 @@ def _deep_tls(ctx, tls, p, is_server, S):
                               pair_type_mismatch)
     for field in (("client_key", "client_key_path") if is_server
                   else ("key", "key_path")):
-        if field in tls:
+        if field in tls and _wrong_side_present(tls[field]):
             _deep_add(ctx, "tls/key-field-wrong-side",
                       f"{p}.{field}", field=field)
     if tls.get("enabled") is True:
@@ -3225,7 +3254,8 @@ def _deep_tls(ctx, tls, p, is_server, S):
             if _present(cc_v) and _present(ck_v) \
                     and pair_type_mismatch(cc_v, ck_v):
                 _deep_add(ctx, "tls/cert-key-type-mismatch", p)
-    utls = tls.get("utls") if isinstance(tls.get("utls"), dict) else {}
+    utls = tls.get("utls") if isinstance(tls.get("utls"), dict) \
+        and not is_server else {}
     if utls.get("fingerprint") and str(utls["fingerprint"]) \
             not in _UTLS:
         _deep_add(ctx, "tls/utls-fingerprint-unknown", f"{p}.utls.fingerprint",
@@ -3244,7 +3274,7 @@ def _deep_tls(ctx, tls, p, is_server, S):
         wrong_side = (("config", "config_path", "query_server_name")
                       if is_server else ("key", "key_path"))
         for field in wrong_side:
-            if field in ech:
+            if field in ech and _wrong_side_present(ech[field]):
                 _deep_add(ctx, "tls/ech-field-wrong-side",
                           f"{p}.ech.{field}", field=field)
         active = tls.get("enabled") is True \
@@ -3273,6 +3303,11 @@ def _deep_tls(ctx, tls, p, is_server, S):
         if "key" in ech and ech.get("key_path"):
             _deep_add(ctx, "tls/ech-key-conflict", f"{p}.ech")
     reality = tls.get("reality") if isinstance(tls.get("reality"), dict) else {}
+    for field in (_REALITY_CLIENT_ONLY if is_server
+                  else _REALITY_SERVER_ONLY):
+        if field in reality and _wrong_side_present(reality[field]):
+            _deep_add(ctx, "tls/reality-field-wrong-side",
+                      f"{p}.reality.{field}", field=field)
     if reality.get("enabled") is True:
         if is_server:
             hs = reality.get("handshake") if isinstance(
@@ -3311,22 +3346,24 @@ def _deep_tls(ctx, tls, p, is_server, S):
             _deep_add(ctx, "tls/reality-max-time-difference-invalid",
                       f"{p}.reality.max_time_difference", value=mtd)
     acme = tls.get("acme") if isinstance(tls.get("acme"), dict) else {}
-    if acme:
+    if acme and is_server:
         _deep_add(ctx, "tls/acme-inline-deprecated", f"{p}.acme")
     provider = _scalar_str(tls.get("certificate_provider"))
-    if provider and provider not in S["cert_tags"]:
+    if is_server and provider and provider not in S["cert_tags"]:
         _deep_add(ctx, "tls/certificate-provider-undefined",
                   f"{p}.certificate_provider", value=provider)
     engine = tls.get("engine")
-    if engine and str(engine) not in ("go", "apple", "windows"):
+    if not is_server and engine \
+            and str(engine) not in ("go", "apple", "windows"):
         _deep_add(ctx, "tls/engine-unknown", f"{p}.engine", value=engine)
-    if tls.get("fragment") and tls.get("record_fragment"):
+    if not is_server and tls.get("fragment") and tls.get("record_fragment"):
         _deep_add(ctx, "tls/fragment-conflict", p)
     ht = tls.get("handshake_timeout")
     if ht is not None and (_dur(ht) is None or _dur(ht) <= 0):
         _deep_add(ctx, "tls/handshake-timeout-invalid",
                   f"{p}.handshake_timeout", value=ht)
-    for key in ("certificate_public_key_sha256",):
+    for key in (() if is_server
+                else ("certificate_public_key_sha256",)):
         for pin in _as_list(tls.get(key)):
             # Kernel-measured (v0.73.0): pins decode as Go []byte
             # JSON (padded base64, any length); raw 43-char form

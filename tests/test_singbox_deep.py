@@ -417,6 +417,12 @@ CASES.update({
     "tls/cert-key-type-mismatch": ITLS(dict(
         TLS, certificate='-----BEGIN CERTIFICATE-----\nMEAwLAIBATALBgkqhkiG9w0BAQEwADAAMAAwFDANBgkqhkiG9w0BAQEFAAMDAAECMAsGCSqGSIb3\nDQEBAQMDAAEC\n-----END CERTIFICATE-----\n', key='-----BEGIN EC PRIVATE KEY-----\nMAkCAQECAQECAQE=\n-----END EC PRIVATE KEY-----\n')),
     "tls/key-field-wrong-side": OTLS(dict(TLS, key_path="k.pem")),
+    "tls/field-wrong-side": ITLS(dict(
+        TLS, certificate_path="cert.pem", key_path="key.pem",
+        disable_sni=True)),
+    "tls/reality-field-wrong-side": OTLS(dict(
+        TLS, reality={"enabled": True, "private_key": KEY,
+                      "public_key": KEY, "short_id": "0123"})),
     "tls/ech-no-config": OTLS(dict(TLS, ech={"enabled": True})),
     "tls/ech-config-not-pem": OTLS(dict(
         TLS, ech={"enabled": True, "config": "AAAA"})),

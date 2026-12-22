@@ -1,21 +1,35 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.76.0 更新）：
-> 实际版本 v0.76.0，1,220 测试，注册表 3,469。v0.76.0 做
+> 状态（2026-12-22 v0.77.0 更新）：
+> 实际版本 v0.77.0，1,228 测试，注册表 3,471。v0.77.0 做
+> sing-box TLS 写错边字段全集（内核实测 1.14.10 check，全部
+> 已记录 TLS 字段逐个双边探测）：仅客户端字段写到服务端
+> （disable_sni/certificate_public_key_sha256/
+> certificate_sha256/utls/fragment/record_fragment/engine）
+> 与仅服务端字段写到客户端
+> （client_certificate_public_key_sha256/
+> client_certificate_sha256/client_authentication/
+> certificate_provider/acme/certificate_authority）均为严格
+> 解码未知字段拒启动（新 error tls/field-wrong-side），
+> Reality 子字段同理（public_key 仅客户端，private_key/
+> handshake/max_time_difference 仅服务端，新 error
+> tls/reality-field-wrong-side）。此前全部放行或误诊（客户端
+> certificate_provider 报未定义、服务端 pin 报长度错），
+> 错边时子检查已静默。空列表/空对象被解码器省略可加载，
+> false/null/"" 拒启动；v0.75/v0.76 的 ECH/key 写错边码同步
+> 空值豁免。计划调整：无（下一候选外部挖掘待强证据项
+> sing-box#4781/mihomo#3284、1.15 ikev2/masque/tailcat 语义、
+> 轮换轨道、下一字面量族；约每 10 版元审查，下次约 v0.80）。
+> v0.76.0 做
 > TLS 证书/私钥 PEM 字面量文法审计（字面量轨延续，跨三核心，
 > 内核实测 sing-box check 急切解析 + Xray/mihomo load-lazy
 > 活握手）：sing-box 内联 certificate/key/client_certificate/
-> client_key 无可用 PEM 块（裸 base64、路径当值、证书私钥互
-> 粘、ENCRYPTED PRIVATE KEY、截断 DER）拒启动（新 error
+> client_key 无可用 PEM 块拒启动（新 error
 > tls/certificate-not-pem、tls/key-not-pem），证书私钥算法族
 > 不配对拒启动（tls/cert-key-type-mismatch），key 字段写错边
-> 严格解码拒启动（tls/key-field-wrong-side）；Xray 内联
-> certificates 与 mihomo certificate/private-key（listener、
-> 顶层 tls、ca-str、custom-certifactes、client-auth-cert）
-> 为 load-lazy，乱码/路径当值能启动但每次握手失败，降 warn
-> （各三新码）。此前三核心任意字符串全部放行。计划调整：无
-> （字面量轨未饱和；下一候选 sing-box TLS 写错边字段全集、
-> 外部挖掘待强证据项、1.15 ikev2/masque/tailcat 语义）。
+> 严格解码拒启动（tls/key-field-wrong-side）；Xray/mihomo
+> load-lazy 降 warn（各三新码）。此前三核心任意字符串全部
+> 放行。
 > v0.75.0 做
 > ECH config/key 字面量文法审计（字面量轨延续，跨三核心，内核
 > 实测 sing-box/Xray/mihomo + load-lazy 面 start-or-refuse）：

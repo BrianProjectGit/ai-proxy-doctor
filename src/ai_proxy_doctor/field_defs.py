@@ -982,6 +982,48 @@ DEFS += [
          "belongs to.",
          "删掉这里的 tls.{field}；把它放到它所属的那一边。",
          '"client_key_path": "client-key.pem"', severity="error"),
+    note("tls/field-wrong-side", "TLS field on the wrong side",
+         "TLS 字段写错了边",
+         "tls.{field} does not exist on this side. Client-only: "
+         "disable_sni, certificate_public_key_sha256, "
+         "certificate_sha256, utls, fragment, record_fragment, "
+         "engine. Server-only: "
+         "client_certificate_public_key_sha256, "
+         "client_certificate_sha256, client_authentication, "
+         "certificate_provider, acme, certificate_authority. "
+         "sing-box strict decoding refuses the start on the "
+         "unknown field, even when TLS is disabled (an empty "
+         "list/object value is elided and loads).",
+         "这一边没有 tls.{field} 这个字段。仅客户端：disable_sni、"
+         "certificate_public_key_sha256、certificate_sha256、utls、"
+         "fragment、record_fragment、engine。仅服务端："
+         "client_certificate_public_key_sha256、"
+         "client_certificate_sha256、client_authentication、"
+         "certificate_provider、acme、certificate_authority。"
+         "sing-box 严格解码会因未知字段拒绝启动，哪怕 TLS 没开启"
+         "（空列表/空对象会被解码器省略，可以加载）。",
+         "Remove tls.{field} here; put it on the side it "
+         "belongs to.",
+         "删掉这里的 tls.{field}；把它放到它所属的那一边。",
+         '"tls": { "enabled": true, "server_name": "example.com" }',
+         severity="error"),
+    note("tls/reality-field-wrong-side",
+         "Reality field on the wrong side",
+         "Reality 字段写错了边",
+         "reality.{field} does not exist on this side: clients "
+         "take public_key, servers take private_key, handshake "
+         "and max_time_difference (short_id exists on both). "
+         "sing-box strict decoding refuses the start on the "
+         "unknown field, even when Reality is disabled.",
+         "这一边没有 reality.{field} 这个字段：客户端用 public_key，"
+         "服务端用 private_key、handshake、max_time_difference"
+         "（short_id 两边都有）。sing-box 严格解码会因未知字段拒绝"
+         "启动，哪怕 Reality 没开启。",
+         "Remove reality.{field} here; put it on the side it "
+         "belongs to.",
+         "删掉这里的 reality.{field}；把它放到它所属的那一边。",
+         '"reality": { "enabled": true, "public_key": "...", '
+         '"short_id": "0123" }', severity="error"),
     req("tls/reality-public-key-required", "Reality client", "Reality 客户端",
         "reality.public_key", "reality.public_key（公钥）",
         '"reality": { "enabled": true, "public_key": "..." }'),

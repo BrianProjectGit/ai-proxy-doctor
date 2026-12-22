@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-22
+
+### Fixed: sing-box TLS wrong-side fields, full set
+
+- Truth audit measured against the official kernel with
+  placeholder configs (sing-box 1.14.10 `check`): every
+  documented TLS field probed on both sides. Client-only
+  fields on a server (`disable_sni`,
+  `certificate_public_key_sha256`, `certificate_sha256`,
+  `utls`, `fragment`, `record_fragment`, `engine`) and
+  server-only fields on a client
+  (`client_certificate_public_key_sha256`,
+  `client_certificate_sha256`, `client_authentication`,
+  `certificate_provider`, `acme`, `certificate_authority`)
+  are strict-decode unknown fields refusing the start, even
+  with TLS disabled (new error `tls/field-wrong-side`).
+  Reality subfields likewise: `public_key` is client-only,
+  `private_key`/`handshake`/`max_time_difference` server-only
+  (new error `tls/reality-field-wrong-side`; `short_id`
+  exists on both). Previously the audit passed all of these,
+  or misdiagnosed them (a client `certificate_provider` was
+  reported as undefined, a server pin as a bad pin length);
+  those subchecks now stay silent on the wrong side.
+- An empty list/object value is elided by the decoder and
+  loads (measured: `utls: {}`, pin `[]`); `false`/`null`/`""`
+  refuse. The v0.75/v0.76 ECH/key wrong-side codes now apply
+  the same empty-value exemption instead of flagging `[]`.
+- Registry 3,469 -> 3,471. 1,228 tests.
+
 ## [0.76.0] - 2026-12-22
 
 ### Fixed: TLS certificate/key PEM literal grammar aligned with each kernel
