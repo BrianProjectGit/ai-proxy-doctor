@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-22
+
+### Fixed: 32-byte key / certificate-pin literal grammar aligned with each kernel
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test`, mihomo 1.19.35 `-t`). One lenient decoder
+  (strip whitespace, either alphabet, padding optional)
+  previously validated every 32-byte key, diverging in both
+  directions. Four dialects now live in one shared validator
+  (`key32_literal.py`); no kernel strips surrounding
+  whitespace, and Go decoders ignore CR/LF anywhere.
+- Reality keys: sing-box `private_key`/`public_key` and Xray
+  `privateKey` are raw base64url only (43 chars, no padding,
+  no `+/`); Xray client `publicKey`/`password` and mihomo
+  `reality-opts.public-key` accept raw in either single
+  alphabet. Padded, mixed-alphabet and space-padded spellings
+  that refuse the start previously passed; the standard-
+  alphabet mihomo key that loads was an error.
+- WireGuard keys: sing-box endpoint/peer keys (incl.
+  `pre_shared_key`) and mihomo `private-key`/`public-key`/
+  `pre-shared-key` are standard padded base64 only; the
+  raw-url form refuses the start and previously passed. Xray
+  outbound `secretKey`/peer `publicKey`/`preSharedKey` decode
+  leniently at load (any single-alphabet base64, even 2
+  characters), so loadable non-32-byte keys are now the shape
+  warning `xray/wg-key-shape` instead of a load error; Xray
+  inbound `secretKey` is strict raw-or-padded either alphabet.
+  An empty sing-box peer `public_key` loads, so
+  `endpoint/wireguard-peer-public-key-required` is now a
+  warning, not an error.
+- sing-box `certificate_public_key_sha256` pins decode as Go
+  `[]byte` JSON: padded base64 of any length loads (including
+  empty and 64 hex characters); the unpadded 43-char form
+  refuses the start and previously passed. Non-32-byte pins
+  report as the new warning `tls/certificate-pin-length`.
+  Registry 3,441 -> 3,443.
+- The generator normalizes padded/standard-alphabet `pbk`
+  values from share links to raw base64url; example configs
+  carried padded zero Reality keys the kernels refuse and now
+  carry the raw form. 1,165 tests.
+
 ## [0.72.0] - 2026-12-21
 
 ### Fixed: MAC / UUID literal grammar aligned with each kernel

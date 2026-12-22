@@ -907,9 +907,25 @@ DEFS += [
             "tls.enabled 是 false，其他 tls 字段都会被忽略",
             '"tls": { "enabled": true, "server_name": "example.com" }'),
     invalid("tls/certificate-pin-malformed", "certificate pin (sha256)",
-            "a base64 SHA-256 hash (32 bytes)",
-            "base64 的 SHA-256 哈希（32 字节）",
-            '"certificate_public_key_sha256": ["base64-hash-here"]'),
+            "padded base64 (44 characters ending in = for a "
+            "SHA-256 hash); the unpadded 43-character form is "
+            "refused at load",
+            "带填充的 base64（SHA-256 哈希是 44 字符、以 = 结尾）；"
+            "43 字符的无填充写法会在加载时被拒绝",
+            '"certificate_public_key_sha256": ["base64-hash-here="]'),
+    note("tls/certificate-pin-length",
+         "Certificate pin is not 32 bytes",
+         "证书 pin 不是 32 字节",
+         "This pin loads but does not decode to 32 bytes, so it "
+         "can never match a certificate public key hash; the "
+         "connection will fail verification.",
+         "这个 pin 能加载，但解码后不是 32 字节，永远匹配不上证书"
+         "公钥哈希，连接会验证失败。",
+         "Replace it with the base64 SHA-256 pin (44 characters "
+         "ending in =) from the server.",
+         "换成服务端给的 base64 SHA-256 pin（44 字符、以 = 结尾）。",
+         '"certificate_public_key_sha256": ["base64-hash-here="]',
+         severity="warn"),
 ]
 
 DEFS += [
@@ -1538,9 +1554,19 @@ DEFS += [
          "至少加一个 peer，写上 public_key 和 allowed_ips。",
          '"peers": [{ "public_key": "...", "allowed_ips": ["0.0.0.0/0"] }]',
          severity="error"),
-    req("endpoint/wireguard-peer-public-key-required", "WireGuard peer",
-        "WireGuard peer", "public_key", "public_key（公钥）",
-        '"public_key": "peer-public-key"'),
+    note("endpoint/wireguard-peer-public-key-required",
+         "WireGuard peer has no public_key",
+         "WireGuard peer 缺少 public_key",
+         "sing-box loads a peer without public_key (kernel-"
+         "measured), but that peer has no key and can never "
+         "complete a handshake.",
+         "sing-box 能加载没有 public_key 的 peer（内核实测），但这个 "
+         "peer 没有密钥，永远完不成握手。",
+         "Add the peer's public_key (44-character base64 ending "
+         "in =).",
+         "补上 peer 的 public_key（44 字符、以 = 结尾的 base64）。",
+         '"public_key": "peer-public-key"',
+         severity="warn"),
     req("endpoint/wireguard-peer-allowed-ips-required", "WireGuard peer",
         "WireGuard peer", "allowed_ips", "allowed_ips（允许的网段）",
         '"allowed_ips": ["0.0.0.0/0", "::/0"]'),

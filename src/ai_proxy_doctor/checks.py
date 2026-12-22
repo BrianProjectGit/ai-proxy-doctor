@@ -26,6 +26,7 @@ from typing import Any, Iterable
 
 from .cidr_literal import is_mapped, parse_prefix_literal
 from .duration_literal import parse_duration_literal
+from .key32_literal import parse_key32, parse_pin
 from .regex_literal import regex_error
 
 
@@ -2175,7 +2176,6 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
 # fires. Field facts come from the official sing-box configuration docs;
 # see docs/field-inventory-singbox.md.
 
-import base64 as _base64
 
 
 def _deep_add(ctx, code, path, value="", type_="", tag="", field=""):
@@ -2328,15 +2328,11 @@ def _mac_ok(v):
     return parse_mac_literal(v)
 
 
-def _b64_32(v):
-    if not isinstance(v, str) or not v.strip():
-        return False
-    text = v.strip()
-    try:
-        raw = _base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-    except Exception:  # noqa: BLE001 - malformed base64
-        return False
-    return len(raw) == 32
+def _b64_32(v, dialect="raw-url"):
+    # Kernel-measured key32 dialects (v0.73.0, key32_literal):
+    # sing-box Reality keys are raw-url only, WireGuard keys are
+    # std-padded only; neither strips whitespace.
+    return parse_key32(v, dialect)
 
 
 # Byte-size (MemoryBytes) literal, kernel-measured (sing-box
@@ -3259,8 +3255,15 @@ def _deep_tls(ctx, tls, p, is_server, S):
                   f"{p}.handshake_timeout", value=ht)
     for key in ("certificate_public_key_sha256",):
         for pin in _as_list(tls.get(key)):
-            if not _b64_32(pin):
+            # Kernel-measured (v0.73.0): pins decode as Go []byte
+            # JSON (padded base64, any length); raw 43-char form
+            # refuses the start, non-32-byte pins never match.
+            pin_len = parse_pin(pin)
+            if pin_len is None:
                 _deep_add(ctx, "tls/certificate-pin-malformed",
+                          f"{p}.{key}", value=pin)
+            elif pin_len != 32:
+                _deep_add(ctx, "tls/certificate-pin-length",
                           f"{p}.{key}", value=pin)
 
 
@@ -4160,7 +4163,7 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
             if not ep.get("private_key"):
                 _deep_add(ctx, "endpoint/wireguard-private-key-required",
                           f"{p}.private_key")
-            elif not _b64_32(ep["private_key"]):
+            elif not _b64_32(ep["private_key"], "std-padded"):
                 _deep_add(ctx, "endpoint/wireguard-key-malformed",
                           f"{p}.private_key")
             port = ep.get("listen_port")
@@ -4183,11 +4186,11 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
                     _deep_add(ctx,
                               "endpoint/wireguard-peer-public-key-required",
                               f"{pp}.public_key")
-                elif not _b64_32(peer["public_key"]):
+                elif not _b64_32(peer["public_key"], "std-padded"):
                     _deep_add(ctx, "endpoint/wireguard-key-malformed",
                               f"{pp}.public_key")
                 if peer.get("pre_shared_key") and not _b64_32(
-                        peer["pre_shared_key"]):
+                        peer["pre_shared_key"], "std-padded"):
                     _deep_add(ctx, "endpoint/wireguard-key-malformed",
                               f"{pp}.pre_shared_key")
                 if not peer.get("allowed_ips"):

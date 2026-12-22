@@ -1576,12 +1576,15 @@ def _type_name(value: Any) -> str:
 
 
 def _format_ok(fmt: str, value: Any) -> bool:
-    if fmt in ("mac", "uuid"):
-        # kernel-measured (v0.72.0): MAC/UUID literals are never
-        # stripped by the kernels; padding is malformed. Empty
-        # means unset; required checks handle absence.
+    if fmt in ("mac", "uuid", "wgkey"):
+        # kernel-measured (v0.72.0/v0.73.0): MAC/UUID/key
+        # literals are never stripped by the kernels; padding
+        # is malformed. Empty means unset; required checks
+        # handle absence.
         if isinstance(value, str) and not value:
             return True
+        if fmt == "wgkey":
+            return _valid_wg_key(value)
         from .mac_uuid_literal import (parse_mac_literal,
                                        parse_uuid_literal)
         if fmt == "mac":
@@ -2709,8 +2712,12 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
             _run_specs(sink, "proxy-reality-opts", reality,
                        f"{path}.reality-opts.")
             pub = reality.get("public-key")
-            if isinstance(pub, str) and pub and not re.fullmatch(
-                    r"[A-Za-z0-9_-]{43}", pub.strip()):
+            # Kernel-measured (mihomo 1.19.35, v0.73.0): raw
+            # 43-char key in either alphabet; padding, mixed
+            # alphabets and surrounding whitespace refuse load.
+            from .key32_literal import parse_key32
+            if isinstance(pub, str) and pub and not parse_key32(
+                    pub, "raw-any"):
                 _add(sink, "mihomo/proxy-reality-public-key-malformed",
                      f"{path}.reality-opts.public-key", f"{label}.")
             short_id = reality.get("short-id")
@@ -4035,15 +4042,10 @@ def _valid_uuid(value: Any) -> bool:
 
 
 def _valid_wg_key(value: Any) -> bool:
-    if not isinstance(value, str):
-        return False
-    v = value.strip()
-    if len(v) != 44 or not v.endswith("="):
-        return False
-    try:
-        return len(_base64.b64decode(v, validate=True)) == 32
-    except Exception:
-        return False
+    # Kernel-measured (mihomo 1.19.35, v0.73.0): std-padded
+    # only, no stripping (see key32_literal).
+    from .key32_literal import parse_key32
+    return parse_key32(value, "std-padded")
 
 
 # --------------------------------------------------------------------------- #

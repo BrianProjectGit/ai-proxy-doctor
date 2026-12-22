@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / "examples" / "samples"
 UUID = "11111111-2222-3333-4444-555555555555"
 ZERO_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+ZERO_KEY_RAW = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"  # Reality: no padding (v0.73.0)
 # Throwaway P-256 pair for MASQUE/WARP cases (not a real device).
 P256_PRIV = ("MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgqQ8P"
              "9KvNeM5RySdMyaq/74Z8AVUOYbvlp2o2q6EaIXqhRANCAARUwabl8"
@@ -104,12 +105,12 @@ REALITY_SERVER = {"network": "tcp", "security": "reality",
                   "realitySettings": {
                       "dest": "www.microsoft.com:443",
                       "serverNames": ["www.microsoft.com"],
-                      "privateKey": ZERO_KEY,
+                      "privateKey": ZERO_KEY_RAW,
                       "shortIds": ["abcd1234"]}}
 REALITY_CLIENT = {"network": "tcp", "security": "reality",
                   "realitySettings": {
                       "serverName": "www.microsoft.com",
-                      "fingerprint": "chrome", "publicKey": ZERO_KEY,
+                      "fingerprint": "chrome", "publicKey": ZERO_KEY_RAW,
                       "shortId": "abcd1234"}}
 
 CROSS_CASES = {
@@ -126,6 +127,12 @@ CROSS_CASES = {
             "remoteDNS": ["dns.example.com"],
             "peers": [{"publicKey": ZERO_KEY,
                        "endpoint": "192.0.2.1:51820"}]}}]},
+    "wg-key-shape": {"inbounds": [SOCKS],
+        "outbounds": [{"protocol": "wireguard", "settings": {
+            "secretKey": "A" * 42, "address": ["10.0.0.2/32"],
+            "peers": [{"publicKey": ZERO_KEY,
+                       "endpoint": "192.0.2.1:51820",
+                       "allowedIPs": ["0.0.0.0/0"]}]}}]},
     "vision-testseed-invalid": {"inbounds": [SOCKS],
         "outbounds": [vless_out(user={
             "id": UUID, "encryption": "none",
@@ -380,21 +387,21 @@ CROSS_CASES = {
         "network": "tcp", "security": "reality",
         "realitySettings": {"dest": "www.microsoft.com",
                             "serverNames": ["www.microsoft.com"],
-                            "privateKey": ZERO_KEY,
+                            "privateKey": ZERO_KEY_RAW,
                             "shortIds": ["abcd1234"]}})]},
     "reality-dest-not-in-server-names": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": {
                             "dest": "other.example.com:443",
                             "serverNames": ["www.microsoft.com"],
-                            "privateKey": ZERO_KEY,
+                            "privateKey": ZERO_KEY_RAW,
                             "shortIds": ["abcd1234"]}})]},
     "reality-server-name-case": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": {
                             "dest": "www.microsoft.com:443",
                             "serverNames": ["WWW.MICROSOFT.COM"],
-                            "privateKey": ZERO_KEY,
+                            "privateKey": ZERO_KEY_RAW,
                             "shortIds": ["abcd1234"]}})]},
     "reality-empty-short-id-allowed": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
@@ -410,7 +417,7 @@ CROSS_CASES = {
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": dict(
                             REALITY_SERVER["realitySettings"],
-                            publicKey=ZERO_KEY)})]},
+                            publicKey=ZERO_KEY_RAW)})]},
     "sockopt-tproxy-on-outbound": {"outbounds": [dict(
         FREEDOM, streamSettings={"sockopt": {"tproxy": "tproxy"}})]},
     "sockopt-accept-proxy-protocol-public": {"inbounds": [
@@ -503,7 +510,7 @@ CROSS_CASES = {
     "masque-host-not-authority": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"host": "https://example.com/x", "user": "u", "pass": "fake-pass-123456"}}}]},
     "masque-warp-with-user-pass": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"user": "u", "pass": "fake-pass-123456", "warp": {"privateKey": P256_PRIV, "publicKey": P256_PUB, "address": ["172.16.0.2/32"]}}}}]},
     "masque-warp-private-key-invalid": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": "not-a-key", "address": ["172.16.0.2/32"]}}}}]},
-    "masque-warp-wireguard-key": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": ZERO_KEY, "address": ["172.16.0.2/32"]}}}}]},
+    "masque-warp-wireguard-key": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": ZERO_KEY_RAW, "address": ["172.16.0.2/32"]}}}}]},
     "masque-warp-public-key-invalid": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "publicKey": "not-a-key", "address": ["172.16.0.2/32"]}}}}]},
     "masque-warp-public-key-ignored": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "www.cloudflare.com", "alpn": ["h2"], "pinnedPeerCertSha256": "abab"}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "publicKey": P256_PUB, "address": ["172.16.0.2/32"]}}}}]},
     "masque-warp-address-shape": {"inbounds": [SOCKS], "outbounds": [{"protocol": "masque", "tag": "proxy", "settings": {"address": "example.com", "port": 443}, "streamSettings": {"method": "masque", "security": "tls", "tlsSettings": {"serverName": "example.com", "alpn": ["h2"]}, "masqueSettings": {"warp": {"privateKey": P256_PRIV, "address": ["172.16.0.0/24"]}}}}]},
@@ -694,7 +701,7 @@ class SamplesTest(unittest.TestCase):
                 "method": "raw", "security": "reality",
                 "realitySettings": {
                     "serverName": "www.microsoft.com",
-                    "fingerprint": "chrome", "password": ZERO_KEY,
+                    "fingerprint": "chrome", "password": ZERO_KEY_RAW,
                     "shortId": "abcd1234"}}),
                 FREEDOM],
             "routing": {"rules": [

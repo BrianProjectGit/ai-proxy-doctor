@@ -294,6 +294,14 @@ def _apply_tls_params(node: Node, q: dict[str, str]) -> None:
 def _finish_tls_node(node: Node) -> Node:
     """Cross-field validation shared by the TLS-bearing protocols."""
     if node.security == "reality":
+        # Kernel-measured (v0.73.0): links may carry padded or
+        # standard-alphabet public keys; sing-box refuses both
+        # at load, so normalize any 32-byte spelling to raw-url.
+        from .key32_literal import normalize_reality_key
+        normalized = normalize_reality_key(
+            node.reality_public_key.strip())
+        if normalized:
+            node.reality_public_key = normalized
         if not node.reality_public_key:
             raise _fail(node.protocol,
                         "security=reality but no public key (pbk)")

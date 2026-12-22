@@ -4820,6 +4820,7 @@ SEVERITIES: dict[str, str] = {
     "tls/alpn-empty": "warn",
     "tls/cert-without-key": "error",
     "tls/certificate-conflict": "warn",
+    "tls/certificate-pin-length": "warn",
     "tls/certificate-pin-malformed": "error",
     "tls/certificate-provider-undefined": "error",
     "tls/cipher-suite-unknown": "warn",

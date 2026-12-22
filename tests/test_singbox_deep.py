@@ -462,6 +462,8 @@ CASES.update({
     "tls/disabled-with-fields": OTLS({"server_name": "example.com"}),
     "tls/certificate-pin-malformed": OTLS(dict(
         TLS, certificate_public_key_sha256=["not-a-pin"])),
+    "tls/certificate-pin-length": OTLS(dict(
+        TLS, certificate_public_key_sha256=["aGVsbG8="])),
     # transport / multiplex / quic
     "transport/type-unknown": O(
         type="vmess", server="example.com", server_port=443, uuid=UUID,

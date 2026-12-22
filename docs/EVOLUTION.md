@@ -1,7 +1,16 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-21 v0.72.0 更新）：
-> 实际版本 v0.72.0，1,148 测试，注册表 3,441。v0.72.0 做
+> 状态（2026-12-22 v0.73.0 更新）：
+> 实际版本 v0.73.0，1,165 测试，注册表 3,443。v0.73.0 做
+> 32 字节密钥/cert pin 字面量文法审计（字面量轨延续，跨三核心，
+> 内核实测）：Reality 密钥 sing-box/Xray privateKey 只收
+> raw-url 43、Xray 客户端/mihomo raw 任一字母表；WireGuard
+> sing-box/mihomo 只收 std-padded、Xray 出站宽松解码（形状
+> warn 新码 xray/wg-key-shape）、入站 any32；cert pin 为
+> Go []byte padded base64 任意长度（非 32 字节 warn 新码
+> tls/certificate-pin-length）；sing-box WG peer 无
+> public_key 能加载，error 降 warn；生成器把 padded/std
+> pbk 归一化 raw-url。此前单一宽松解码器双向皆错。v0.72.0 做
 > MAC/UUID 字面量文法审计（字面量轨延续，跨三核心，内核实测）：
 > sing-box TUN MAC 加载解析（Go ParseMAC + 裸十六进制，
 > 连字符/点分/EUI-64 合法、首尾空格拒绝启动），此前冒号-only

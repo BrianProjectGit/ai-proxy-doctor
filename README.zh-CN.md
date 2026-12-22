@@ -109,9 +109,9 @@ cat config.json | ai-proxy-doctor --format agent -
 
 ## 到底有多少检查？（诚实计数）
 
-注册表里有 **3,441 个发现代码**（mihomo 1,469，含 clash/*；Xray 774；sing-box 535；跨核心 leak/robust/client/live/intent 162；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 93；V2Ray 19）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
+注册表里有 **3,443 个发现代码**（mihomo 1,469，含 clash/*；Xray 775；sing-box 536；跨核心 leak/robust/client/live/intent 162；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 93；V2Ray 19）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
-这个数字需要分母：**3,441 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
+这个数字需要分母：**3,443 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 客户端矩阵诚实说明
 

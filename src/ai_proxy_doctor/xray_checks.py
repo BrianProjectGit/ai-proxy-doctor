@@ -590,7 +590,7 @@ FIELD_SPECS += [
      "bool", {"good": False}, "followRedirect must be true or false",
      "followRedirect 必须是 true 或 false"),
     ("in-wireguard", "secretKey", "wg-inbound-secret-key-invalid", E,
-     "key32", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "key32-any", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
      "WireGuard inbound secretKey format is wrong",
      "WireGuard 入站 secretKey 格式不对"),
     ("in-wireguard", "mtu", "wg-inbound-mtu-invalid", E, "intrange",
@@ -755,7 +755,7 @@ FIELD_SPECS += [
      "SOCKS outbound version is not 5/4/4a",
      "SOCKS 出站 version 写错了"),
     ("out-wireguard", "secretKey", "wg-outbound-secret-key-invalid", E,
-     "key32", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "key32-wg", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
      "WireGuard outbound secretKey format is wrong",
      "WireGuard 出站 secretKey 格式不对"),
     ("out-wireguard", "address", "wg-outbound-address-invalid", E,
@@ -835,12 +835,12 @@ FIELD_SPECS += [
     ("user-vmess", "level", "vmess-user-level-invalid", E, "nonnegint",
      {"good": 0}, "VMess user level must be >= 0",
      "VMess 用户 level 不能是负数"),
-    ("wg-peer", "publicKey", "wg-peer-public-key-invalid", E, "key32",
+    ("wg-peer", "publicKey", "wg-peer-public-key-invalid", E, "key32-wg",
      {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
      "WireGuard peer publicKey format is wrong",
      "WireGuard peer publicKey 格式不对"),
     ("wg-peer", "preSharedKey", "wg-peer-preshared-key-invalid", E,
-     "key32", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "key32-wg", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
      "WireGuard peer preSharedKey format is wrong",
      "WireGuard peer preSharedKey 格式不对"),
     ("wg-peer", "allowedIPs", "wg-peer-allowed-ips-invalid", E,
@@ -1062,15 +1062,15 @@ FIELD_SPECS += [
      {"lo": 0, "hi": 2, "good": 0}, "REALITY xver must be 0, 1 or 2",
      "REALITY xver 只能是 0、1 或 2"),
     ("realitySettings", "privateKey", "reality-private-key-invalid", E,
-     "key32", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "key32-raw-url", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
      "REALITY privateKey format is wrong",
      "REALITY privateKey 格式不对"),
     ("realitySettings", "publicKey", "reality-public-key-invalid", E,
-     "key32", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "key32-raw-any", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
      "REALITY publicKey format is wrong",
      "REALITY publicKey 格式不对"),
     ("realitySettings", "password", "reality-password-invalid", E,
-     "key32", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "key32-raw-any", {"good": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
      "REALITY password (public key) format is wrong",
      "REALITY password（公钥）格式不对"),
     ("realitySettings", "shortId", "reality-short-id-invalid", E,
@@ -2839,6 +2839,13 @@ CROSS_CATALOG += [
      "REALITY 把客户端 SNI 和 serverNames 逐字节匹配，不做大小写折叠。域名本身大小写不敏感，客户端通常发送小写 SNI，所以条目（或客户端 serverName）里有大写字母就和对端对不上，握手会落到 dest。",
      "把 serverNames 和客户端 serverName 都写成全小写，并保持完全一致。",
      '"serverNames": ["www.example.com"]'),
+    ("wg-key-shape", W,
+     "WireGuard key is not 32 bytes", "WireGuard 密钥不是 32 字节",
+     "Xray decodes outbound WireGuard keys leniently, so this value loads, but it is not a 32-byte key and cannot complete a handshake with the peer.",
+     "Replace it with the full 44-character base64 key (ending in =) generated for this peer.",
+     "Xray 对出站 WireGuard 密钥解码很宽松，这个值能加载，但它不是 32 字节密钥，和对端完不成握手。",
+     "换成这个 peer 完整的 44 字符 base64 密钥（以 = 结尾）。",
+     '"secretKey": "base64-private-key="'),
     ("reality-empty-short-id-allowed", I,
      "REALITY allows an empty shortId", "REALITY 允许空 shortId",
      "shortIds containing \"\" lets clients connect with no shortId, removing that layer of access control.",
@@ -3468,7 +3475,9 @@ BAD_VALUES: dict[str, Any] = {
     "hostport": "example.com:notaport", "listen": "999.999.999.999",
     "sendthrough": "not-an-ip", "uuid": "x" * 40, "uuidish": "x" * 40,
     "guid": "not-a-guid",
-    "shortid": "abc", "shortidlist": ["abc"], "key32": "not-a-key",
+    "shortid": "abc", "shortidlist": ["abc"], "key32-raw-url": "not-a-key",
+    "key32-raw-any": "not-a-key", "key32-any": "not-a-key",
+    "key32-wg": "not a key!",
     "url": "not a url", "path": "no-slash", "weak": "123456",
     "duration": "soon", "version3": "1.2", "hex64list": "xyz",
     "fingerprint": "__bogus__", "range_or_num": "abc",
@@ -3526,16 +3535,8 @@ def _valid_portspec(v: Any) -> bool:
 
 
 def _valid_key32(v: Any) -> bool:
-    if not isinstance(v, str):
-        return False
-    s = v.strip()
-    if len(s) not in (43, 44):
-        return False
-    try:
-        padded = s + "=" * (-len(s) % 4)
-        return len(base64.urlsafe_b64decode(padded)) == 32
-    except Exception:
-        return False
+    from .key32_literal import parse_key32
+    return parse_key32(v, "any32")
 
 
 def _parse_int32_range(v: Any) -> tuple[int, int] | None:
@@ -3662,8 +3663,20 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
     if kind == "shortidlist":
         return isinstance(v, list) and all(
             _valid("shortid", x, {}) for x in v)
-    if kind == "key32":
-        return _valid_key32(v)
+    if kind in ("key32-raw-url", "key32-raw-any", "key32-any"):
+        # Kernel-measured dialects (v0.73.0, key32_literal):
+        # Reality privateKey raw-url only, client publicKey/
+        # password raw in either alphabet, WG inbound secretKey
+        # raw or padded in either alphabet. No stripping.
+        from .key32_literal import parse_key32
+        return parse_key32(v, {"key32-raw-url": "raw-url",
+                               "key32-raw-any": "raw-any",
+                               "key32-any": "any32"}[kind])
+    if kind == "key32-wg":
+        # Xray WG outbound keys decode leniently at load; shape
+        # (non-32-byte) is a separate warning, not a load error.
+        from .key32_literal import parse_xray_wg_key
+        return parse_xray_wg_key(v)
     if kind == "url":
         return isinstance(v, str) and bool(re.fullmatch(
             r"https?://[^\s/]+[^\s]*", v))
@@ -4335,10 +4348,22 @@ _KIND_TEXT = {
              "Use a long random value (16+ characters) and update both sides.",
              "{field} 缺失、太短或是占位值。它是凭证，猜出来的人就能用这个代理。",
              "换成至少 16 位的随机值，两边同步修改。"),
-    "key32": ("{field} is not a 32-byte base64 key (43-44 characters). A truncated or placeholder key will be rejected.",
-              "Generate a fresh key with the Xray command for this protocol and paste it whole.",
-              "{field} 不是 32 字节 base64 密钥（43-44 个字符），复制少了或用了占位值会被拒绝。",
-              "用 Xray 对应命令重新生成密钥，完整复制过来。"),
+    "key32-raw-url": ("{field} is not a 43-character base64url key without padding. Xray refuses padded or standard-alphabet (+/) spellings at load.",
+              "Generate a fresh key with `xray x25519` and paste it whole, without adding = padding.",
+              "{field} 不是 43 字符、无填充的 base64url 密钥。带 = 填充或标准字母表（+/）的写法 Xray 加载时直接拒绝。",
+              "用 `xray x25519` 重新生成，完整复制，不要自己加 = 填充。"),
+    "key32-raw-any": ("{field} is not a 43-character raw base64 key (URL or standard alphabet, no padding). Xray refuses padded or mixed-alphabet spellings at load.",
+              "Copy the public key exactly as generated, without adding = padding.",
+              "{field} 不是 43 字符的原始 base64 密钥（URL 或标准字母表、无填充）。带 = 填充或混用两种字母表 Xray 加载时直接拒绝。",
+              "按生成时的原样复制公钥，不要自己加 = 填充。"),
+    "key32-any": ("{field} is not a 32-byte base64 key (43 raw characters or 44 with = padding, one alphabet).",
+              "Generate a fresh WireGuard key and paste it whole.",
+              "{field} 不是 32 字节 base64 密钥（43 字符原始写法或 44 字符带 = 填充，只用一种字母表）。",
+              "重新生成 WireGuard 密钥，完整复制过来。"),
+    "key32-wg": ("{field} contains characters Xray's WireGuard key decoder refuses (spaces, mixed alphabets, or = in the middle), so Xray will not start.",
+              "Paste the base64 key exactly, with no surrounding spaces.",
+              "{field} 里有 Xray WireGuard 密钥解码器拒绝的字符（空格、混用字母表或中间的 =），Xray 起不来。",
+              "原样粘贴 base64 密钥，不要带前后空格。"),
     "uuid": ("{field} is not a UUID Xray can parse (canonical, bare 32 hex, or a short string up to 30 bytes), so Xray refuses to start or authentication against the other side will fail.",
              "Generate one with `xray uuid` and use the same value on both sides.",
              "{field} 不是 UUID，和对端鉴权会失败。",
@@ -5107,6 +5132,22 @@ def _cross_outbound(sink, node, base, proto, settings, has_settings,
     if proto == "wireguard" and has_settings:
         if not _dicts(settings.get("peers")):
             sink.cross("wg-outbound-no-peers", f"{base}.settings")
+        # Kernel-measured (v0.73.0): outbound WG keys decode
+        # leniently at load, so a non-32-byte key is a shape
+        # warning (it cannot handshake), not a load error.
+        from .key32_literal import parse_key32, parse_xray_wg_key
+        wg_keys = [(settings.get("secretKey"),
+                    f"{base}.settings.secretKey")]
+        for i, peer in enumerate(_dicts(settings.get("peers"))):
+            wg_keys.append((peer.get("publicKey"),
+                            f"{base}.settings.peers[{i}].publicKey"))
+            wg_keys.append((peer.get("preSharedKey"),
+                            f"{base}.settings.peers[{i}].preSharedKey"))
+        for value, kpath in wg_keys:
+            if isinstance(value, str) and value \
+                    and parse_xray_wg_key(value) \
+                    and not parse_key32(value, "any32"):
+                sink.cross("wg-key-shape", kpath)
     if proto in ("vless", "trojan") and security == "none":
         addresses = [s.get("address")
                      for s in _dicts(settings.get("servers"))]
