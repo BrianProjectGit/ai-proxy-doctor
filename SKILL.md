@@ -62,6 +62,9 @@ CI output: `--format sarif` (SARIF 2.1.0 for GitHub code scanning;
 check codes are stable ruleIds, fingerprints derive from code+path
 only) and `--format github` (workflow-command annotations, escaped
 so config values cannot inject commands). Exit codes are unchanged.
+GitHub Action: `uses: BrianProjectGit/ai-proxy-doctor@main` with
+`paths` (one per line), `format: github|sarif|text|agent`,
+`fail-on: error|warn|never`; outputs `exit-code`/`sarif-files`.
 
 Exit codes: `0` pass, `1` errors (warnings too with `--strict`),
 `2` unreadable/invalid JSON (output still parses; fix JSON first).

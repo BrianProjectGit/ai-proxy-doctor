@@ -104,12 +104,32 @@ cat config.json | ai-proxy-doctor --format agent -
 
 Exit codes: `0` clean (warnings allowed unless `--strict`), `1` errors found, `2` config unreadable / bad options / consent not given. Health score 0–100 (−15/error, −5/warning, −1/info) plus leak/robustness sub-scores. JSONC comments in configs are tolerated.
 
-Gate your dotfiles repo in CI:
+Gate your dotfiles repo in CI with the bundled GitHub Action
+(findings become pull-request annotations; `format: sarif` writes a
+SARIF file for code scanning instead). Pin a commit SHA for
+reproducibility; `@main` tracks the latest release:
 
 ```yaml
-- run: pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
-- run: ai-proxy-doctor --strict config.json
+- uses: actions/checkout@v4
+- uses: BrianProjectGit/ai-proxy-doctor@main
+  with:
+    paths: |
+      config.json
+      mihomo.yaml
+    fail-on: warn   # error (default) | warn | never
+    # format: sarif        # + sarif-file, then upload with
+    #                      # github/codeql-action/upload-sarif
+    # core: sing-box       # default: auto-detect
+    # lang: zh             # en | zh | auto
 ```
+
+The action runs the doctor from its own checkout (the version is
+exactly the ref you pin; no install step, no network) and outputs
+`exit-code` (worst across paths) and `sarif-files`. Inputs reach
+the shell only through environment variables and enum inputs are
+allowlist-validated, so config paths cannot inject shell commands.
+An unreadable config always fails the step, even with
+`fail-on: never`, so a typo'd path cannot silently pass.
 
 ## How many checks? (honest counting)
 
@@ -148,7 +168,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap / status
 
-Current release v0.82.0 (1,291 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer (`generate --intent-use ...` / presets / MCP intent tools: plain-language intent mapped by rule to a professional spec, consequence-language trade-offs, drift audit, explain/diff, published JSON Schema at docs/intent-schema.json, leak guards need explicit acknowledgement to disable). CI output shipped in v0.82.0 (`--format sarif` / `--format github`). Not shipped: GitHub Action wrapper, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
+Current release v0.83.0 (1,309 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer (`generate --intent-use ...` / presets / MCP intent tools: plain-language intent mapped by rule to a professional spec, consequence-language trade-offs, drift audit, explain/diff, published JSON Schema at docs/intent-schema.json, leak guards need explicit acknowledgement to disable). CI output shipped in v0.82.0 (`--format sarif` / `--format github`) and the GitHub Action wrapper (`action.yml`) in v0.83.0, completing the shippable part of the v1.0 distribution criterion. Not shipped: community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
 
 ## Contributing
 

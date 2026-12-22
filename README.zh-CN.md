@@ -102,12 +102,29 @@ cat config.json | ai-proxy-doctor --format agent -
 
 退出码：`0` 干净（警告允许，除非 `--strict`），`1` 有错误，`2` 配置读不了/参数不对/未同意。健康评分 0–100（错误 −15、警告 −5、提示 −1），另有防泄漏/协议形态子评分。容忍 JSONC 注释。
 
-在 CI 里把关：
+用自带的 GitHub Action 在 CI 里把关（发现会变成 PR annotation；
+`format: sarif` 则写出 SARIF 文件给 code scanning）。建议 pin
+commit SHA 保证可复现，`@main` 跟最新版：
 
 ```yaml
-- run: pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
-- run: ai-proxy-doctor --strict config.json
+- uses: actions/checkout@v4
+- uses: BrianProjectGit/ai-proxy-doctor@main
+  with:
+    paths: |
+      config.json
+      mihomo.yaml
+    fail-on: warn   # error（默认）| warn | never
+    # format: sarif        # 配合 sarif-file，再用
+    #                      # github/codeql-action/upload-sarif 上传
+    # core: sing-box       # 默认自动检测
+    # lang: zh             # en | zh | auto
 ```
+
+Action 直接从自身 checkout 运行 doctor（版本就是你 pin 的 ref，
+无安装步骤、无网络），输出 `exit-code`（多路径取最差）和
+`sarif-files`。输入只经环境变量进 shell、枚举输入有白名单校验，
+配置路径无法注入 shell 命令。读不了的配置永远让 step 失败
+（即使 `fail-on: never`），路径写错不会静默通过。
 
 ## 到底有多少检查？（诚实计数）
 
@@ -146,7 +163,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.82.0（1,291 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`）。未交付：GitHub Action 包装、社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.83.0（1,309 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。未交付：社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

@@ -3,8 +3,8 @@
 > 状态：P1 已在 v0.5.0 落地（2026-12-14 批准）；P2（auto-fix）
 > 与 P3（MCP）其后已落地。P4 的 SARIF/GitHub annotations
 > 已在 v0.82.0 落地（v1.0 分发准则重新提升，取代 v0.80.0
-> 元审查的降级）；P4 的 GitHub Action 包装与 P5（community
-> rule packs）未落地。本文是后续阶段的依据，
+> 元审查的降级），P4 的 GitHub Action 包装已在 v0.83.0
+> 落地，P4 完成；P5（community rule packs）未落地。本文是后续阶段的依据，
 > 与 [EVOLUTION.md](EVOLUTION.md) 的每日路线图配合使用：路线图排顺序，
 > 本文定方向。冲突时以本文为准。
 
@@ -129,10 +129,12 @@ AGENTS.md / llms.txt / SKILL.md 存在性有测试；示例工作流里的输出
 
 - `action.yml` composite action：输入配置路径、严格程度、语言；
   输出评分和 error 数；PR 里以 annotation 形式标出问题行。
+  （v0.83.0 已交付：paths/format/fail-on 等输入，exit-code/
+  sarif-files 输出；评分未作输出，exit-code 即门禁信号。）
 - `--format sarif`：给 GitHub code scanning 的标准格式。（v0.82.0 已交付）
 - `--format github`：workflow command 格式的 annotation。（v0.82.0 已交付）
 - README 给出可直接抄的 workflow 示例（agent 维护的仓库尤其适用：
-  AI 提 PR，doctor 在 CI 里把关）。
+  AI 提 PR，doctor 在 CI 里把关）。（v0.83.0 已交付，双语。）
 
 验证门槛：action 自测 workflow；SARIF 输出过 schema 校验；
 annotation 位置与 finding path 对应。

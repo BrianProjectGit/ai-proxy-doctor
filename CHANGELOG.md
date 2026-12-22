@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-22
+
+### Added: GitHub Action wrapper (`action.yml`)
+
+- Completes the shippable part of the v1.0 distribution
+  criterion (AI-first P4): v0.82.0 shipped the CI formats, but
+  gating a repository still meant hand-written pip-install glue
+  in every workflow.  The root `action.yml` is a composite
+  action (syntax verified against the official GitHub docs):
+  inputs `paths` (one config per line), `format`
+  (github/sarif/text/agent), `fail-on` (error/warn/never),
+  `sarif-file`, `core`, `platform`, `lang`, `ignore`,
+  `min-severity`; outputs `exit-code` (worst across paths) and
+  `sarif-files`.  It runs the doctor from the action's own
+  checkout (`PYTHONPATH=<action>/src`), so the audited version
+  is exactly the ref the caller pinned -- no install step, no
+  network, nothing to cache.  Injection safety is structural:
+  inputs reach the shell only through `env:` (no `${{ }}`
+  interpolation inside `run:`), enum inputs are
+  allowlist-validated, and paths are single argv entries, so a
+  path like `$(touch pwned)` is a literal filename.
+  `fail-on: never` suppresses the findings failure only; an
+  unreadable config (exit 2) always fails the step, so a
+  typo'd path cannot silently pass CI.  SARIF with several
+  paths writes one file per config (`-1`, `-2`, ... before the
+  extension).  Verified by simulating the action's step
+  locally against placeholder configs (good passes, bad
+  annotates and fails, SARIF written and parseable,
+  metacharacter paths literal); a live GitHub runner run is
+  the one part not exercised here.  PyPI publication still
+  awaits the maintainer's PyPI account and is not blocking.
+- Registry unchanged at 3,479. 1,309 tests.
+
 ## [0.82.0] - 2026-12-22
 
 ### Added: CI output formats (`--format sarif`, `--format github`)

@@ -1,0 +1,98 @@
+name: ai-proxy-doctor
+description: >-
+  Audit proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC,
+  WireGuard, Shadowsocks, V2Ray and native clients) for DNS leaks,
+  FakeIP mistakes, split-routing errors and dangerous defaults.
+  Findings appear as pull-request annotations or a SARIF file for
+  code scanning. Runs from this action's own checkout: the doctor
+  version is exactly the ref you pin, no install step, no network.
+author: ai-proxy-doctor contributors
+branding:
+  icon: shield
+  color: blue
+inputs:
+  paths:
+    description: >-
+      Config paths to audit, one per line (relative to the
+      workspace). Example: "config.json" or two lines for a
+      sing-box and a mihomo config.
+    required: true
+  format:
+    description: >-
+      Output format: github (workflow-command annotations,
+      default), sarif (SARIF 2.1.0 file for code scanning),
+      text (human-readable log) or agent (stable JSON).
+    required: false
+    default: github
+  fail-on:
+    description: >-
+      When the step fails: error (default; warnings pass), warn
+      (warnings also fail, like --strict), or never (findings are
+      reported but never fail the step; an unreadable config
+      still fails, so a typo'd path cannot silently pass).
+    required: false
+    default: error
+  sarif-file:
+    description: >-
+      Where format=sarif writes its report. With several paths,
+      one file per config is written with -1, -2, ... inserted
+      before the extension, and the sarif-files output lists them.
+    required: false
+    default: ai-proxy-doctor.sarif
+  core:
+    description: >-
+      Force the config core (auto, sing-box, mihomo, xray,
+      hysteria2, tuic, wireguard, shadowsocks, v2ray, quantumultx,
+      surge, loon, shadowrocket, stash, egern). Default: detect
+      from the config structure.
+    required: false
+    default: ""
+  platform:
+    description: >-
+      Target platform for platform-aware checks (ios, android,
+      windows, macos, linux, router, desktop).
+    required: false
+    default: ""
+  lang:
+    description: "Explanation language: en, zh (Simplified Chinese) or auto."
+    required: false
+    default: ""
+  ignore:
+    description: >-
+      Comma-separated finding codes or prefixes to drop
+      (e.g. dns/plaintext,route/final-direct).
+    required: false
+    default: ""
+  min-severity:
+    description: "Only report findings at or above: error, warn or info."
+    required: false
+    default: ""
+outputs:
+  exit-code:
+    description: >-
+      Worst ai-proxy-doctor exit code across all paths:
+      0 clean, 1 findings, 2 unreadable config.
+    value: ${{ steps.audit.outputs.exit-code }}
+  sarif-files:
+    description: >-
+      SARIF report path(s) written when format=sarif, one per
+      line; empty for other formats.
+    value: ${{ steps.audit.outputs.sarif-files }}
+runs:
+  using: composite
+  steps:
+    - name: Audit configs with ai-proxy-doctor
+      id: audit
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_CORE: ${{ inputs.core }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_LANG: ${{ inputs.lang }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_MIN_SEVERITY: ${{ inputs.min-severity }}
+      run: bash "$ACTION_PATH/scripts/github-action.sh"
