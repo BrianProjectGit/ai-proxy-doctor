@@ -833,15 +833,77 @@ DEFS += [
             "utls.enabled is not true, so the fingerprint is never used",
             "utls.enabled 没开，这个指纹永远用不上",
             '"utls": { "enabled": true, "fingerprint": "chrome" }'),
-    note("tls/ech-no-config", "ECH is on but has no config/key",
-         "ECH 开了但没配 config/key",
-         "ECH is enabled with neither config/config_path (client) nor "
-         "key/key_path (server); it cannot work.",
-         "ECH 开启了，但既没 config/config_path（客户端）也没 key/key_path（服务端）；根本没法工作。",
-         "Add the ECH config (client) or key (server), or disable ECH.",
-         "补上 ECH config（客户端）或 key（服务端），或关掉 ECH。",
+    note("tls/ech-no-config", "ECH is on but has no config (DNS query mode)",
+         "ECH 开了但没配 config（走 DNS 查询）",
+         "ECH is enabled with no config/config_path, so sing-box "
+         "queries DNS for the ECHConfig of query_server_name (or "
+         "the server name). That only works if the name publishes "
+         "an HTTPS record with ech= and the query itself goes "
+         "through a resolver you trust; otherwise ECH silently "
+         "does not happen.",
+         "ECH 开启了但没写 config/config_path，sing-box 会去 DNS 查询 "
+         "query_server_name（或服务器名）的 ECHConfig。只有该域名发布了带 "
+         "ech= 的 HTTPS 记录、且查询走的是可信解析器时才有效；否则 ECH 会"
+         "悄悄不生效。",
+         "Pin the ECH config (config/config_path) if you have it, "
+         "or keep query mode deliberately.",
+         "有 ECH config 就写死 config/config_path；没有就确认自己是有意用查询模式。",
          '"ech": { "enabled": true, "config_path": "ech.pem" }',
          severity="warn"),
+    note("tls/ech-config-not-pem", "ech.config is not an ECH CONFIGS PEM block",
+         "ech.config 不是 ECH CONFIGS 的 PEM 块",
+         "sing-box expects ech.config as one PEM block of type "
+         "ECH CONFIGS. A bare base64 ECHConfigList (the form "
+         "mihomo/Xray use), the URL alphabet, extra padding, a "
+         "wrong PEM type or trailing junk refuses the start "
+         "('invalid ECH configs pem').",
+         "sing-box 要求 ech.config 是一个类型为 ECH CONFIGS 的 PEM 块。"
+         "裸 base64 的 ECHConfigList（mihomo/Xray 用的形式）、URL 字母表、"
+         "多余的 padding、PEM 类型写错或块后有多余内容，都会拒绝启动"
+         "（invalid ECH configs pem）。",
+         "Wrap the base64 in -----BEGIN ECH CONFIGS----- / "
+         "-----END ECH CONFIGS----- lines, or use config_path.",
+         "把 base64 包进 -----BEGIN ECH CONFIGS----- / "
+         "-----END ECH CONFIGS----- 两行之间，或改用 config_path。",
+         '"ech": { "enabled": true, "config": '
+         '"-----BEGIN ECH CONFIGS-----\\n<base64>\\n'
+         '-----END ECH CONFIGS-----" }',
+         severity="error"),
+    note("tls/ech-key-not-pem", "ech.key is not an ECH KEYS PEM block",
+         "ech.key 不是 ECH KEYS 的 PEM 块",
+         "sing-box expects the server ech.key as one PEM block "
+         "of type ECH KEYS. Bare base64, garbage and an empty "
+         "string refuse the start ('invalid ECH keys pem').",
+         "sing-box 要求服务端 ech.key 是一个类型为 ECH KEYS 的 PEM 块。"
+         "裸 base64、乱码和空字符串都会拒绝启动（invalid ECH keys pem）。",
+         "Paste the whole ECH KEYS PEM block, or use key_path.",
+         "把完整的 ECH KEYS PEM 块粘贴进来，或改用 key_path。",
+         '"ech": { "enabled": true, "key_path": "ech-key.pem" }',
+         severity="error"),
+    note("tls/ech-key-required", "Server ECH is on but has no key",
+         "服务端 ECH 开了但没配 key",
+         "Server-side ECH is enabled with neither key nor "
+         "key_path; sing-box refuses the start ('missing ECH "
+         "keys'). Unlike the client there is no query fallback.",
+         "服务端 ECH 开启了，但 key 和 key_path 都没写；sing-box 会拒绝"
+         "启动（missing ECH keys）。服务端没有客户端那种 DNS 查询兜底。",
+         "Add key or key_path, or disable ECH.",
+         "补上 key 或 key_path，或关掉 ECH。",
+         '"ech": { "enabled": true, "key_path": "ech-key.pem" }',
+         severity="error"),
+    note("tls/ech-field-wrong-side", "ECH field on the wrong side",
+         "ECH 字段写错了边",
+         "ech.{field} does not exist on this side: clients take "
+         "config/config_path/query_server_name, servers take "
+         "key/key_path. sing-box strict decoding refuses the "
+         "start on the unknown field, even when ECH is disabled.",
+         "这一边没有 ech.{field} 这个字段：客户端用 "
+         "config/config_path/query_server_name，服务端用 key/key_path。"
+         "sing-box 严格解码会因未知字段拒绝启动，哪怕 ECH 没开启。",
+         "Remove ech.{field} here; put it on the side it belongs to.",
+         "删掉这里的 ech.{field}；把它放到它所属的那一边。",
+         '"ech": { "enabled": true, "config_path": "ech.pem" }',
+         severity="error"),
     conflict("tls/ech-config-conflict", "ech.config", "ech.config_path",
              '"ech": { "enabled": true, "config_path": "ech.pem" }'),
     conflict("tls/ech-key-conflict", "ech.key", "ech.key_path",

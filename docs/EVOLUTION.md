@@ -1,7 +1,17 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.74.0 更新）：
-> 实际版本 v0.74.0，1,175 测试，注册表 3,451。v0.74.0 做
+> 状态（2026-12-22 v0.75.0 更新）：
+> 实际版本 v0.75.0，1,202 测试，注册表 3,459。v0.75.0 做
+> ECH config/key 字面量文法审计（字面量轨延续，跨三核心，内核
+> 实测 sing-box/Xray/mihomo + load-lazy 面 start-or-refuse）：
+> sing-box 客户端 ech.config/服务端 ech.key 必须是单个 PEM 块
+> （ECH CONFIGS/ECH KEYS），裸 base64 拒启动（新 error
+> tls/ech-config-not-pem、tls/ech-key-not-pem）；服务端 ECH 无
+> key 拒启动（tls/ech-key-required）；写错边的字段严格解码拒
+> 启动（tls/ech-field-wrong-side）；mihomo ech-opts.config 与
+> Xray echServerKeys 只收裸 padded base64，PEM 拒启动（新
+> error）；mihomo ech-key 与 Xray echConfigList 为 load-lazy
+> 降 warn。此前三核心的信封互相粘贴全部放行。v0.74.0 做
 > SS2022 PSK 字面量文法审计（字面量轨延续，跨五核心，内核
 > 实测 sing-box/Xray/mihomo/shadowsocks-rust/V2Ray + live
 > 握手）：Go 核心只收标准 padded base64（CR/LF 忽略、空格/

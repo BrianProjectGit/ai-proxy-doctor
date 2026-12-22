@@ -3325,6 +3325,22 @@ CROSS_CATALOG += [
      "WARP masque 边缘节点不支持 ECH，会直接拒绝（官方 WARP 页实测：H2 报 ECH_REJECTED，H3 以 ech_required 关闭），这个出站连不上。",
      "删掉 tlsSettings 里的 echConfigList；想隐藏名字就改 serverName。",
      '"tlsSettings": { "serverName": "consumer-masque.cloudflareclient.com", "alpn": ["h2"] }'),
+    ("ech-server-keys-not-base64", E,
+     "echServerKeys is not bare padded base64",
+     "echServerKeys 不是裸的带 padding base64",
+     "Xray expects echServerKeys as bare standard-alphabet base64 with padding. The URL alphabet, spaces/tabs, the sing-box PEM envelope (BEGIN ECH KEYS) and missing/extra padding refuse the start ('invalid ECH Config').",
+     "Remove any PEM lines and paste the bare base64 key set with its padding, exactly as generated.",
+     "Xray 要求 echServerKeys 是裸的标准字母表、带 padding 的 base64。URL 字母表、空格/制表符、sing-box 的 PEM 包裹（BEGIN ECH KEYS）以及缺失/多余的 padding，都会拒绝启动（invalid ECH Config）。",
+     "去掉 PEM 行，只粘贴裸的、带 padding 的 base64 密钥集，按生成时的形式原样粘贴。",
+     '"tlsSettings": { "echServerKeys": "<base64 key set>" }'),
+    ("ech-config-list-malformed", W,
+     "echConfigList is neither base64 nor a DNS query form",
+     "echConfigList 既不是 base64 也不是 DNS 查询形式",
+     "echConfigList should be a base64 ECHConfigList or a DNS query form like name+udp://8.8.8.8 or name+https://dns.example/dns-query. Xray does not validate it at load, so this value only fails when the outbound dials and ECH is silently not offered.",
+     "Paste the base64 ECHConfigList the server published, or use the name+udp:// / name+https:// query form.",
+     "echConfigList 应是 base64 的 ECHConfigList，或 name+udp://8.8.8.8、name+https://dns.example/dns-query 这样的 DNS 查询形式。Xray 加载时不校验它，这个值要等出站拨号时才失败，ECH 会悄悄不生效。",
+     "粘贴服务器发布的 base64 ECHConfigList，或改用 name+udp:// / name+https:// 查询形式。",
+     '"tlsSettings": { "echConfigList": "<base64 ECHConfigList>" }'),
     ("masque-inbound-client-fields-ignored", W,
      "Client-only masqueSettings fields on an inbound",
      "客户端专属 masqueSettings 字段写在入站上",
@@ -5417,6 +5433,18 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         if tls.get("masterKeyLog"):
             sink.cross("tls-master-key-log",
                        f"{spath}.tlsSettings.masterKeyLog")
+        # ECH literal grammar, kernel-measured (v0.75.0, see
+        # ech_literal.py).
+        from .ech_literal import ech_config_list_ok, std_padded_b64
+        keys = tls.get("echServerKeys")
+        if keys not in (None, "") and not std_padded_b64(keys):
+            sink.cross("ech-server-keys-not-base64",
+                       f"{spath}.tlsSettings.echServerKeys")
+        config_list = tls.get("echConfigList")
+        if config_list not in (None, "") \
+                and not ech_config_list_ok(config_list):
+            sink.cross("ech-config-list-malformed",
+                       f"{spath}.tlsSettings.echConfigList")
     # REALITY
     reality = stream.get("realitySettings")
     if security == "reality" and isinstance(reality, dict):

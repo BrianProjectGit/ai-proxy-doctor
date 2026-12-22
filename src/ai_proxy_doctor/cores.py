@@ -2079,6 +2079,10 @@ def _mihomo_general(sink: _Sink, ctx: _MihomoCtx) -> None:
     tls = _dict_or_none(cfg.get("tls"))
     if tls and bool(tls.get("certificate")) != bool(tls.get("private-key")):
         _add(sink, "mihomo/tls-cert-key-incomplete", "tls")
+    if tls is not None and tls.get("ech-key") not in (None, ""):
+        from .ech_literal import pem_block_ok as _ech_pem
+        if not _ech_pem(tls.get("ech-key"), "ECH KEYS"):
+            _add(sink, "mihomo/ech-key-malformed", "tls.ech-key")
     if tls is not None and "custom-certificates" in tls:
         _add(sink, "mihomo/custom-certificates-spelling",
              "tls.custom-certificates")
@@ -2797,6 +2801,18 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                 and _ech.get("enable") is not False:
             _add(sink, "mihomo/tuic-ech-opts-ignored",
                  f"{path}.ech-opts", f"{label}.")
+        # ECH literal grammar, kernel-measured (v0.75.0, see
+        # ech_literal.py): bare padded base64 only when enabled.
+        from .ech_literal import std_padded_b64 as _ech_b64
+        for _opts, _opath in (
+                (_ech, f"{path}.ech-opts"),
+                (_dict_or_none(_dl.get("ech-opts")),
+                 f"{path}.xhttp-opts.download-settings.ech-opts")):
+            if _opts is not None and _opts.get("enable") is True:
+                _cfg = _opts.get("config")
+                if _cfg not in (None, "") and not _ech_b64(_cfg):
+                    _add(sink, "mihomo/proxy-ech-config-not-base64",
+                         f"{_opath}.config", f"{label}.")
         _mihomo_tlsmirror(sink, proxy, ptype, path, label)
         _mihomo_amnezia(sink, proxy, path, label)
         _mihomo_proxy_type_semantics(sink, proxy, ptype, path, label)
@@ -3871,6 +3887,11 @@ def _mihomo_listeners_tunnels(sink: _Sink, ctx: _MihomoCtx) -> None:
         if proxy and proxy not in ctx.known and not ctx.suppress_undefined:
             _add(sink, "mihomo/listener-proxy-undefined", f"{path}.proxy",
                  f"{label} proxy '{proxy}'.")
+        if listener.get("ech-key") not in (None, ""):
+            from .ech_literal import pem_block_ok as _ech_pem
+            if not _ech_pem(listener.get("ech-key"), "ECH KEYS"):
+                _add(sink, "mihomo/ech-key-malformed",
+                     f"{path}.ech-key", f"{label}.")
         if bool(listener.get("certificate")) != bool(
                 listener.get("private-key")):
             _add(sink, "mihomo/listener-cert-key-incomplete", path,

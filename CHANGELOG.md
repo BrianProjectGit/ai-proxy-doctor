@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-22
+
+### Fixed: ECH config/key literal grammar aligned with each kernel
+
+- Truth audit measured against the official kernels with
+  placeholder configs (sing-box 1.14.10 `check`, Xray 26.11.9
+  `run -test`, mihomo 1.19.35 `-t`, plus start-or-refuse for
+  load-lazy surfaces). The same ECH material travels between
+  cores in three envelopes, and each kernel refuses the other
+  cores' envelope at load while the audit accepted all of them.
+  One shared validator (`ech_literal.py`) now carries the
+  measured dialects.
+- sing-box: client `tls.ech.config` must be one `ECH CONFIGS`
+  PEM block and server `tls.ech.key` one `ECH KEYS` PEM block
+  (new errors `tls/ech-config-not-pem`, `tls/ech-key-not-pem`);
+  bare base64, wrong PEM type, extra padding or trailing junk
+  refuse the start. Server ECH with no key/key_path refuses it
+  too (new error `tls/ech-key-required`); client fields on a
+  server and server fields on a client are strict-decode
+  unknown fields (new error `tls/ech-field-wrong-side`, even
+  when ECH is disabled). Decoded bytes are not structure-checked
+  at load, so garbage inside a well-formed PEM still loads.
+  `tls/ech-no-config` now describes the real client behaviour
+  (DNS query mode) instead of claiming ECH cannot work.
+- mihomo `ech-opts.config` (proxy and xhttp download-settings)
+  is bare standard padded base64 only; PEM, unpadded,
+  URL-alphabet or spaced values refuse the config test (new
+  error `mihomo/proxy-ech-config-not-base64`). Listener and
+  top-level `ech-key` are load-lazy, so a non-PEM value is the
+  new warning `mihomo/ech-key-malformed`.
+- Xray `echServerKeys` is bare standard padded base64; PEM,
+  URL-alphabet, spaced or mis-padded values refuse the start
+  (new error `xray/ech-server-keys-not-base64`).
+  `echConfigList` is load-lazy; a value that is neither base64
+  nor a DNS query form is the new warning
+  `xray/ech-config-list-malformed`.
+- Registry 3,451 -> 3,459. 1,202 tests.
+
 ## [0.74.0] - 2026-12-22
 
 ### Fixed: Shadowsocks 2022 PSK literal grammar aligned with each kernel

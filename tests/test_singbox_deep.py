@@ -411,12 +411,27 @@ CASES.update({
     "tls/utls-fingerprint-without-enabled": OTLS(dict(
         TLS, utls={"fingerprint": "chrome"})),
     "tls/ech-no-config": OTLS(dict(TLS, ech={"enabled": True})),
+    "tls/ech-config-not-pem": OTLS(dict(
+        TLS, ech={"enabled": True, "config": "AAAA"})),
+    "tls/ech-key-not-pem": ITLS(dict(
+        TLS, certificate_path="cert.pem", key_path="key.pem",
+        ech={"enabled": True, "key": "AAAA"})),
+    "tls/ech-key-required": ITLS(dict(
+        TLS, certificate_path="cert.pem", key_path="key.pem",
+        ech={"enabled": True})),
+    "tls/ech-field-wrong-side": OTLS(dict(
+        TLS, ech={"enabled": True, "key_path": "ech.key"})),
     "tls/ech-config-conflict": OTLS(dict(
-        TLS, ech={"enabled": True, "config": ["AAAA"],
+        TLS, ech={"enabled": True,
+                  "config": ["-----BEGIN ECH CONFIGS-----", "AAAA",
+                             "-----END ECH CONFIGS-----"],
                   "config_path": "ech.pem"})),
     "tls/ech-key-conflict": ITLS(dict(
         TLS, certificate_path="cert.pem", key_path="key.pem",
-        ech={"enabled": True, "key": ["AAAA"], "key_path": "ech.key"})),
+        ech={"enabled": True,
+                  "key": ["-----BEGIN ECH KEYS-----", "AAAA",
+                          "-----END ECH KEYS-----"],
+                  "key_path": "ech.key"})),
     "tls/reality-public-key-required": OTLS(dict(
         TLS, reality={"enabled": True, "short_id": "0123"})),
     "tls/reality-public-key-malformed": OTLS(dict(

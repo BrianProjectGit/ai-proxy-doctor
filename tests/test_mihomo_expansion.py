@@ -419,6 +419,10 @@ EXPLICIT_CASES = {
         ptype="tuic", uuid="11111111-2222-3333-4444-555555555555",
         password="pw123456", sni="example.com", alpn=["h3"],
         **{"ech-opts": {"enable": True, "config": "AA=="}})]),
+    "mihomo/proxy-ech-config-not-base64": cfg(proxies=[P(
+        ptype="trojan", password="x",
+        **{"ech-opts": {"enable": True, "config": "!!!"}})]),
+    "mihomo/ech-key-malformed": cfg(tls={"ech-key": "garbage"}),
     "mihomo/tun-auto-redirect-without-auto-route": cfg(tun={
         "enable": True, "auto-redirect": True}),
     "mihomo/tun-strict-route-without-auto-route": cfg(tun={

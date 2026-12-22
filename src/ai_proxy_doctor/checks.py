@@ -3190,15 +3190,45 @@ def _deep_tls(ctx, tls, p, is_server, S):
     if utls.get("fingerprint") and utls.get("enabled") is not True:
         _deep_add(ctx, "tls/utls-fingerprint-without-enabled", f"{p}.utls")
     ech = tls.get("ech") if isinstance(tls.get("ech"), dict) else {}
-    if ech.get("enabled") is True and not (
-            ech.get("config") or ech.get("config_path")
-            or ech.get("key") or ech.get("key_path")
-            or ech.get("query_server_name")):
-        _deep_add(ctx, "tls/ech-no-config", f"{p}.ech")
-    if ech.get("config") and ech.get("config_path"):
-        _deep_add(ctx, "tls/ech-config-conflict", f"{p}.ech")
-    if ech.get("key") and ech.get("key_path"):
-        _deep_add(ctx, "tls/ech-key-conflict", f"{p}.ech")
+    if ech:
+        # ECH literal grammar, kernel-measured (v0.75.0, see
+        # ech_literal.py): client config / server key are PEM
+        # blocks; the bare-base64 envelope other cores use
+        # refuses the start.  Wrong-side fields are unknown
+        # fields under strict decoding (refused even disabled);
+        # the literal is only parsed when tls+ech are enabled.
+        from .ech_literal import pem_block_ok
+        wrong_side = (("config", "config_path", "query_server_name")
+                      if is_server else ("key", "key_path"))
+        for field in wrong_side:
+            if field in ech:
+                _deep_add(ctx, "tls/ech-field-wrong-side",
+                          f"{p}.ech.{field}", field=field)
+        active = tls.get("enabled") is True \
+            and ech.get("enabled") is True
+        if is_server:
+            if active and "key" not in ech and "key_path" not in ech:
+                _deep_add(ctx, "tls/ech-key-required", f"{p}.ech")
+            if active and "key" in ech and not pem_block_ok(
+                    ech.get("key"), "ECH KEYS"):
+                _deep_add(ctx, "tls/ech-key-not-pem", f"{p}.ech.key")
+        else:
+            config = ech.get("config")
+            empty = config in (None, "", []) or (
+                isinstance(config, list)
+                and all(item == "" for item in config))
+            if active and not empty \
+                    and not pem_block_ok(config, "ECH CONFIGS"):
+                _deep_add(ctx, "tls/ech-config-not-pem",
+                          f"{p}.ech.config")
+            if ech.get("enabled") is True and not (
+                    "config" in ech or ech.get("config_path")
+                    or ech.get("query_server_name")):
+                _deep_add(ctx, "tls/ech-no-config", f"{p}.ech")
+        if "config" in ech and ech.get("config_path"):
+            _deep_add(ctx, "tls/ech-config-conflict", f"{p}.ech")
+        if "key" in ech and ech.get("key_path"):
+            _deep_add(ctx, "tls/ech-key-conflict", f"{p}.ech")
     reality = tls.get("reality") if isinstance(tls.get("reality"), dict) else {}
     if reality.get("enabled") is True:
         if is_server:
