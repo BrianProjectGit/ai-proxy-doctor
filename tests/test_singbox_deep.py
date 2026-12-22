@@ -609,6 +609,11 @@ CASES.update({
     "dns/server-field-wrong-type": SRV(
         type="https", server="1.1.1.1",
         inet4_range="198.18.0.0/15"),
+    "endpoint/field-wrong-type": EP(
+        type="tailscale", state_directory="/tmp/x",
+        private_key="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+    "service/field-wrong-type": SVC(
+        type="oom-killer", listen="127.0.0.1", listen_port=9090),
     "dns/https-path-invalid": SRV(type="https", server="1.1.1.1",
                                   path="dns-query"),
     "dns/headers-invalid": SRV(type="https", server="1.1.1.1",

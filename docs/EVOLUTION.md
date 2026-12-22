@@ -1,7 +1,36 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.79.0 更新）：
-> 实际版本 v0.79.0，1,250 测试，注册表 3,474。v0.79.0 做
+> 状态（2026-12-22 v0.80.0 更新）：
+> 实际版本 v0.80.0，1,261 测试，注册表 3,476。v0.80.0 做
+> sing-box endpoint/service 写错类型字段全集（内核实测
+> 1.14.10 check，候选字段逐个在每个稳定 endpoint/service
+> 类型上探测）：属于同段其他类型的字段（tailscale 上的
+> private_key/peers/mtu、wireguard 上的 auth_key/server、
+> openvpn-server 上的拨号字段、oom-killer 上的
+> listen/secret/detour、usbip-client 上的 listen/provider
+> 等）均为严格解码未知字段拒启动（新 error
+> endpoint/field-wrong-type、service/field-wrong-type）。
+> 此前全部放行。实测共享集不报（endpoint 的
+> detour/udp_timeout 与监听/拨号选项子集、除 oom-killer
+> 外所有 service 的监听选项）；openvpn-server 拨号字段
+> 只报写错类型、不再误诊 dial/*。空列表/空对象省略可
+> 加载；beta 类型（ikev2/masque endpoint、已移除 ccm/ocm
+> service）与所有稳定类型都不认识的新文档字段名
+> （remote_address/block_outside_dns/on_demand）排除不猜。
+> 计划元审查（约每 10 版，本版同批）：①下方「Daily
+> roadmap」表是 v0.4–v1.0 时代的历史记录，主题大多已以
+> 不同版本落地，不再作选題依据——选題以本状态块的轨道/
+> backlog 为准，表保留作历史。②AI-first P2（auto-fix）
+> 与 P3（MCP）已落地，P4（SARIF/GitHub annotations/
+> Action）与 P5（community rule packs）未落地且无使用
+> 证据，降级到正确性轨道之后，不再与主题版竞争。③
+> sing-box 写错边/写错类型家族至此收官（入站/出站、TLS、
+> DNS 服务器、endpoint、service）；剩余同类小面是
+> rule-set/http_clients/certificate_providers 写错类型，
+> 列为候选但不连续做。下一候选：轮换轨道（外部挖掘
+> 待强证据项 sing-box#4781/mihomo#3284、live 实测反馈、
+> 客户端矩阵、生成器）、1.15 稳定后 ikev2/masque/tailcat
+> 语义、下一字面量族；下次元审查约 v0.90。v0.79.0 做
 > sing-box DNS 服务器写错类型字段全集（内核实测 1.14.10
 > check，候选字段逐个在每个稳定 DNS 服务器类型上探测）：
 > 属于其他类型的字段（local 等类型上的 server/server_port、
@@ -357,7 +386,12 @@ the phase wins.
 7. **Examples are documentation.** Each theme adds or extends an example
    config demonstrating both the mistake and the correct shape.
 
-## Daily roadmap
+## Daily roadmap (historical, v0.4–v1.0 era)
+
+> Meta-review 2026-12-22 (v0.80.0): this table is kept as
+> history only. Most themes shipped under different version
+> numbers; topic selection now follows the status block at the
+> top of this file (tracks + backlog), not this table.
 
 Gate shorthand: **G** = full test suite green + all examples run +
 good-config 0 errors + both READMEs & CHANGELOG updated, then one batch

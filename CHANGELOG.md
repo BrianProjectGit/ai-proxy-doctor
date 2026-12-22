@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-22
+
+### Fixed: sing-box endpoint/service fields on the wrong type
+
+- Truth audit measured against the official kernel with
+  placeholder configs (sing-box 1.14.10 `check`): every
+  candidate field probed on every stable endpoint type
+  (wireguard/tailscale/openvpn-client/openvpn-server/
+  openconnect) and service type (api/derp/resolved/ssm-api/
+  hysteria-realm/oom-killer/usbip-client/usbip-server).  A
+  field belonging to another type in the same section
+  (`private_key`/`peers`/`mtu` on tailscale, `auth_key`/
+  `server` on wireguard, dial fields on openvpn-server which
+  only listens, `listen`/`secret`/`detour` on oom-killer
+  which neither listens nor dials, `listen`/`provider` on
+  usbip-client, `memory_limit` on api, ...) is a
+  strict-decode unknown field refusing the start (new errors
+  `endpoint/field-wrong-type`, `service/field-wrong-type`).
+  Previously the audit passed all of these.  Measured shared
+  sets stay silent (endpoint `detour`/`udp_timeout` and the
+  listen/dial option subsets; listen options on every service
+  except oom-killer), and openvpn-server dial fields no
+  longer draw `dial/*` misdiagnoses.  An empty list/object
+  value is elided by the decoder and loads; `false`/`null`/
+  `""`/`0` refuse.  Beta types (ikev2/masque endpoints,
+  removed ccm/ocm services) and fields unknown on every
+  stable type are excluded rather than guessed.
+- Registry 3,474 -> 3,476. 1,261 tests.
+
+### Plan meta-review (ships with this version, not a version itself)
+
+- The v0.4-v1.0 daily-roadmap table in docs/EVOLUTION.md is
+  now marked historical; topic selection follows the status
+  block's tracks/backlog.  AI-first P4 (SARIF/GitHub
+  annotations/Action) and P5 (community rule packs) are
+  unshipped with no usage evidence and are demoted behind
+  the correctness tracks.  The sing-box wrong-side/
+  wrong-type family is complete (inbound/outbound, TLS, DNS
+  server, endpoint, service); rule-set/http_clients/
+  certificate_providers remain as a smaller candidate, not
+  to be done consecutively.
+
 ## [0.79.0] - 2026-12-22
 
 ### Fixed: sing-box DNS server fields on the wrong server type

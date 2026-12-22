@@ -1,6 +1,10 @@
 # ai-proxy-doctor AI-first 转型计划
 
-> 状态：P1 已在 v0.5.0 落地（2026-12-14 批准）。本文是后续阶段的依据，
+> 状态：P1 已在 v0.5.0 落地（2026-12-14 批准）；P2（auto-fix）
+> 与 P3（MCP）其后已落地。P4（SARIF/GitHub annotations/Action）
+> 与 P5（community rule packs）未落地——2026-12-22 元审查
+> （v0.80.0）将其降级到正确性轨道之后：无使用证据前不与
+> 主题版竞争。本文是后续阶段的依据，
 > 与 [EVOLUTION.md](EVOLUTION.md) 的每日路线图配合使用：路线图排顺序，
 > 本文定方向。冲突时以本文为准。
 

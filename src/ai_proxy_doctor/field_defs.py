@@ -171,6 +171,84 @@ DEFS: list[Def] = [
          "api/derp/resolved/ssm-api/ccm/ocm/hysteria-realm/oom-killer/"
          "usbip-client/usbip-server",
          '"type": "derp"', severity="warn"),
+    note("endpoint/field-wrong-type",
+         "Field on the wrong endpoint type",
+         "字段写到了错误的 endpoint 类型上",
+         "A {value} endpoint has no {field} field: private_key/"
+         "peers belong to wireguard, auth_key/control_url/"
+         "state_directory and friends to tailscale, server/"
+         "server_port/servers to openvpn-client (server also "
+         "openconnect), listen/users/push/max_clients to "
+         "openvpn-server, flavor/token/reported_os to "
+         "openconnect, tls to openvpn-client/openvpn-server/"
+         "openconnect, mtu/system/name to every endpoint except "
+         "tailscale, and the dial fields (domain_resolver, "
+         "connect_timeout, network_strategy, ...) to every "
+         "endpoint except openvpn-server, which only listens. "
+         "sing-box strict decoding refuses the start on the "
+         "unknown field (an empty list/object value is elided "
+         "and loads).",
+         "{value} 类型的 endpoint 没有 {field} 这个字段："
+         "private_key/peers 属于 wireguard，auth_key/"
+         "control_url/state_directory 等属于 tailscale，"
+         "server/server_port/servers 属于 openvpn-client"
+         "（server 也属于 openconnect），listen/users/push/"
+         "max_clients 属于 openvpn-server，flavor/token/"
+         "reported_os 属于 openconnect，tls 属于 "
+         "openvpn-client/openvpn-server/openconnect，"
+         "mtu/system/name 属于除 tailscale 外的所有 "
+         "endpoint，拨号字段（domain_resolver、"
+         "connect_timeout、network_strategy 等）属于除 "
+         "openvpn-server 外的所有 endpoint（它只监听）。"
+         "sing-box 严格解码会因未知字段拒绝启动（空列表/"
+         "空对象会被解码器省略，可以加载）。",
+         "Remove {field} here; put it on the endpoint type it "
+         "belongs to.",
+         "删掉这里的 {field}；把它放到它所属的 endpoint "
+         "类型上。",
+         '"type": "wireguard", "private_key": "<key>", '
+         '"peers": [ ... ]', severity="error"),
+    note("service/field-wrong-type",
+         "Field on the wrong service type",
+         "字段写到了错误的 service 类型上",
+         "A {value} service has no {field} field: secret/"
+         "dashboard/access_control_* belong to api, config_path/"
+         "verify_client_*/mesh_*/stun/home to derp, servers/"
+         "cache_path to ssm-api, users and the HTTP/2 window "
+         "fields to hysteria-realm, memory_limit/safety_margin/"
+         "min_interval/max_interval to oom-killer, server/"
+         "server_port and the dial fields to usbip-client, "
+         "provider to usbip-server, devices to usbip-client/"
+         "usbip-server, tls to api/derp/ssm-api/hysteria-realm, "
+         "and listen/listen_port/udp_timeout to the listening "
+         "services (not oom-killer, not usbip-client). "
+         "oom-killer neither listens nor dials, so detour and "
+         "the listen/dial options refuse there too. sing-box "
+         "strict decoding refuses the start on the unknown "
+         "field (an empty list/object value is elided and "
+         "loads).",
+         "{value} 类型的 service 没有 {field} 这个字段："
+         "secret/dashboard/access_control_* 属于 api，"
+         "config_path/verify_client_*/mesh_*/stun/home 属于 "
+         "derp，servers/cache_path 属于 ssm-api，users 与 "
+         "HTTP/2 窗口字段属于 hysteria-realm，memory_limit/"
+         "safety_margin/min_interval/max_interval 属于 "
+         "oom-killer，server/server_port 与拨号字段属于 "
+         "usbip-client，provider 属于 usbip-server，devices "
+         "属于 usbip-client/usbip-server，tls 属于 api/derp/"
+         "ssm-api/hysteria-realm，listen/listen_port/"
+         "udp_timeout 属于监听型 service（oom-killer 与 "
+         "usbip-client 没有）。oom-killer 既不监听也不拨号，"
+         "detour 与监听/拨号选项写在它上面同样拒绝启动。"
+         "sing-box 严格解码会因未知字段拒绝启动（空列表/"
+         "空对象会被解码器省略，可以加载）。",
+         "Remove {field} here; put it on the service type it "
+         "belongs to.",
+         "删掉这里的 {field}；把它放到它所属的 service "
+         "类型上。",
+         '"type": "api", "listen": "127.0.0.1", '
+         '"listen_port": 9090, "secret": "<secret>"',
+         severity="error"),
     # Schema-derived deep fields (schema_fields.py; official schema.json
     # denominator, see docs/COVERAGE.md).  Matched by field name across
     # contexts, so WARN-capped: never an error for a same-named key in

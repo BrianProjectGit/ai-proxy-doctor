@@ -3691,6 +3691,17 @@ def _deep_dial(ctx, cfg, outbounds, endpoints, dns_servers, http_clients, S,
         _deep_dial_one(ctx, ob, f"outbounds[{i}]", S,
                        _scalar_str(ob.get("tag")))
     for i, ep in enumerate(endpoints):
+        # openvpn-server only listens: its dial fields are
+        # endpoint/field-wrong-type, not dial/* misdiagnoses.
+        # The listen options (detour, routing_mark, tcp_fast_open)
+        # still get their checks.
+        if str(ep.get("type", "")).lower() == "openvpn-server":
+            ep = {k: v for k, v in ep.items() if k not in (
+                "domain_resolver", "connect_timeout",
+                "network_strategy", "inet4_bind_address",
+                "inet6_bind_address", "bind_address_no_port",
+                "network_type", "fallback_network_type",
+                "fallback_delay", "domain_strategy")}
         _deep_dial_one(ctx, ep, f"endpoints[{i}]", S,
                        _scalar_str(ep.get("tag")))
     for i, srv in enumerate(dns_servers):
@@ -4394,10 +4405,153 @@ def _usbip_device_matches(ctx, svc, p, empty_code, empty_always):
     return matches
 
 
+# Endpoint/service fields by type (v0.80.0, kernel-measured
+# sing-box 1.14.10 `check`, placeholder configs, every candidate
+# field probed on every stable endpoint/service type): a field
+# belonging to another type in the same section is a strict-decode
+# unknown field refusing the start (new errors
+# endpoint/field-wrong-type, service/field-wrong-type).  Measured
+# shared sets stay silent: detour/udp_timeout and the listen/dial
+# option subsets below exist on (almost) every endpoint, and the
+# listen options on every service except oom-killer (usbip-client
+# dials instead of listening).  An empty list/object value is
+# elided by the decoder and loads; false/null/""/0 refuse.
+# Beta types (ikev2/masque endpoints, removed ccm/ocm services)
+# and fields unknown on every stable type (newer-docs names such
+# as remote_address/block_outside_dns/on_demand) are excluded
+# rather than guessed.
+_ENDPOINT_TYPES = {"wireguard", "tailscale", "openvpn-client",
+                   "openvpn-server", "openconnect"}
+_ENDPOINT_FIELD_TYPES = {
+    "address": {"wireguard", "openvpn-client", "openvpn-server"},
+    "private_key": {"wireguard"},
+    "peers": {"wireguard"},
+    "listen_port": {"wireguard", "tailscale", "openvpn-server"},
+    "mtu": {"wireguard", "openvpn-client", "openvpn-server",
+            "openconnect"},
+    "system": {"wireguard", "openvpn-client", "openvpn-server",
+               "openconnect"},
+    "name": {"wireguard", "openvpn-client", "openvpn-server",
+             "openconnect"},
+    "server": {"openvpn-client", "openconnect"},
+    "server_port": {"openvpn-client"},
+    "servers": {"openvpn-client"},
+    "mode": {"openvpn-client", "openvpn-server"},
+    "network": {"openvpn-client", "openvpn-server"},
+    "data_ciphers": {"openvpn-client", "openvpn-server"},
+    "topology": {"openvpn-client", "openvpn-server"},
+    "cipher": {"openvpn-client", "openvpn-server"},
+    "static_key_path": {"openvpn-client", "openvpn-server"},
+    "key_direction": {"openvpn-client", "openvpn-server"},
+    "peer_address": {"openvpn-client", "openvpn-server"},
+    "peer_address_ipv6": {"openvpn-client", "openvpn-server"},
+    "compression": {"openvpn-client"},
+    "auth_retry": {"openvpn-client"},
+    "listen": {"openvpn-server"},
+    "users": {"openvpn-server"},
+    "max_clients": {"openvpn-server"},
+    "push": {"openvpn-server"},
+    "remote": {"openvpn-server"},
+    "remote_port": {"openvpn-server"},
+    "username": {"openvpn-client", "openconnect"},
+    "password": {"openvpn-client", "openconnect"},
+    "tls": {"openvpn-client", "openvpn-server", "openconnect"},
+    "flavor": {"openconnect"},
+    "token": {"openconnect"},
+    "reported_os": {"openconnect"},
+    "auth_group": {"openconnect"},
+    "user_agent": {"openconnect"},
+}
+for _ts_field in ("auth_key", "control_url", "ephemeral",
+                  "hostname", "accept_routes", "exit_node",
+                  "exit_node_allow_lan_access", "advertise_routes",
+                  "advertise_exit_node", "advertise_tags",
+                  "state_directory", "relay_server_port",
+                  "relay_server_static_endpoints", "ssh_server",
+                  "system_interface", "system_interface_name",
+                  "system_interface_mtu", "taildrop_directory"):
+    _ENDPOINT_FIELD_TYPES[_ts_field] = {"tailscale"}
+# Dial fields exist on every endpoint except openvpn-server,
+# which only listens (its bind/routing-mark/tcp options below
+# are listen options and exist there too).
+for _dial_field in ("domain_resolver", "connect_timeout",
+                    "network_strategy", "inet4_bind_address",
+                    "inet6_bind_address", "bind_address_no_port",
+                    "network_type", "fallback_network_type",
+                    "fallback_delay"):
+    _ENDPOINT_FIELD_TYPES[_dial_field] = _ENDPOINT_TYPES - {
+        "openvpn-server"}
+_SERVICE_TYPES = {"api", "derp", "resolved", "ssm-api",
+                  "hysteria-realm", "oom-killer", "usbip-client",
+                  "usbip-server"}
+_SERVICE_LISTEN_TYPES = {"api", "derp", "resolved", "ssm-api",
+                         "hysteria-realm", "usbip-server"}
+_SERVICE_FIELD_TYPES = {
+    "listen": _SERVICE_LISTEN_TYPES,
+    "listen_port": _SERVICE_LISTEN_TYPES,
+    "udp_timeout": _SERVICE_LISTEN_TYPES,
+    "tls": {"api", "derp", "ssm-api", "hysteria-realm"},
+    "secret": {"api"},
+    "access_control_allow_origin": {"api"},
+    "access_control_allow_private_network": {"api"},
+    "dashboard": {"api"},
+    "servers": {"ssm-api"},
+    "cache_path": {"ssm-api"},
+    "users": {"hysteria-realm"},
+    "idle_timeout": {"hysteria-realm"},
+    "keep_alive_period": {"hysteria-realm"},
+    "max_concurrent_streams": {"hysteria-realm"},
+    "stream_receive_window": {"hysteria-realm"},
+    "connection_receive_window": {"hysteria-realm"},
+    "provider": {"usbip-server"},
+    "devices": {"usbip-client", "usbip-server"},
+    "server": {"usbip-client"},
+    "server_port": {"usbip-client"},
+    "memory_limit": {"oom-killer"},
+    "safety_margin": {"oom-killer"},
+    "min_interval": {"oom-killer"},
+    "max_interval": {"oom-killer"},
+}
+for _derp_field in ("config_path", "verify_client_endpoint",
+                    "verify_client_url", "home", "mesh_with",
+                    "mesh_psk", "mesh_psk_file", "stun"):
+    _SERVICE_FIELD_TYPES[_derp_field] = {"derp"}
+# Listen/dial options exist on every service except oom-killer,
+# which neither listens nor dials.
+for _opt_field in ("detour", "bind_interface", "routing_mark",
+                   "tcp_fast_open", "udp_fragment", "reuse_addr",
+                   "netns", "tcp_multi_path",
+                   "disable_tcp_keep_alive", "tcp_keep_alive",
+                   "tcp_keep_alive_interval"):
+    _SERVICE_FIELD_TYPES[_opt_field] = _SERVICE_TYPES - {
+        "oom-killer"}
+# Dial fields exist only on usbip-client, the one service that
+# dials its server.
+for _dial_field in ("domain_resolver", "connect_timeout",
+                    "network_strategy", "inet4_bind_address",
+                    "inet6_bind_address", "bind_address_no_port",
+                    "network_type", "fallback_network_type",
+                    "fallback_delay"):
+    _SERVICE_FIELD_TYPES[_dial_field] = {"usbip-client"}
+
+
+def _check_field_wrong_type(ctx, item, p, t, types, table, code):
+    if t not in types:
+        return
+    for field, owners in table.items():
+        if field in item and t not in owners \
+                and _wrong_side_present(item[field]):
+            _deep_add(ctx, code, f"{p}.{field}", field=field,
+                      value=t)
+
+
 def _deep_endpoints_services(ctx, endpoints, services, S):
     for i, ep in enumerate(endpoints):
         p = f"endpoints[{i}]"
         t = str(ep.get("type", "")).lower()
+        _check_field_wrong_type(ctx, ep, p, t, _ENDPOINT_TYPES,
+                                _ENDPOINT_FIELD_TYPES,
+                                "endpoint/field-wrong-type")
         if t and t not in _KNOWN_ENDPOINT:
             _deep_add(ctx, "endpoint/unknown-type", f"{p}.type", value=t)
         if t in _BETA_ONLY_ENDPOINT:
@@ -4556,6 +4710,9 @@ def _deep_endpoints_services(ctx, endpoints, services, S):
     for i, svc in enumerate(services):
         p = f"services[{i}]"
         t = str(svc.get("type", "")).lower()
+        _check_field_wrong_type(ctx, svc, p, t, _SERVICE_TYPES,
+                                _SERVICE_FIELD_TYPES,
+                                "service/field-wrong-type")
         if t in ("ccm", "ocm"):
             # Removed in sing-box 1.14.10 (release notes; the kernel
             # rejects the config with an explicit removed message).
