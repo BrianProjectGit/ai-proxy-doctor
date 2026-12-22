@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-22
+
+### Added: CI output formats (`--format sarif`, `--format github`)
+
+- AI-first P4, re-promoted by the v1.0 distribution criteria
+  (it had been demoted behind the correctness tracks at the
+  v0.80.0 meta-review for lack of usage evidence; the GitHub
+  Action wrapper remains unshipped).  Previously both formats
+  were rejected by argparse, so findings could not reach
+  GitHub code scanning or pull-request annotations without
+  hand-written glue.  `--format sarif` emits SARIF 2.1.0:
+  check codes are stable `ruleId` values with deduplicated
+  rule descriptors (title, problem, fix/example help,
+  docs link, default level), results carry the JSON path,
+  a repository-relative artifact URI, and
+  `partialFingerprints` derived from code+path+occurrence
+  only -- never message text, which may quote config values
+  -- so one problem keeps one alert across runs.  No
+  `security-severity` is claimed; these are correctness
+  findings, not vulnerability scores.  `--format github`
+  emits workflow-command annotations with the runner's
+  escaping (message: `%`/CR/LF; properties also `:`/`,`), so
+  a config value containing a newline plus a workflow
+  command cannot inject a second command.  Unreadable
+  configs stay exit 2 with parseable SARIF (failed
+  invocation) / an error annotation; `--fix` and `--json`
+  reject the CI formats instead of silently changing shape.
+  Format rules verified against the official GitHub docs
+  (SARIF support for code scanning; workflow commands).
+- Registry unchanged at 3,479. 1,291 tests.
+
 ## [0.81.0] - 2026-12-22
 
 ### Added: TLS server-name (SNI) hostname grammar audit

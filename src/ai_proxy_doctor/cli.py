@@ -127,12 +127,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=["text", "json", "agent"],
+        choices=["text", "json", "agent", "sarif", "github"],
         default=None,
         help="output format: text (human, default), json (legacy machine "
-             "output; --json is an alias), or agent (stable schema for AI "
+             "output; --json is an alias), agent (stable schema for AI "
              "agents: schema_version, findings with problem/fix/example, "
-             "summary.next_actions; see docs/agent-output-schema.md)",
+             "summary.next_actions; see docs/agent-output-schema.md), "
+             "sarif (SARIF 2.1.0 for GitHub code scanning), or github "
+             "(GitHub Actions workflow-command annotations)",
     )
     parser.add_argument(
         "--only",
@@ -788,6 +790,21 @@ def _run_fix(args) -> int:
     return 1 if failed else 0
 
 
+def _print_ci(fmt: str, source: str, findings: list[Finding],
+              lang: str, error: str | None = None) -> None:
+    """Render --format sarif / --format github (see ci_formats)."""
+    from .ci_formats import github_annotations, sarif_payload
+    if fmt == "sarif":
+        print(json.dumps(
+            sarif_payload(source, findings, lang=lang, error=error),
+            ensure_ascii=False, indent=2))
+    else:
+        out = github_annotations(source, findings, lang=lang,
+                                 error=error)
+        if out:
+            print(out)
+
+
 def _main(argv: list[str] | None = None) -> int:
     effective = list(sys.argv[1:]) if argv is None else list(argv)
     if effective and effective[0] == "generate":
@@ -827,7 +844,16 @@ def _main(argv: list[str] | None = None) -> int:
               "[--egress] [--dns-test-domain DOMAIN] [--yes]",
               file=sys.stderr)
         return 2
+    if args.format in ("sarif", "github") and args.json:
+        print(f"ai-proxy-doctor: --json conflicts with "
+              f"--format {args.format}", file=sys.stderr)
+        return 2
     if args.fix or args.write or args.dry_run:
+        if args.format in ("sarif", "github"):
+            print(f"ai-proxy-doctor: --fix does not support "
+                  f"--format {args.format}; use --format agent",
+                  file=sys.stderr)
+            return 2
         if not args.fix:
             print("ai-proxy-doctor: --write/--dry-run need --fix",
                   file=sys.stderr)
@@ -836,9 +862,12 @@ def _main(argv: list[str] | None = None) -> int:
     config, error, resolved_core = _load_config(args.config, args.core)
     as_json = args.json or args.format == "json"
     as_agent = args.format == "agent"
+    as_ci = args.format in ("sarif", "github")
     lang = resolve_lang(args.lang)
     if error:
-        if as_agent:
+        if as_ci:
+            _print_ci(args.format, args.config, [], lang, error=error)
+        elif as_agent:
             print(json.dumps(
                 agent_payload(args.config, [], ok=False, lang=lang,
                               error=error, core=resolved_core),
@@ -886,7 +915,10 @@ def _main(argv: list[str] | None = None) -> int:
             if not _known:
                 _msg = (f"unknown code/prefix {_pat!r} in {_flag} "
                         "(see list_checks / --only with a real code)")
-                if as_agent:
+                if as_ci:
+                    _print_ci(args.format, args.config, [], lang,
+                              error=_msg)
+                elif as_agent:
                     print(json.dumps(agent_payload(
                         args.config, [], ok=False, lang=lang, error=_msg,
                         core=resolved_core), ensure_ascii=False, indent=2))
@@ -913,7 +945,9 @@ def _main(argv: list[str] | None = None) -> int:
     counts = _summary(findings)
     failed = counts["errors"] > 0 or (args.strict and counts["warnings"] > 0)
 
-    if as_agent:
+    if as_ci:
+        _print_ci(args.format, args.config, findings, lang)
+    elif as_agent:
         print(json.dumps(
             agent_payload(args.config, findings, ok=not failed, lang=lang, core=resolved_core, platform=args.platform, client=args.client),
             ensure_ascii=False, indent=2))

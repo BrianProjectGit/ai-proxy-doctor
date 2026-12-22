@@ -77,6 +77,8 @@ A healthy config ([`examples/good-config.json`](examples/good-config.json)) repo
 ```bash
 ai-proxy-doctor config.json                      # static audit (default; "check" optional)
 ai-proxy-doctor --format agent config.json       # stable JSON for agents
+ai-proxy-doctor --format sarif config.json > results.sarif  # SARIF 2.1.0 for GitHub code scanning
+ai-proxy-doctor --format github config.json      # GitHub Actions annotations
 ai-proxy-doctor --lang zh config.json            # 简体中文 explanations
 ai-proxy-doctor --platform ios --client sing-box-mt config.json
 ai-proxy-doctor check --fix config.json          # dry-run diff of safe mechanical fixes
@@ -146,7 +148,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap / status
 
-Current release v0.67.0 (1,106 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer (`generate --intent-use ...` / presets / MCP intent tools: plain-language intent mapped by rule to a professional spec, consequence-language trade-offs, drift audit, explain/diff, published JSON Schema at docs/intent-schema.json, leak guards need explicit acknowledgement to disable). Not shipped: GitHub Action/SARIF output, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
+Current release v0.82.0 (1,291 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer (`generate --intent-use ...` / presets / MCP intent tools: plain-language intent mapped by rule to a professional spec, consequence-language trade-offs, drift audit, explain/diff, published JSON Schema at docs/intent-schema.json, leak guards need explicit acknowledgement to disable). CI output shipped in v0.82.0 (`--format sarif` / `--format github`). Not shipped: GitHub Action wrapper, community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
 
 ## Contributing
 

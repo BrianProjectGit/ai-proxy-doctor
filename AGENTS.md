@@ -86,6 +86,8 @@ ai-proxy-doctor --format agent --lang zh config.json   # Simplified Chinese text
 ai-proxy-doctor --format agent --strict config.json    # warnings also fail
 cat config.json | ai-proxy-doctor --format agent -     # stdin
 ai-proxy-doctor config.json                            # human-readable (for the user)
+ai-proxy-doctor --format sarif config.json > results.sarif  # SARIF 2.1.0 (GitHub code scanning)
+ai-proxy-doctor --format github config.json            # GitHub Actions annotations
 ```
 
 ## Reading the output

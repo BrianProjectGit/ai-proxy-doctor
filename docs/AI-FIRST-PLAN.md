@@ -1,10 +1,10 @@
 # ai-proxy-doctor AI-first 转型计划
 
 > 状态：P1 已在 v0.5.0 落地（2026-12-14 批准）；P2（auto-fix）
-> 与 P3（MCP）其后已落地。P4（SARIF/GitHub annotations/Action）
-> 与 P5（community rule packs）未落地——2026-12-22 元审查
-> （v0.80.0）将其降级到正确性轨道之后：无使用证据前不与
-> 主题版竞争。本文是后续阶段的依据，
+> 与 P3（MCP）其后已落地。P4 的 SARIF/GitHub annotations
+> 已在 v0.82.0 落地（v1.0 分发准则重新提升，取代 v0.80.0
+> 元审查的降级）；P4 的 GitHub Action 包装与 P5（community
+> rule packs）未落地。本文是后续阶段的依据，
 > 与 [EVOLUTION.md](EVOLUTION.md) 的每日路线图配合使用：路线图排顺序，
 > 本文定方向。冲突时以本文为准。
 
@@ -129,8 +129,8 @@ AGENTS.md / llms.txt / SKILL.md 存在性有测试；示例工作流里的输出
 
 - `action.yml` composite action：输入配置路径、严格程度、语言；
   输出评分和 error 数；PR 里以 annotation 形式标出问题行。
-- `--format sarif`：给 GitHub code scanning 的标准格式。
-- `--format github`：workflow command 格式的 annotation。
+- `--format sarif`：给 GitHub code scanning 的标准格式。（v0.82.0 已交付）
+- `--format github`：workflow command 格式的 annotation。（v0.82.0 已交付）
 - README 给出可直接抄的 workflow 示例（agent 维护的仓库尤其适用：
   AI 提 PR，doctor 在 CI 里把关）。
 

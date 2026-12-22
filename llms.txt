@@ -53,7 +53,9 @@ text (Simplified Chinese); keys stay English. Legacy --json unchanged.
 
 Exit codes: 0 pass, 1 errors found (warnings too with --strict),
 2 config unreadable / invalid JSON (agent output still parses, with
-an "error" field).
+an "error" field). CI formats: --format sarif (SARIF 2.1.0, GitHub
+code scanning; stable ruleIds, code+path fingerprints) and
+--format github (escaped workflow-command annotations).
 
 ## For humans
 

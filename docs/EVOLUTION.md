@@ -1,7 +1,21 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.81.0 更新）：
-> 实际版本 v0.81.0，1,274 测试，注册表 3,479。v0.81.0 做
+> 状态（2026-12-22 v0.82.0 更新）：
+> 实际版本 v0.82.0，1,291 测试，注册表 3,479。v0.82.0 做
+> CI 输出格式（AI-first P4，v1.0 分发准则重新提升，取代
+> v0.80.0 元审查的降级；GitHub Action 包装仍未做）：
+> --format sarif 输出 SARIF 2.1.0（检查代码作稳定 ruleId、
+> 规则描述去重、partialFingerprints 只由 code+path+序号
+> 派生、不含可能引用配置值的消息文本、不冒称
+> security-severity），--format github 输出 workflow
+> command annotation（按 runner 转义规则，配置值不能注入
+> 第二条命令）。读不了的配置维持退出码 2 且 SARIF 可解析
+> （failed invocation）；--fix/--json 与 CI 格式冲突时明确
+> 报错。格式规则按 GitHub 官方文档核实。下一候选：GitHub
+> Action 包装（action.yml）、live 实测反馈、客户端矩阵、
+> 生成器、下一字面量族、rule-set/http_clients/
+> certificate_providers 写错类型（小面）；下次元审查约
+> v0.90，届时跟踪 v1.0 准则进度。v0.81.0 做
 > TLS server_name/SNI 主机名文法审计（字面量轨轮换，跨三核心，
 > 内核实测 sing-box 1.14.10 / mihomo 1.19.35 / Xray 26.11.9
 > 加载 + 本机 TLS 服务器捕获 ClientHello SNI）：三核心都照样

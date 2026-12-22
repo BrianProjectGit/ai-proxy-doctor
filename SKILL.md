@@ -58,6 +58,11 @@ lines), `ai-proxy-doctor explain config` summarises what a config does in
 plain language (en/zh, no secrets), and `ai-proxy-doctor diff a b` shows
 the semantic difference (exit 0 same / 1 diff / 2 unreadable).
 
+CI output: `--format sarif` (SARIF 2.1.0 for GitHub code scanning;
+check codes are stable ruleIds, fingerprints derive from code+path
+only) and `--format github` (workflow-command annotations, escaped
+so config values cannot inject commands). Exit codes are unchanged.
+
 Exit codes: `0` pass, `1` errors (warnings too with `--strict`),
 `2` unreadable/invalid JSON (output still parses; fix JSON first).
 Add `--lang zh` for Simplified Chinese finding text.
