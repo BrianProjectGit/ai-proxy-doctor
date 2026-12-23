@@ -163,7 +163,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.83.0（1,309 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。未交付：社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.84.0（1,317 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。v0.84.0 交付 agent 信任清单（`agent-trust.json` + `ai-proxy-doctor trust`：逐入口声明网络/子进程/写入行为，测试强制保证；check 路径连网络模块都不加载）。未交付：社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

@@ -21,6 +21,7 @@
 
 ## For AI agents
 
+- Agent-trust manifest (read before running anything): agent-trust.json
 - Full agent instructions: AGENTS.md
 - Skill packaging: SKILL.md
 - Output schema: docs/agent-output-schema.md

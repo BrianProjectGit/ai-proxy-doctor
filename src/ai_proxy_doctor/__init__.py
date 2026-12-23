@@ -4,22 +4,35 @@ Multi-core: sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC,
 WireGuard, Shadowsocks, V2Ray, Quantumult X. Renamed to ai-proxy-doctor /
 ai_proxy_doctor on 2026-12-15 (the bare proxy-doctor name on PyPI
 belongs to an unrelated project); no old-name shim is kept.
+
+Public names are loaded lazily (PEP 562): importing the package or
+the check CLI must not pull in the generate/live modules, so the
+offline check path never even loads socket/ssl/subprocess.  This is
+part of the agent-trust surface (agent-trust.json) and is enforced
+by tests/test_agent_trust.py.
 """
 
-__version__ = "0.83.0"
+__version__ = "0.84.0"
 
-from .checks import Finding, Severity, audit_config, score_findings
-from .hardening import sub_scores
-from .fix import AppliedFix, FixResult, SkippedFix, apply_fix, fix_text
-from .cores import CORES, detect_core
-from .convert import ConvertError, ConvertResult, convert_config, convert_text, extract_nodes
-from .diff import diff_configs, render_diff
-from .explain import explain_config, summarize_config
-from .intent import (INTENT_SCHEMA_VERSION, Intent, IntentError,
-                     IntentPlan, IntentQuestion, apply_answers,
-                     audit_intent_drift, intent_json_schema, intent_to_dict,
-                     parse_intent, questions_for_intent,
-                     resolve_intent)
+_LAZY = {
+    "Finding": "checks", "Severity": "checks",
+    "audit_config": "checks", "score_findings": "checks",
+    "sub_scores": "hardening",
+    "AppliedFix": "fix", "FixResult": "fix", "SkippedFix": "fix",
+    "apply_fix": "fix", "fix_text": "fix",
+    "CORES": "cores", "detect_core": "cores",
+    "ConvertError": "convert", "ConvertResult": "convert",
+    "convert_config": "convert", "convert_text": "convert",
+    "extract_nodes": "convert",
+    "diff_configs": "diff", "render_diff": "diff",
+    "explain_config": "explain", "summarize_config": "explain",
+    "INTENT_SCHEMA_VERSION": "intent", "Intent": "intent",
+    "IntentError": "intent", "IntentPlan": "intent",
+    "IntentQuestion": "intent", "apply_answers": "intent",
+    "audit_intent_drift": "intent", "intent_json_schema": "intent",
+    "intent_to_dict": "intent", "parse_intent": "intent",
+    "questions_for_intent": "intent", "resolve_intent": "intent",
+}
 
 __all__ = ["Finding", "Severity", "audit_config", "score_findings",
            "sub_scores",
@@ -35,3 +48,18 @@ __all__ = ["Finding", "Severity", "audit_config", "score_findings",
            "INTENT_SCHEMA_VERSION", "audit_intent_drift",
            "IntentQuestion", "questions_for_intent",
            "apply_answers", "intent_json_schema"]
+
+
+def __getattr__(name: str):
+    module_name = _LAZY.get(name)
+    if module_name is None:
+        raise AttributeError(
+            f"module {__name__!r} has no attribute {name!r}")
+    from importlib import import_module
+    value = getattr(import_module(f".{module_name}", __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(__all__)

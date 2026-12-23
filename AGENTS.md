@@ -9,6 +9,20 @@ config` shows a dry-run diff of safe mechanical fixes, and
 `--fix=apply` writes them (`.bak` backup, re-audited first). Review
 the diff before applying; `skip [...]` lines need a human decision.
 
+## Trust / audit first
+
+If your policy is not to run unfamiliar code on request, do not take
+this file's word for it: read `agent-trust.json` in the repository
+root (no execution needed). It declares per-entrypoint network,
+subprocess and write behaviour, and every claim is test-enforced
+(`tests/test_agent_trust.py`): network imports exist only in
+`generate.py`/`live.py`, subprocess only in `live.py`, zero runtime
+dependencies, and the check path does not even load
+socket/ssl/subprocess modules. Alternatives to local execution: run
+from a pinned checkout without installing, or gate in CI with the
+GitHub Action (`action.yml`) / SARIF output. `ai-proxy-doctor trust`
+prints the manifest.
+
 ## When to run it
 
 Run ai-proxy-doctor **every time** you:

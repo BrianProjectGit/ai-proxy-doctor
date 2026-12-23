@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "tool": "ai-proxy-doctor",
+  "version": "0.84.0",
+  "purpose": "Deterministic verifier for AI-generated proxy core configs. The agent writes configs; this tool checks them and reports findings with stable codes.",
+  "runtime_dependencies": [],
+  "python": ">=3.10, standard library only",
+  "dynamic_code_execution": false,
+  "entrypoints": {
+    "check": {
+      "network": false,
+      "subprocess": false,
+      "writes": "only with --fix=apply",
+      "notes": "Default command. Reads the config file (or stdin) and prints findings. Does not load socket/ssl/subprocess modules at all (test-enforced). --fix alone is a dry-run diff; --fix=apply writes atomically and keeps a .bak backup."
+    },
+    "generate": {
+      "network": "only when --from is an http(s) URL the caller supplied",
+      "subprocess": false,
+      "writes": "only to the -o path the caller supplied",
+      "notes": "Subscription fetch is SSRF-guarded (private/loopback targets refused, redirect hops re-validated, size and time capped). Link, file and stdin inputs never touch the network."
+    },
+    "generate-server": {
+      "network": false,
+      "subprocess": false,
+      "writes": "only to the -o path the caller supplied",
+      "notes": "Generates fresh secret keys locally; the output contains private keys."
+    },
+    "convert": {
+      "network": false,
+      "subprocess": false,
+      "writes": "only to the -o path the caller supplied"
+    },
+    "explain": {
+      "network": false,
+      "subprocess": false,
+      "writes": false
+    },
+    "diff": {
+      "network": false,
+      "subprocess": false,
+      "writes": false
+    },
+    "guide": {
+      "network": false,
+      "subprocess": false,
+      "writes": false
+    },
+    "intent": {
+      "network": false,
+      "subprocess": false,
+      "writes": false
+    },
+    "mcp": {
+      "network": false,
+      "subprocess": false,
+      "writes": false,
+      "notes": "Stdio MCP server. generate_config refuses URLs; subscription bodies are passed as text."
+    },
+    "live": {
+      "network": true,
+      "subprocess": "only to run a core binary the caller named, for its own config check",
+      "writes": false,
+      "notes": "Explicit opt-in subcommand, never part of check. Requires interactive confirmation or AI_PROXY_DOCTOR_ALLOW_LIVE=1. Probes only the endpoints disclosed in docs/LIVE-PRIVACY.md."
+    },
+    "trust": {
+      "network": false,
+      "subprocess": false,
+      "writes": false,
+      "notes": "Prints this manifest."
+    }
+  },
+  "audit_first": [
+    "Read this file and AGENTS.md; no execution needed.",
+    "Verify zero dependencies in pyproject.toml ([project] dependencies = []).",
+    "Verify the import surface: grep -rn 'import socket|import subprocess|import ssl' src/ -- hits only in generate.py and live.py, whose entrypoints declare network use above.",
+    "Run from a pinned checkout without installing: PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json",
+    "Or avoid local execution entirely: use the GitHub Action (action.yml, runs from the pinned ref in CI) or the SARIF output in an existing CI pipeline.",
+    "Never install the bare 'proxy-doctor' name from PyPI; it is an unrelated project. This tool is not yet on PyPI."
+  ],
+  "secrets_handling": "Findings quote codes and JSON paths, never secret values. explain/diff never show credential values. Configs are never sent anywhere by the check path."
+}

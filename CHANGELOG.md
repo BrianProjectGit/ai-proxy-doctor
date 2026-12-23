@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-23
+
+### Added: agent-trust manifest + check path loads no network modules
+
+- A cautious agent should not have to run unfamiliar code to learn
+  what it does.  `agent-trust.json` in the repository root states,
+  per entrypoint, network/subprocess/write behaviour, zero runtime
+  dependencies, and audit-first instructions (verify the import
+  surface, run from a pinned checkout without installing, or use
+  the GitHub Action in CI instead of local execution);
+  `ai-proxy-doctor trust` prints the same manifest.  Every claim is
+  enforced by tests, not just asserted: network-capable imports
+  (socket/ssl/http.client/urllib.request) exist only in
+  `generate.py` (explicit subscription URL) and `live.py` (explicit
+  opt-in probes), subprocess only in `live.py`, no
+  eval/exec/compile/os.system anywhere, manifest version in sync.
+- That enforcement exposed a real gap: `import ai_proxy_doctor.cli`
+  loaded socket/ssl/http.client through the package `__init__` ->
+  convert -> generate chain, even though checking never touches the
+  network.  Public names are now lazy (PEP 562, same API), and a
+  test proves the check path loads no network/subprocess modules
+  and neither `generate` nor `live`.  Folds the agent-trust item
+  into the v1.0 distribution criterion.
+- Registry unchanged at 3,479. 1,317 tests.
+
 ## [0.83.0] - 2026-12-22
 
 ### Added: GitHub Action wrapper (`action.yml`)
