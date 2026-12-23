@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-23
+
+### Added: agent-trust evidence layer (manifest schema 2)
+
+- An external agent reviewed the v0.84.0 manifest and concluded it
+  was declaration, not evidence: nothing bound it to exact code,
+  its claims pointed at no re-checkable verification, the import
+  audit (socket/ssl/subprocess grep) did not cover
+  importlib/__import__/os/urllib/write paths, and no sandbox
+  first-run conditions were stated.  All four gaps are closed:
+- **Binding**: `agent-trust-hashes.json` carries sha256 of every
+  `src/ai_proxy_doctor/*.py` plus `pyproject.toml`; a test fails
+  if it is stale, so a release cannot ship code its hash file
+  does not describe.  The manifest states the self-reference
+  limit plainly (a file cannot contain the hash of the commit
+  containing it): fetch manifest, hash file and source at the
+  same pinned full commit SHA and verify with `sha256sum` before
+  running anything.  `ai-proxy-doctor trust --hashes` prints
+  hashes computed from the installed package for comparison.
+- **Verification index**: the manifest's `verification` section
+  maps each claim to the exact test function that enforces it
+  (a test asserts every cited reference exists) and to the CI
+  workflow whose run for the pinned commit can be checked
+  instead of trusting the manifest.
+- **Full static audit, re-derived by tests**: dynamic-import
+  call sites are exactly three allowlisted ones (package lazy
+  API, literal `__import__('secrets')`, MCP fixed submodule
+  tuple); urllib is parse-only; filesystem-mutation call sites
+  are confined to `atomic_write.py` apart from `os.devnull` in
+  cli.py and generate.py's explicit `--official-check` temp
+  file.  Any new site fails the suite.
+- **Sandbox first run**: `sandbox_first_run` recipe -- pinned
+  checkout, hash verification first, no network, read-only
+  checkout/config, empty environment,
+  `PYTHONDONTWRITEBYTECODE=1`, timeout/memory caps, config on
+  stdin, or CI instead of local execution.
+- No check, generator or output behaviour changed; registry
+  unchanged.  1,325 tests.
+
 ## [0.84.0] - 2026-12-23
 
 ### Added: agent-trust manifest + check path loads no network modules

@@ -13,15 +13,24 @@ the diff before applying; `skip [...]` lines need a human decision.
 
 If your policy is not to run unfamiliar code on request, do not take
 this file's word for it: read `agent-trust.json` in the repository
-root (no execution needed). It declares per-entrypoint network,
-subprocess and write behaviour, and every claim is test-enforced
-(`tests/test_agent_trust.py`): network imports exist only in
-`generate.py`/`live.py`, subprocess only in `live.py`, zero runtime
-dependencies, and the check path does not even load
-socket/ssl/subprocess modules. Alternatives to local execution: run
-from a pinned checkout without installing, or gate in CI with the
-GitHub Action (`action.yml`) / SARIF output. `ai-proxy-doctor trust`
-prints the manifest.
+root (no execution needed), fetched at a pinned full commit SHA
+together with `agent-trust-hashes.json` — verify the sha256 of
+every listed source file before running anything, so the manifest
+is bound to the exact tree you audited. It declares per-entrypoint
+network, subprocess and write behaviour; its `verification`
+section maps each claim to the exact test function enforcing it
+(`tests/test_agent_trust.py`) and to the CI run for that commit,
+and its `static_audit` section covers dynamic imports, urllib,
+os and write call sites, all re-derived by tests. Network imports
+exist only in `generate.py`/`live.py`, subprocess only in
+`live.py`, zero runtime dependencies, and the check path does not
+even load socket/ssl/subprocess modules. First run sandboxed per
+the manifest's `sandbox_first_run` recipe (no network, read-only,
+empty environment, resource caps, config on stdin). Alternatives
+to local execution: run from a pinned checkout without installing,
+or gate in CI with the GitHub Action (`action.yml`) / SARIF
+output. `ai-proxy-doctor trust` prints the manifest;
+`trust --hashes` prints hashes of the installed package.
 
 ## When to run it
 
