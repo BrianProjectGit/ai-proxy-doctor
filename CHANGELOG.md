@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-24
+
+### Added: finding-code registry freeze, machine-enforced
+
+- The stability policy (docs/STABILITY.md) is now enforced, not
+  just stated. `registry-snapshot.json` in the repository root
+  freezes every published finding code and its severity
+  (3,479 codes, sorted, deterministic formatting;
+  `frozen_at_version` 0.86.0).
+- `tests/test_stability_freeze.py` asserts the snapshot exactly
+  matches the live registry (`present.py` TITLES/SEVERITIES,
+  whose key sets must also match each other), so a code cannot
+  be removed, renamed or re-severitised without the suite
+  failing.
+- `scripts/update_registry_snapshot.py` regenerates the
+  snapshot: additions are allowed, but a regeneration that
+  would remove a code (a rename counts as removal plus
+  addition) or change a severity is refused with a non-zero
+  exit and nothing written. `--check` verifies the snapshot
+  exactly equals the registry without writing;
+  `--allow-breaking` explicitly permits a breaking regeneration,
+  prints every change, and re-freezes at the new version.
+- Semver promise written into docs/STABILITY.md (with an
+  English summary): code removal/rename/severity change is
+  breaking and requires a major bump; additions are minor;
+  wording fixes that change neither the code set nor any
+  severity are patch.
+- No check, generator or output behaviour changed; registry
+  unchanged. 1,337 tests.
+
 ## [0.85.0] - 2026-12-23
 
 ### Added: agent-trust evidence layer (manifest schema 2)
