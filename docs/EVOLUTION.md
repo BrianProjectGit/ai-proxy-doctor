@@ -1,7 +1,7 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-25 v0.88.0 更新）：
-> 实际版本 v0.88.0，1,358 测试，注册表 3,482。v0.88.0 做
+> 状态（2026-12-25 v0.89.0 更新）：
+> 实际版本 v0.89.0，1,367 测试，注册表 3,482。v0.88.0 做
 > 分发可信度（外部审计 2026-12-25 優先級 1+2）：CI 真实
 > runner 自測 GitHub Action（uses: ./ 跑 good/bad/SARIF/
 > 不存在路径）、trust hashes 覆盖 action.yml+scripts+

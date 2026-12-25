@@ -791,16 +791,29 @@ def _run_fix(args) -> int:
 
 
 def _print_ci(fmt: str, source: str, findings: list[Finding],
-              lang: str, error: str | None = None) -> None:
-    """Render --format sarif / --format github (see ci_formats)."""
+              lang: str, error: str | None = None,
+              config=None) -> None:
+    """Render --format sarif / --format github (see ci_formats).
+
+    The config text is re-read (file sources only) so findings
+    can be located on their real line; stdin was already
+    consumed by the loader, so it falls back to line 1.
+    """
     from .ci_formats import github_annotations, sarif_payload
+    text = None
+    if source != "-":
+        try:
+            text = read_config_bytes(source).decode("utf-8-sig")
+        except (OSError, ValueError, UnicodeDecodeError):
+            text = None
     if fmt == "sarif":
         print(json.dumps(
-            sarif_payload(source, findings, lang=lang, error=error),
+            sarif_payload(source, findings, lang=lang, error=error,
+                          text=text, config=config),
             ensure_ascii=False, indent=2))
     else:
         out = github_annotations(source, findings, lang=lang,
-                                 error=error)
+                                 error=error, text=text)
         if out:
             print(out)
 
@@ -949,7 +962,8 @@ def _main(argv: list[str] | None = None) -> int:
     failed = counts["errors"] > 0 or (args.strict and counts["warnings"] > 0)
 
     if as_ci:
-        _print_ci(args.format, args.config, findings, lang)
+        _print_ci(args.format, args.config, findings, lang,
+                  config=config)
     elif as_agent:
         print(json.dumps(
             agent_payload(args.config, findings, ok=not failed, lang=lang, core=resolved_core, platform=args.platform, client=args.client),

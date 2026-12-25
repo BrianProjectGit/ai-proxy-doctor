@@ -212,5 +212,102 @@ class CliWiring(unittest.TestCase):
             self.assertIn(fmt, err)
 
 
+class SarifLineLocation(unittest.TestCase):
+    """v0.89.0: real startLine + index-stable fingerprints."""
+
+    JSON_TEXT = (
+        '{\n'
+        '  "dns": {\n'
+        '    "servers": [\n'
+        '      {"type": "udp", "tag": "plain",'
+        ' "server": "8.8.8.8"},\n'
+        '      {"type": "https", "tag": "doh",'
+        ' "server": "dns.example"}\n'
+        '    ]\n'
+        '  },\n'
+        '  "outbounds": [\n'
+        '    {"type": "direct", "tag": "d"}\n'
+        '  ]\n'
+        '}\n')
+
+    def _line(self, doc):
+        return doc["runs"][0]["results"][0]["locations"][0][
+            "physicalLocation"]["region"]["startLine"]
+
+    def test_json_path_locates_real_line(self):
+        doc = sarif_payload("c.json", [finding()],
+                            text=self.JSON_TEXT)
+        self.assertEqual(self._line(doc), 4)  # servers[0] line
+
+    def test_json_nested_key_line(self):
+        f = finding(path="outbounds[0].tag")
+        doc = sarif_payload("c.json", [f], text=self.JSON_TEXT)
+        self.assertEqual(self._line(doc), 9)
+
+    def test_yaml_path_locates_real_line(self):
+        text = ("dns:\n  enable: true\nproxies:\n"
+                "  - name: a\n    type: ss\n"
+                "  - name: b\n    type: vmess\n")
+        f = finding(path="proxies[1].type")
+        doc = sarif_payload("c.yaml", [f], text=text)
+        self.assertEqual(self._line(doc), 7)
+
+    def test_unknown_path_falls_back_to_line_1(self):
+        f = finding(path="nope.missing[3]")
+        doc = sarif_payload("c.json", [f], text=self.JSON_TEXT)
+        self.assertEqual(self._line(doc), 1)
+
+    def test_no_text_falls_back_to_line_1(self):
+        doc = sarif_payload("c.json", [finding()])
+        self.assertEqual(self._line(doc), 1)
+
+    def test_github_annotation_uses_real_line(self):
+        out = github_annotations("c.json", [finding()],
+                                 text=self.JSON_TEXT)
+        self.assertIn("file=c.json,line=4", out)
+
+    def test_fingerprint_stable_when_node_inserted_before(self):
+        config_a = {"outbounds": [
+            {"type": "vless", "tag": "node-a",
+             "tls": {"insecure": True}}]}
+        config_b = {"outbounds": [
+            {"type": "direct", "tag": "new-first"},
+            {"type": "vless", "tag": "node-a",
+             "tls": {"insecure": True}}]}
+        fa = sarif_payload(
+            "c.json",
+            [finding(code="tls/insecure",
+                     path="outbounds[0].tls.insecure")],
+            config=config_a)["runs"][0]["results"][0]
+        fb = sarif_payload(
+            "c.json",
+            [finding(code="tls/insecure",
+                     path="outbounds[1].tls.insecure")],
+            config=config_b)["runs"][0]["results"][0]
+        self.assertEqual(
+            fa["partialFingerprints"]["aiProxyDoctor/v1"],
+            fb["partialFingerprints"]["aiProxyDoctor/v1"])
+
+    def test_fingerprint_differs_for_different_nodes(self):
+        config = {"outbounds": [
+            {"tag": "a", "tls": {"insecure": True}},
+            {"tag": "b", "tls": {"insecure": True}}]}
+        results = sarif_payload("c.json", [
+            finding(code="tls/insecure",
+                    path="outbounds[0].tls.insecure"),
+            finding(code="tls/insecure",
+                    path="outbounds[1].tls.insecure"),
+        ], config=config)["runs"][0]["results"]
+        fps = [r["partialFingerprints"]["aiProxyDoctor/v1"]
+               for r in results]
+        self.assertNotEqual(fps[0], fps[1])
+
+    def test_uri_percent_encoded(self):
+        doc = sarif_payload("my config/配置.json", [finding()])
+        uri = doc["runs"][0]["results"][0]["locations"][0][
+            "physicalLocation"]["artifactLocation"]["uri"]
+        self.assertNotIn(" ", uri)
+        self.assertTrue(all(ord(c) < 128 for c in uri))
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,13 +10,17 @@ findings as ``--format agent``: check codes become stable SARIF
 info->note/notice, and finding text goes through the same
 sanitize/truncate path, so quoted config values stay data.
 
-Findings carry a JSON path, not a source line, so locations
-point at line 1 of the config file and the exact path rides in
-the message / result properties.  ``partialFingerprints`` are
-derived from (code, path, occurrence) only -- never from
-message text, which may quote config values -- so the same
-problem keeps one alert across runs without leaking values
-into a hash.  No ``security-severity`` is claimed: these are
+Findings carry a JSON path, not a source line; when the
+config text is available the path is located in the text
+(JSON/JSONC scanner, YAML/INI indentation scan) so alerts
+land on the real line, falling back to line 1 when the path
+cannot be located.  ``partialFingerprints`` are derived from
+the code, the index-free path and a semantic anchor (the
+``tag``/``name`` of the indexed element, when the parsed
+config is available) -- never from message text, which may
+quote config values, and never from array indices, so
+inserting a node before the flagged one keeps one alert
+instead of closing and reopening it.  No ``security-severity`` is claimed: these are
 configuration-correctness findings, not vulnerability scores.
 
 Workflow-command escaping follows the actions/toolkit rules
@@ -30,6 +34,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+from urllib.parse import quote
 
 from . import __version__
 from .checks import Finding, Severity, sanitize_text
@@ -57,7 +63,256 @@ def _artifact_uri(source: str) -> str:
         rel = os.path.relpath(source).replace("\\", "/")
         path = rel if not rel.startswith("../") else \
             os.path.basename(source)
-    return path.lstrip("./") or "config"
+    path = path.lstrip("./") or "config"
+    return quote(path, safe="/:@!$&'()*+,;=-._~")
+
+
+_PATH_SEGMENT = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
+
+
+def _path_segments(path: str) -> list:
+    """'dns.servers[0].tag' -> [('key','dns'),('key','servers'),
+    ('idx',0),('key','tag')].  Empty path -> []."""
+    segments = []
+    for match in _PATH_SEGMENT.finditer(path or ""):
+        if match.group(2) is not None:
+            segments.append(("idx", int(match.group(2))))
+        elif match.group(1):
+            segments.append(("key", match.group(1)))
+    return segments
+
+
+class _JsonScanner:
+    """Best-effort JSON/JSONC scan recording the start line of
+    every node by path segments.  Tolerant of comments and
+    trailing commas; bails out (empty map) on anything odd."""
+
+    def __init__(self, text: str):
+        self.text = text
+        self.pos = 0
+        self.line = 1
+        self.lines: dict[tuple, int] = {}
+
+    def _peek(self) -> str:
+        return self.text[self.pos] if self.pos < len(self.text) \
+            else ""
+
+    def _advance(self, count: int = 1) -> None:
+        for _ in range(count):
+            if self.pos < len(self.text):
+                if self.text[self.pos] == "\n":
+                    self.line += 1
+                self.pos += 1
+
+    def _skip_ws(self) -> None:
+        while self.pos < len(self.text):
+            ch = self._peek()
+            if ch in " \t\r\n":
+                self._advance()
+            elif self.text.startswith("//", self.pos):
+                while self._peek() not in ("", "\n"):
+                    self._advance()
+            elif self.text.startswith("/*", self.pos):
+                end = self.text.find("*/", self.pos + 2)
+                if end < 0:
+                    raise ValueError("unterminated comment")
+                while self.pos < end + 2:
+                    self._advance()
+            else:
+                return
+
+    def _string(self) -> str:
+        import json as _json
+        start = self.pos
+        self._advance()  # opening quote
+        while True:
+            ch = self._peek()
+            if not ch:
+                raise ValueError("unterminated string")
+            if ch == "\\":
+                self._advance(2)
+            elif ch == '"':
+                self._advance()
+                break
+            else:
+                self._advance()
+        return _json.loads(self.text[start:self.pos])
+
+    def _value(self, segments: tuple) -> None:
+        self._skip_ws()
+        self.lines.setdefault(segments, self.line)
+        ch = self._peek()
+        if ch == "{":
+            self._advance()
+            while True:
+                self._skip_ws()
+                if self._peek() == "}":
+                    self._advance()
+                    return
+                key_line = self.line
+                key = self._string()
+                child = segments + (("key", key),)
+                self.lines.setdefault(child, key_line)
+                self._skip_ws()
+                if self._peek() != ":":
+                    raise ValueError("expected colon")
+                self._advance()
+                self._value(child)
+                self._skip_ws()
+                if self._peek() == ",":
+                    self._advance()
+                elif self._peek() != "}":
+                    raise ValueError("expected comma")
+        elif ch == "[":
+            self._advance()
+            index = 0
+            while True:
+                self._skip_ws()
+                if self._peek() == "]":
+                    self._advance()
+                    return
+                self._value(segments + (("idx", index),))
+                index += 1
+                self._skip_ws()
+                if self._peek() == ",":
+                    self._advance()
+                elif self._peek() != "]":
+                    raise ValueError("expected comma")
+        elif ch == '"':
+            self._string()
+        else:
+            while self._peek() and self._peek() not in ",}] \t\r\n":
+                self._advance()
+
+    def scan(self) -> dict:
+        try:
+            self._value(())
+        except (ValueError, RecursionError):
+            return {}
+        return self.lines
+
+
+_YAML_KEY = re.compile(
+    r"^(?P<indent> *)(?:- +)?"
+    r"(?P<key>[A-Za-z0-9_][A-Za-z0-9_.-]*|'[^']+'|\"[^\"]+\")"
+    r"\s*:(?:\s|$)")
+_INI_SECTION = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+_INI_KEY = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*=")
+
+
+def _scan_indented(text: str) -> dict:
+    """YAML-subset / INI line map by path segments.
+
+    Indentation stack for YAML mappings and ``- `` sequences;
+    repeated INI sections count as indices (Peer[0], Peer[1]).
+    Best-effort: unrecognised lines are skipped.
+    """
+    lines: dict[tuple, int] = {}
+    stack: list[tuple[int, tuple]] = []  # (indent, segments)
+    counters: dict[tuple, int] = {}
+    ini_section: tuple | None = None
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        section = _INI_SECTION.match(raw)
+        if section and not raw[:1].isspace():
+            name = section.group(1).strip()
+            count = counters.get(("ini", name), 0)
+            counters[("ini", name)] = count + 1
+            ini_section = (("key", name), ("idx", count))
+            lines.setdefault(ini_section, lineno)
+            lines.setdefault((("key", name),), lineno)
+            continue
+        if ini_section is not None:
+            key = _INI_KEY.match(raw)
+            if key:
+                lines.setdefault(
+                    ini_section + (("key", key.group(1)),), lineno)
+                continue
+        match = _YAML_KEY.match(raw)
+        stripped = raw.lstrip(" ")
+        indent = len(raw) - len(stripped)
+        if stripped.startswith("- ") or stripped == "-":
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            parent = stack[-1][1] if stack else ()
+            index = counters.get(parent, 0)
+            counters[parent] = index + 1
+            segments = parent + (("idx", index),)
+            lines.setdefault(segments, lineno)
+            stack.append((indent, segments))
+            if match:  # '- name: x' inline first key
+                key = match.group("key").strip("'\"")
+                child = segments + (("key", key),)
+                lines.setdefault(child, lineno)
+                stack.append((indent + 2, child))
+            continue
+        if not match:
+            continue
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        parent = stack[-1][1] if stack else ()
+        key = match.group("key").strip("'\"")
+        segments = parent + (("key", key),)
+        lines.setdefault(segments, lineno)
+        stack.append((indent, segments))
+    return lines
+
+
+def _line_map(text: str | None) -> dict:
+    if not text:
+        return {}
+    stripped = text.lstrip("\ufeff \t\r\n")
+    if stripped[:1] in ("{", "["):
+        scanned = _JsonScanner(text).scan()
+        if scanned:
+            return scanned
+    return _scan_indented(text)
+
+
+def _locate(line_map: dict, path: str) -> int:
+    """Real line for a finding path, else 1 (documented
+    fallback: path missing from text or text unavailable)."""
+    segments = tuple(_path_segments(path))
+    while segments:
+        line = line_map.get(segments)
+        if line:
+            return line
+        segments = segments[:-1]
+    return 1
+
+
+def _anchor(config, segments: list) -> str:
+    """Semantic anchor for fingerprinting: tag/name of the
+    deepest indexed element the path passes through."""
+    node = config
+    anchor = ""
+    for kind, value in segments:
+        try:
+            node = node[value] if kind == "idx" else node[value]
+        except (KeyError, IndexError, TypeError):
+            break
+        if kind == "idx" and isinstance(node, dict):
+            for field in ("tag", "name"):
+                if isinstance(node.get(field), str) and node[field]:
+                    anchor = node[field]
+                    break
+    return anchor
+
+
+def _fingerprint(finding: Finding, config, seen: dict) -> str:
+    segments = _path_segments(finding.path)
+    index_free = ".".join(
+        value if kind == "key" else "[]"
+        for kind, value in segments)
+    anchor = _anchor(config, segments) if config is not None \
+        else ""
+    key = (finding.code, index_free, anchor)
+    occurrence = seen.get(key, 0)
+    seen[key] = occurrence + 1
+    material = "\0".join(
+        [finding.code, index_free, anchor, str(occurrence)])
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _fix_label(lang: str) -> str:
@@ -73,7 +328,9 @@ def _localized(finding: Finding, lang: str):
 
 def sarif_payload(source: str, findings: list[Finding],
                   lang: str = "en",
-                  error: str | None = None) -> dict:
+                  error: str | None = None,
+                  text: str | None = None,
+                  config=None) -> dict:
     """Build the --format sarif document. Pure; unit-tested."""
     from .present import docs_url
 
@@ -81,7 +338,8 @@ def sarif_payload(source: str, findings: list[Finding],
     rules: list[dict] = []
     rule_index: dict[str, int] = {}
     results: list[dict] = []
-    seen: dict[tuple[str, str], int] = {}
+    seen: dict[tuple, int] = {}
+    line_map = _line_map(text)
     for finding in findings:
         title, problem, fix, example = _localized(finding, lang)
         if finding.code not in rule_index:
@@ -102,12 +360,7 @@ def sarif_payload(source: str, findings: list[Finding],
                              finding.code.split("/")[0]],
                 },
             })
-        key = (finding.code, finding.path)
-        occurrence = seen.get(key, 0)
-        seen[key] = occurrence + 1
-        fingerprint = hashlib.sha256(
-            f"{finding.code}\0{finding.path}\0{occurrence}"
-            .encode("utf-8")).hexdigest()
+        fingerprint = _fingerprint(finding, config, seen)
         message = f"{title}: {problem}" if problem else title
         if finding.path:
             message += f" (at {finding.path})"
@@ -127,7 +380,9 @@ def sarif_payload(source: str, findings: list[Finding],
                         "uri": uri,
                         "uriBaseId": "SRCROOT",
                     },
-                    "region": {"startLine": 1},
+                    "region": {
+                        "startLine": _locate(line_map,
+                                             finding.path)},
                 },
             }],
             "partialFingerprints": {
@@ -173,7 +428,8 @@ def _escape_property(text: str) -> str:
 
 def github_annotations(source: str, findings: list[Finding],
                        lang: str = "en",
-                       error: str | None = None) -> str:
+                       error: str | None = None,
+                       text: str | None = None) -> str:
     """Render --format github workflow-command annotations.
 
     One line per finding; no findings means no output (the
@@ -181,6 +437,7 @@ def github_annotations(source: str, findings: list[Finding],
     """
     lines: list[str] = []
     uri = None if source == "-" else _artifact_uri(source)
+    line_map = _line_map(text)
     if error is not None:
         props = "title=ai-proxy-doctor"
         if uri:
@@ -197,7 +454,9 @@ def github_annotations(source: str, findings: list[Finding],
             message += f" {_fix_label(lang)}: {fix}"
         props = (f"title={_escape_property(finding.code + ' ' + title)}")
         if uri:
-            props = f"file={_escape_property(uri)},line=1,{props}"
+            line = _locate(line_map, finding.path)
+            props = (f"file={_escape_property(uri)},"
+                     f"line={line},{props}")
         lines.append(
             f"::{_ANNOTATION[finding.severity]} {props}::"
             f"{_escape_data(message)}")

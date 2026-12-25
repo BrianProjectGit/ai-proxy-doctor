@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-25
+
+### Fixed: SARIF locations and fingerprint stability
+### (external audit 2026-12-25, priority 3)
+
+- `--format sarif` no longer pins every result to line 1:
+  the finding path is located in the config text (JSON/JSONC
+  scanner, YAML/INI indentation scan) and `region.startLine`
+  points at the real line, falling back to 1 only when the
+  path cannot be located (stdin, missing key). GitHub
+  annotations (`--format github`) use the same line.
+- `partialFingerprints` no longer embed array indices: the
+  hash is over code + index-free path + semantic anchor
+  (the `tag`/`name` of the indexed element), so inserting a
+  node before the flagged one keeps the same alert instead
+  of closing and reopening it in code scanning.
+- SARIF artifact URIs are percent-encoded, so config paths
+  with spaces or non-ASCII characters associate correctly
+  in SARIF consumers.
+
 ## [0.88.0] - 2026-12-25
 
 ### Added: distribution credibility — Action self-test, trust-hash
