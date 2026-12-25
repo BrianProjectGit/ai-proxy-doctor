@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "tool": "ai-proxy-doctor",
-  "version": "0.90.0",
+  "version": "0.91.0",
   "purpose": "Deterministic verifier for AI-generated proxy core configs. The agent writes configs; this tool checks them and reports findings with stable codes.",
   "runtime_dependencies": [],
   "python": ">=3.10, standard library only",
@@ -113,6 +113,11 @@
       "claim": "direct fetches (subscription, live egress/DoH) resolve once, validate every address against an explicit policy and connect only to a validated IP; DNS rebinding, special-range and redirect-to-private attempts are refused, private targets need an explicit opt-in and metadata/link-local targets are always refused",
       "evidence": "tests/test_ssrf_rebinding.py::test_second_resolution_never_happens + tests/test_ssrf_rebinding.py::test_egress_hostname_resolving_private_refused",
       "run": "python -m pytest tests/test_ssrf_rebinding.py -q"
+    },
+    {
+      "claim": "verdicts do not depend on the Python version (3.10-3.13): IP classification, base64, JSON constants and digit/regex grammars are explicit tables in determinism.py, not stdlib behaviour that drifts between interpreters",
+      "evidence": "tests/test_determinism.py::test_no_ipaddress_classification_attributes + tests/test_determinism.py::test_agent_output_independent_of_hash_seed",
+      "run": "python -m pytest tests/test_determinism.py -q"
     },
     {
       "claim": "full test suite runs in CI on every push/PR",

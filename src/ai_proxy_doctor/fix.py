@@ -42,6 +42,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .atomic_write import atomic_write_bytes
+from .determinism import (is_ascii_digits, is_link_local_ip,
+                          is_loopback_ip,
+                          is_private_ip, loads_strict_json)
 from .checks import (DNS_ACTION_FIELDS, PRIVATE_V4, PRIVATE_V6,
                      ROUTE_ACTION_FIELDS, Finding, Severity,
                      audit_config)
@@ -183,7 +186,7 @@ def _parse(text: str, core: str) -> tuple[Any, str, str, list[str]]:
 
     stripped = _strip_json_comments(text)
     try:
-        config = json.loads(stripped, object_pairs_hook=_pairs)
+        config = loads_strict_json(stripped, object_pairs_hook=_pairs)
     except (json.JSONDecodeError, RecursionError, ValueError) as exc:
         if core == "auto" and (looks_like_mihomo_yaml(text)
                                or looks_like_hysteria2_yaml(text)):
@@ -280,7 +283,7 @@ def _bind_loopback(value: Any, all_interfaces_only: bool) -> str | None:
     else:
         return None
     host = host.strip().strip("[]")
-    if not port.isdigit() or not 1 <= int(port) <= 65535:
+    if not is_ascii_digits(port) or not 1 <= int(port) <= 65535:
         return None
     if host in ("", "0.0.0.0", "::", "*"):
         return f"127.0.0.1:{port}"
@@ -289,7 +292,8 @@ def _bind_loopback(value: Any, all_interfaces_only: bool) -> str | None:
     # mihomo: the check also fires for a specific public host/IP.
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_loopback or ip.is_private or ip.is_link_local:
+        if is_loopback_ip(ip) or is_private_ip(ip) \
+                or is_link_local_ip(ip):
             return None
     except ValueError:
         if host == "localhost" or not _HOSTNAME_RE.match(host):
@@ -735,7 +739,7 @@ _JSON_FIXERS: dict[str, Callable[[_Ctx, dict], None]] = {
 def _dump_json(cfg: dict, original: str) -> str:
     indent: Any = 2
     for line in original.splitlines()[1:]:
-        match = re.match(r"^([ ]+|\t+)\S", line)
+        match = re.match(r"^([ ]+|\t+)[^ \t\n\r\f\v]", line)
         if match:
             indent = "\t" if match.group(1).startswith("\t") \
                 else len(match.group(1))
@@ -778,7 +782,7 @@ def _scalar_and_comment(rest: str) -> tuple[str, str] | None:
         return "", ""
     if rest[0] in "[{&*|>":
         return None
-    match = re.match(r"^(\"[^\"]*\"|'[^']*'|[^#\s]+)([ ]+(?:#.*)?)?$", rest)
+    match = re.match(r"^(\"[^\"]*\"|'[^']*'|[^# \t\n\r\f\v]+)([ ]+(?:#.*)?)?$", rest)
     if not match:
         return None
     comment = (match.group(2) or "").strip()
@@ -1425,7 +1429,7 @@ def _qx_fix(ctx: _Ctx, body: str) -> str:
                             "added no-system")
             continue
         if ctx.allowed("qx/doh-syntax-error"):
-            fixed = _re.sub(r"^(\s*)server(\s*=\s*https?://)",
+            fixed = _re.sub(r"^([ \t\n\r\f\v]*)server([ \t\n\r\f\v]*=[ \t\n\r\f\v]*https?://)",
                             r"\1doh-server\2", line)
             if fixed != line:
                 ctx.applied("qx/doh-syntax-error", "[dns]",
@@ -1583,7 +1587,7 @@ def _verify_fix(result: FixResult, before: list[Finding],
         # Line-number paths shift when a fix inserts lines; the same
         # error at a shifted line is not a new error.
         import re as _re
-        return (f.code, _re.sub(r"line \d+", "line N", f.path))
+        return (f.code, _re.sub(r"line [0-9]+", "line N", f.path))
     new_errors = Counter(_key(f) for f in after
                          if f.severity is Severity.ERROR) - Counter(
                              _key(f) for f in before

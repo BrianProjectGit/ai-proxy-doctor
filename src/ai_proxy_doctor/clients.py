@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .checks import Finding, Severity, is_server_config
+from .determinism import is_ascii_digits
 
 PLATFORMS_ALL = ("ios", "android", "windows", "macos", "linux", "router")
 # Legacy generator alias: desktop == windows/macos/linux generic.
@@ -1347,7 +1348,7 @@ def _inbounds(config: Any) -> list[dict]:
 def _version_tuple(v: str) -> tuple[int, ...]:
     parts = []
     for piece in str(v).strip().lstrip("vV").split("."):
-        digits = "".join(ch for ch in piece if ch.isdigit())
+        digits = "".join(ch for ch in piece if is_ascii_digits(ch))
         parts.append(int(digits) if digits else 0)
     return tuple(parts) or (0,)
 

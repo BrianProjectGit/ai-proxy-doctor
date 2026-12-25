@@ -51,6 +51,7 @@ from typing import Any, TextIO
 from . import __version__
 from .checks import Severity, audit_config, score_findings
 from .cores import CORES
+from .determinism import loads_strict_json
 
 # Protocol revisions this server can speak.  The initialize result
 # echoes the client's version when supported, otherwise offers the
@@ -1101,7 +1102,7 @@ def handle_line(line: str | bytes) -> dict | None:
     if not stripped:
         return None
     try:
-        message = json.loads(stripped)
+        message = loads_strict_json(stripped)
     except (json.JSONDecodeError, RecursionError, ValueError):
         return _error(None, -32700, "parse error")
     return handle_message(message)

@@ -31,6 +31,9 @@ import re
 from typing import Any
 
 from .cidr_literal import is_mapped, parse_prefix_literal
+from .determinism import (decode_b64_strict, is_ascii_digits,
+                          is_link_local_ip,
+                          is_loopback_ip, is_private_ip)
 from .domain_pattern_literal import domain_pattern_error
 from .regex_literal import regex_error
 from .checks import (Finding, Severity, _clean, _dicts, _enrich,
@@ -132,7 +135,7 @@ def detect_core(config: Any) -> str:
 
 _YAML_CORE_HINT = re.compile(
     r"^(proxies|proxy-groups|mixed-port|allow-lan|external-controller|"
-    r"proxy-providers|rule-providers|tun|dns|rules)\s*:", re.M)
+    r"proxy-providers|rule-providers|tun|dns|rules)[ \t\n\r\f\v]*:", re.M)
 
 
 def looks_like_mihomo_yaml(text: str) -> bool:
@@ -145,7 +148,7 @@ def looks_like_mihomo_yaml(text: str) -> bool:
 
 _HY2_YAML_HINT = re.compile(
     r"^(masquerade|trafficStats|ignoreClientBandwidth|obfs|acme|listen|"
-    r"bandwidth|socks5|fastOpen)\s*:", re.M)
+    r"bandwidth|socks5|fastOpen)[ \t\n\r\f\v]*:", re.M)
 
 
 def looks_like_hysteria2_yaml(text: str) -> bool:
@@ -155,13 +158,13 @@ def looks_like_hysteria2_yaml(text: str) -> bool:
     if _HY2_YAML_HINT.search(text):
         # mihomo also has bandwidth-like keys rarely; its unique keys win.
         return not _YAML_CORE_HINT.search(text)
-    return bool(re.search(r"^auth\s*:\s*\n\s+type\s*:\s*"
-                          r"(password|userpass|http|command)\s*$", text, re.M))
+    return bool(re.search(r"^auth[ \t\n\r\f\v]*:[ \t\n\r\f\v]*\n[ \t\n\r\f\v]+type[ \t\n\r\f\v]*:[ \t\n\r\f\v]*"
+                          r"(password|userpass|http|command)[ \t\n\r\f\v]*$", text, re.M))
 
 
 def looks_like_wireguard_ini(text: str) -> bool:
-    return bool(re.search(r"^\s*\[Interface\]\s*$", text, re.M | re.I)) \
-        and bool(re.search(r"^\s*(PrivateKey|Address|ListenPort)\s*=",
+    return bool(re.search(r"^[ \t\n\r\f\v]*\[Interface\][ \t\n\r\f\v]*$", text, re.M | re.I)) \
+        and bool(re.search(r"^[ \t\n\r\f\v]*(PrivateKey|Address|ListenPort)[ \t\n\r\f\v]*=",
                            text, re.M | re.I))
 
 
@@ -681,7 +684,7 @@ def _split_flow(inner: str) -> list[str]:
 # ``- >-``, ``key: &anchor |2+`` ...  Chomping (+/-) and the indent
 # indicator (1-9) may appear in either order.
 _BLOCK_HEADER_RE = re.compile(
-    r"^(?:&([A-Za-z0-9_-]+)\s+)?([|>])(?:([+-])(\d)?|(\d)([+-])?)?$")
+    r"^(?:&([A-Za-z0-9_-]+)[ \t\n\r\f\v]+)?([|>])(?:([+-])([0-9])?|([0-9])([+-])?)?$")
 
 
 def _block_header(rest: str):
@@ -940,7 +943,7 @@ def parse_yaml_subset(text: str) -> Any:
         return s[:idx].strip(), s[idx + 1:].strip()
 
     anchors: dict[str, Any] = {}
-    _anchor_re = re.compile(r"^&([A-Za-z0-9_-]+)(?:\s+(.*))?$", re.S)
+    _anchor_re = re.compile(r"^&([A-Za-z0-9_-]+)(?:[ \t\n\r\f\v]+(.*))?$", re.S)
     _alias_re = re.compile(r"^\*([A-Za-z0-9_-]+)$")
 
     alias_count = [0]
@@ -1215,7 +1218,8 @@ def _add_hardening(sink: _Sink, extra) -> None:
 def _finish(sink: _Sink) -> list[Finding]:
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return _enrich(sorted(sink.findings,
-                          key=lambda f: (order[f.severity], f.code, f.path)))
+                          key=lambda f: (order[f.severity], f.code, f.path,
+                                         f.message)))
 
 
 def _is_public_listen(listen: Any) -> bool | None:
@@ -1227,7 +1231,8 @@ def _is_public_listen(listen: Any) -> bool | None:
         return True
     try:
         ip = ipaddress.ip_address(host)
-        return not (ip.is_loopback or ip.is_private or ip.is_link_local)
+        return not (is_loopback_ip(ip) or is_private_ip(ip)
+                    or is_link_local_ip(ip))
     except ValueError:
         return host not in ("localhost",)
 
@@ -1492,7 +1497,7 @@ def _xray_dns(sink: _Sink, cfg: dict) -> None:
         host = low.split(":")[0].strip("[]")
         try:
             ip = ipaddress.ip_address(host)
-            if ip.is_loopback or ip.is_private:
+            if is_loopback_ip(ip) or is_private_ip(ip):
                 continue
         except ValueError:
             pass
@@ -1611,11 +1616,11 @@ def _format_ok(fmt: str, value: Any) -> bool:
         if fmt == "ip-or-star":
             return s == "*" or bool(re.match(r"^[A-Za-z0-9_.\-:]+$", s))
         if fmt == "url":
-            return bool(re.match(r"^https?://[^/\s]+", s))
+            return bool(re.match(r"^https?://[^/ \t\n\r\f\v]+", s))
         if fmt == "https-url":
-            return bool(re.match(r"^https://[^/\s]+", s))
+            return bool(re.match(r"^https://[^/ \t\n\r\f\v]+", s))
         if fmt == "hostport":
-            if re.fullmatch(r"\d{1,5}", s):
+            if re.fullmatch(r"[0-9]{1,5}", s):
                 return 1 <= int(s) <= 65535
             _, port = _host_port(s)
             return port is not None and 1 <= port <= 65535 and ":" in s
@@ -1637,7 +1642,7 @@ def _format_ok(fmt: str, value: Any) -> bool:
             return _valid_wg_key(s)
         if fmt == "fingerprint":
             return bool(re.fullmatch(r"[0-9A-Fa-f]{64}",
-                                     re.sub(r"[:\s]", "", s)))
+                                     re.sub(r"[: \t\n\r\f\v]", "", s)))
         if fmt == "port-range":
             # Kernel-measured (mihomo 1.19.35, v0.67.0): spaces
             # around the hyphen load ("1000 - 2000"); 0, reversed
@@ -1647,10 +1652,10 @@ def _format_ok(fmt: str, value: Any) -> bool:
                 part = part.strip()
                 if "-" in part:
                     a, b = (x.strip() for x in part.split("-", 1))
-                    if not (a.isdigit() and b.isdigit()
+                    if not (is_ascii_digits(a) and is_ascii_digits(b)
                             and 1 <= int(a) <= int(b) <= 65535):
                         return False
-                elif not (part.isdigit() and 1 <= int(part) <= 65535):
+                elif not (is_ascii_digits(part) and 1 <= int(part) <= 65535):
                     return False
             return True
         if fmt == "bandwidth":
@@ -1679,10 +1684,10 @@ def _format_ok(fmt: str, value: Any) -> bool:
                 part = part.strip()
                 if "-" in part:
                     a, b = part.split("-", 1)
-                    if not (a.isdigit() and b.isdigit()
+                    if not (is_ascii_digits(a) and is_ascii_digits(b)
                             and 100 <= int(a) <= int(b) <= 599):
                         return False
-                elif not (part.isdigit() and 100 <= int(part) <= 599):
+                elif not (is_ascii_digits(part) and 100 <= int(part) <= 599):
                     return False
             return True
         if fmt == "nonempty":
@@ -2212,7 +2217,7 @@ def _dns_plaintext(sink: _Sink, server: str, path: str, key: str) -> None:
     host = low.split(":")[0].strip("[]")
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_loopback or ip.is_private:
+        if is_loopback_ip(ip) or is_private_ip(ip):
             return
     except ValueError:
         pass
@@ -2388,7 +2393,7 @@ def _mihomo_dns(sink: _Sink, ctx: _MihomoCtx) -> None:
              "dns.fake-ip-filter")
     if str(dns.get("fake-ip-filter-mode", "")).lower() == "rule":
         for i, entry in enumerate(_dns_entries(dns.get("fake-ip-filter"))):
-            if not re.search(r",(fake-ip|real-ip)\s*$", entry):
+            if not re.search(r",(fake-ip|real-ip)[ \t\n\r\f\v]*$", entry):
                 _add(sink, "mihomo/fake-ip-filter-rule-syntax",
                      f"dns.fake-ip-filter[{i}]", f"Entry '{entry}'.")
     for i, server in enumerate(_dns_entries(dns.get("direct-nameserver"))):
@@ -2897,11 +2902,8 @@ def _b64_len(value) -> int | None:
     """Decoded length of a base64 string, or None if not base64."""
     if not isinstance(value, str) or not value.strip():
         return None
-    import base64 as _b64
-    try:
-        return len(_b64.b64decode(value.strip(), validate=True))
-    except Exception:  # noqa: BLE001 - any decode failure means malformed
-        return None
+    raw = decode_b64_strict(value.strip())
+    return None if raw is None else len(raw)
 
 
 def _mihomo_tlsmirror(sink: _Sink, proxy: dict, ptype: str,
@@ -3687,15 +3689,15 @@ def _audit_rule_payload(sink: _Sink, ctx: _MihomoCtx, rtype: str,
             _add(sink, "mihomo/rule-in-name-undefined", path,
                  f"Listener '{payload}'.")
     elif rtype == "UID":
-        if not payload.isdigit():
+        if not is_ascii_digits(payload):
             _add(sink, "mihomo/rule-uid-dscp-invalid", path,
                  f"Rule '{rule}'.")
     elif rtype == "DSCP":
-        if not (payload.isdigit() and 0 <= int(payload) <= 63):
+        if not (is_ascii_digits(payload) and 0 <= int(payload) <= 63):
             _add(sink, "mihomo/rule-uid-dscp-invalid", path,
                  f"Rule '{rule}'.")
     elif rtype in ("IP-ASN", "SRC-IP-ASN"):
-        if not payload.isdigit():
+        if not is_ascii_digits(payload):
             _add(sink, "mihomo/rule-asn-invalid", path, f"Rule '{rule}'.")
 
 
@@ -3875,7 +3877,7 @@ def _ports_of(value: Any) -> set[int]:
                     continue
                 if 1 <= lo_i <= hi_i <= 65535 and hi_i - lo_i <= 4096:
                     ports.update(range(lo_i, hi_i + 1))
-            elif part.isdigit() and 1 <= int(part) <= 65535:
+            elif is_ascii_digits(part) and 1 <= int(part) <= 65535:
                 ports.add(int(part))
     return ports
 
@@ -4210,7 +4212,7 @@ def _parse_bandwidth(value: Any) -> float | None:
         return float(value)
     if not isinstance(value, str):
         return None
-    m = re.fullmatch(r"\s*([0-9]*\.?[0-9]+)\s*([a-zA-Z]*)\s*", value)
+    m = re.fullmatch(r"[ \t\n\r\f\v]*([0-9]*\.?[0-9]+)[ \t\n\r\f\v]*([a-zA-Z]*)[ \t\n\r\f\v]*", value)
     if not m:
         return None
     unit = m.group(2).lower()
@@ -4228,7 +4230,7 @@ def _hy2_bandwidth_format_ok(value: Any) -> bool:
     # are rejected at startup; "0 mbps" loads (no limit).
     if not isinstance(value, str):
         return False
-    m = re.fullmatch(r"\s*([0-9]+)\s*([a-zA-Z]+)\s*", value)
+    m = re.fullmatch(r"[ \t\n\r\f\v]*([0-9]+)[ \t\n\r\f\v]*([a-zA-Z]+)[ \t\n\r\f\v]*", value)
     return bool(m) and m.group(2).lower() in _BW_UNITS
 
 
@@ -4411,7 +4413,7 @@ def _hy2_server(sink: _Sink, cfg: dict) -> None:
             for i, line in enumerate(inline):
                 # Inline ACL syntax: outboundName(condition, ...) — the
                 # leading identifier before "(" is the target outbound.
-                m = re.match(r"\s*([A-Za-z0-9_-]+)\s*\(",
+                m = re.match(r"[ \t\n\r\f\v]*([A-Za-z0-9_-]+)[ \t\n\r\f\v]*\(",
                              line if isinstance(line, str) else "")
                 if m:
                     targets.append((f"acl.inline[{i}]", m.group(1)))
@@ -4420,7 +4422,7 @@ def _hy2_server(sink: _Sink, cfg: dict) -> None:
             legacy = rule.get("legacy")
             if isinstance(legacy, str):
                 for line in legacy.splitlines():
-                    m = re.match(r"\s*([A-Za-z0-9_-]+)\s*\(", line)
+                    m = re.match(r"[ \t\n\r\f\v]*([A-Za-z0-9_-]+)[ \t\n\r\f\v]*\(", line)
                     if m:
                         targets.append((f"acl.rules[{i}].legacy",
                                         m.group(1)))
@@ -4820,7 +4822,7 @@ def parse_wireguard_ini(text: str) -> dict:
         # Inline comments are not part of wg-quick values for our keys;
         # keep values verbatim except trailing comment on non-command keys.
         if key not in ("PreUp", "PostUp", "PreDown", "PostDown"):
-            value = re.split(r"\s[#;]\s", value)[0].strip()
+            value = re.split(r"[ \t\n\r\f\v][#;][ \t\n\r\f\v]", value)[0].strip()
         if key in current and key in ("Address", "AllowedIPs", "DNS"):
             current[key] = current[key] + ", " + value
         elif key in current and key in ("PreUp", "PostUp", "PreDown",

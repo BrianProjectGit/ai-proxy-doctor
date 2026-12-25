@@ -29,12 +29,14 @@ from __future__ import annotations
 import ipaddress
 import re
 
+from .determinism import is_ascii_digits
+
 _LABEL = re.compile(
     r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?\Z")
 
 
 def _is_port(text: str) -> bool:
-    return text.isdigit() and 1 <= int(text) <= 65535
+    return is_ascii_digits(text) and 1 <= int(text) <= 65535
 
 
 def is_http_host(value: object) -> bool:
@@ -72,6 +74,6 @@ def is_http_host(value: object) -> bool:
     except ValueError:
         pass
     labels = name.split(".")
-    if len(labels) > 1 and all(label.isdigit() for label in labels):
+    if len(labels) > 1 and all(is_ascii_digits(label, max_len=63) for label in labels):
         return False
     return all(_LABEL.match(label) for label in labels)

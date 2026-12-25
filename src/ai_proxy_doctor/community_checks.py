@@ -14,6 +14,9 @@ import ipaddress
 from typing import Any
 from urllib.parse import urlparse
 
+from .determinism import (is_ascii_digits, is_global_net,
+                          is_loopback_ip)
+
 # code -> (severity, title, zh_title, problem, zh_problem, fix, zh_fix, example)
 DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {
     # --- sing-box ------------------------------------------------------- #
@@ -792,8 +795,10 @@ def _ip(value: Any) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
 
 def _is_public_net(net) -> bool:
     # 198.18.0.0/15 and 2001:2::/48 are not global (reserved ranges),
-    # so is_global alone separates real public space from fake ranges.
-    return bool(net) and net.is_global
+    # so the frozen global table separates real public space from
+    # fake ranges -- stdlib net.is_global flips for broad nets
+    # (0.0.0.0/0) between Python versions (docs/DETERMINISM.md).
+    return bool(net) and is_global_net(net)
 
 
 def _host_port(value: Any) -> tuple[str, int | None]:
@@ -803,9 +808,9 @@ def _host_port(value: Any) -> tuple[str, int | None]:
         port = rest[1:] if rest.startswith(":") else ""
     else:
         host, _, port = text.rpartition(":")
-        if not port.isdigit():
+        if not is_ascii_digits(port):
             host, port = text, ""
-    return host.strip("[]"), int(port) if port.isdigit() else None
+    return host.strip("[]"), int(port) if is_ascii_digits(port) else None
 
 
 class _Out:
@@ -1253,10 +1258,17 @@ def hy2_extra(cfg: dict, is_client: bool) -> list[tuple[str, str, str]]:
             if isinstance(masquerade.get("proxy"), dict) else {}
         url = str(proxy.get("url", "") or "")
         if url and listen_port:
-            parsed = urlparse(url)
-            host_ip = _ip(parsed.hostname or "")
-            port = parsed.port or (443 if parsed.scheme == "https" else 80)
-            if host_ip is not None and host_ip.is_loopback and \
+            try:
+                parsed = urlparse(url)
+                # .port raises ValueError on an out-of-range or
+                # non-numeric port in the config URL.
+                port = parsed.port or \
+                    (443 if parsed.scheme == "https" else 80)
+            except ValueError:
+                parsed = None
+                port = None
+            host_ip = _ip(parsed.hostname or "") if parsed else None
+            if host_ip is not None and is_loopback_ip(host_ip) and \
                     port == listen_port:
                 out.add("hysteria2/masquerade-proxy-loop",
                         "masquerade.proxy.url")

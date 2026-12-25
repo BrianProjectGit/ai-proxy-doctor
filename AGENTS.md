@@ -31,6 +31,11 @@ to local execution: run from a pinned checkout without installing,
 or gate in CI with the GitHub Action (`action.yml`) / SARIF
 output. `ai-proxy-doctor trust` prints the manifest;
 `trust --hashes` prints hashes of the installed package.
+Verdicts do not depend on the Python version (3.10-3.13):
+IP classification, base64, JSON constants and digit/regex
+grammars are explicit frozen tables in `determinism.py`
+(docs/DETERMINISM.md), test-enforced against reintroducing
+drifting stdlib calls.
 
 ## When to run it
 

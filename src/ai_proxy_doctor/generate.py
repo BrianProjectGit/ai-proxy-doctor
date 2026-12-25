@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import binascii
 import http.client
 import ipaddress
 import json
@@ -54,6 +53,8 @@ from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 from .atomic_write import atomic_write_text, write_guide_text
 from .checks import Finding, Severity, audit_config, score_findings
+from .determinism import (decode_b64_tolerant, is_ascii_digits,
+                          loads_strict_json)
 
 CORES = ("sing-box", "mihomo", "xray", "quantumultx", "surge",
          "loon", "shadowrocket", "stash", "egern")
@@ -150,14 +151,16 @@ def _fail(kind: str, problem: str) -> GenerateError:
 
 
 def _b64decode(text: str, kind: str, what: str) -> bytes:
-    """Tolerant base64: urlsafe alphabet, missing padding, whitespace."""
-    cleaned = re.sub(r"\s+", "", text)
-    cleaned = cleaned.replace("-", "+").replace("_", "/")
-    cleaned += "=" * (-len(cleaned) % 4)
-    try:
-        return base64.b64decode(cleaned, validate=True)
-    except (binascii.Error, ValueError):
-        raise _fail(kind, f"invalid base64 in {what}") from None
+    """Tolerant base64: urlsafe alphabet, missing padding, whitespace.
+
+    Padding/alphabet normalisation is ours (determinism.py):
+    b64decode's tolerance for excess padding and interior
+    padding differs across Python versions.
+    """
+    raw = decode_b64_tolerant(re.sub(r"[ \t\n\r\f\v]+", "", text))
+    if raw is None:
+        raise _fail(kind, f"invalid base64 in {what}")
+    return raw
 
 
 def _b64text(text: str, kind: str, what: str) -> str:
@@ -207,10 +210,12 @@ def _check_port(kind: str, value: Any, default: int | None = None) -> int:
         raise _fail(kind, "port is not a number")
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    try:
-        port = int(str(value).strip(), 10)
-    except ValueError:
-        raise _fail(kind, "port is not a number") from None
+    # ASCII digits only: int() also accepts Unicode digits and
+    # underscores ("4_43"), which no core accepts as a port.
+    text = str(value).strip()
+    if not is_ascii_digits(text):
+        raise _fail(kind, "port is not a number")
+    port = int(text, 10)
     if not 1 <= port <= 65535:
         raise _fail(kind, "port is outside 1-65535")
     return port
@@ -331,7 +336,7 @@ def _hop_seconds(value: Any) -> str:
     sing-box writes "30s", mihomo writes 30, links write either; the
     unified model keeps digits so round-trips compare equal.
     """
-    match = re.fullmatch(r"\s*([0-9]+)\s*s?\s*", str(value or ""))
+    match = re.fullmatch(r"[ \t\n\r\f\v]*([0-9]+)[ \t\n\r\f\v]*s?[ \t\n\r\f\v]*", str(value or ""))
     return match.group(1) if match else str(value or "").strip()
 
 
@@ -396,7 +401,7 @@ def _parse_vmess(link: str) -> Node:
     payload, _, fragment = body.partition("#")
     text = _b64text(payload.strip(), "vmess", "payload")
     try:
-        data = json.loads(text)
+        data = loads_strict_json(text)
     except (json.JSONDecodeError, ValueError, RecursionError):
         raise _fail("vmess", "base64 payload is not valid JSON") from None
     if not isinstance(data, dict):
@@ -672,7 +677,7 @@ def _split_params(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
     positional: list[str] = []
     params: dict[str, str] = {}
     for token in tokens:
-        match = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*(.*)$", token,
+        match = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)[ \t\n\r\f\v]*=[ \t\n\r\f\v]*(.*)$", token,
                          re.S)
         if match:
             params[match.group(1).strip().lower()] = \
@@ -929,7 +934,7 @@ def parse_node_line(line: str) -> Node | None:
     if len(text) > _MAX_LINK_LEN:
         raise GenerateError("node line is too long")
     # Quantumult X: proto=host:port, key=value, ..., tag=Name
-    qx = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*([^,]+)(?:,(.*))?$",
+    qx = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)[ \t\n\r\f\v]*=[ \t\n\r\f\v]*([^,]+)(?:,(.*))?$",
                   text, re.S)
     if qx and qx.group(1).lower() in (
             set(_NODE_LINE_TYPES) | _NODE_LINE_UNSUPPORTED) \
@@ -948,7 +953,7 @@ def parse_node_line(line: str) -> Node | None:
         return _node_from_line_fields(
             kind, _p(params, "tag", "remark"), server, port, [], params)
     # Surge/Loon: Name = type, server, port, ...
-    match = re.match(r"^([^=]+?)\s*=\s*([A-Za-z][A-Za-z0-9_-]*)\s*"
+    match = re.match(r"^([^=]+?)[ \t\n\r\f\v]*=[ \t\n\r\f\v]*([A-Za-z][A-Za-z0-9_-]*)[ \t\n\r\f\v]*"
                      r"(?:,(.*))?$", text, re.S)
     if not match:
         raise GenerateError("unrecognised node line (expected a share "
@@ -976,12 +981,12 @@ def parse_node_line(line: str) -> Node | None:
 
 def _looks_like_node_line(line: str) -> bool:
     text = line.strip()
-    qx = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*[^,]*:[0-9]+(?:,|$)",
+    qx = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)[ \t\n\r\f\v]*=[ \t\n\r\f\v]*[^,]*:[0-9]+(?:,|$)",
                   text)
     if qx and qx.group(1).lower() in (
             set(_NODE_LINE_TYPES) | _NODE_LINE_UNSUPPORTED):
         return True
-    match = re.match(r"^[^=]+?=\s*([A-Za-z][A-Za-z0-9_-]*)\s*(?:,|$)",
+    match = re.match(r"^[^=]+?=[ \t\n\r\f\v]*([A-Za-z][A-Za-z0-9_-]*)[ \t\n\r\f\v]*(?:,|$)",
                      text)
     return bool(match) and match.group(1).lower() in (
         set(_NODE_LINE_TYPES) | _NODE_LINE_SKIP
@@ -996,12 +1001,12 @@ def _extract_proxy_section_lines(text: str) -> list[str] | None:
     caller errors instead of guessing which lines are nodes.
     """
     lines = text.splitlines()
-    if not any(re.match(r"^\s*\[[^\]]+\]\s*$", ln) for ln in lines):
+    if not any(re.match(r"^[ \t\n\r\f\v]*\[[^\]]+\][ \t\n\r\f\v]*$", ln) for ln in lines):
         return None
     out: list[str] = []
     in_proxy = False
     for raw in lines:
-        header = re.match(r"^\s*\[([^\]]+)\]\s*$", raw)
+        header = re.match(r"^[ \t\n\r\f\v]*\[([^\]]+)\][ \t\n\r\f\v]*$", raw)
         if header:
             in_proxy = header.group(1).strip().lower() in (
                 "proxy", "server_local")
@@ -1443,7 +1448,7 @@ def parse_subscription_text(text: str, _depth: int = 0) -> list[Node]:
 def _parse_subscription_text(text: str, depth: int) -> list[Node]:
     if text.startswith("{"):
         try:
-            data = json.loads(text)
+            data = loads_strict_json(text)
         except (json.JSONDecodeError, ValueError, RecursionError):
             raise GenerateError("subscription JSON is invalid") from None
         if isinstance(data, dict) and isinstance(data.get("outbounds"), list):
@@ -1477,7 +1482,7 @@ def _parse_subscription_text(text: str, depth: int) -> list[Node]:
     # config (proxy-groups/rules/dns are ignored by design; only the
     # proxies are extracted). proxy-providers alone carry no inline
     # nodes -- fetching them would be another network action.
-    if re.search(r"^proxies\s*:", text, re.M):
+    if re.search(r"^proxies[ \t\n\r\f\v]*:", text, re.M):
         from .cores import parse_yaml_subset
         try:
             data = parse_yaml_subset(text)
@@ -1489,7 +1494,7 @@ def _parse_subscription_text(text: str, depth: int) -> list[Node]:
         return _collect(
             [_node_from_clash(p) for p in proxies if isinstance(p, dict)],
             "Clash YAML proxies")
-    if re.search(r"^proxy-providers\s*:", text, re.M):
+    if re.search(r"^proxy-providers[ \t\n\r\f\v]*:", text, re.M):
         raise GenerateError(
             "Clash config has proxy-providers but no inline proxies; "
             "pass the provider subscription itself instead")
@@ -1527,8 +1532,11 @@ def _default_resolver(host: str, port: int) -> list[str]:
 # "global" on 3.12, "private" on 3.10; fec0::/10 site-local and
 # 2001:20::/28 ORCHIDv2 are "global" on both), so every special
 # range that must never be fetched is named here and the answer is
-# identical on Python 3.10-3.13.  ``is_global`` stays as a backstop
-# for ranges not named.
+# identical on Python 3.10-3.13.  No stdlib classification is
+# consulted at all (v0.91.0 removed the is_global backstop, whose
+# answer for unnamed ranges was itself version-dependent): IPv4
+# is allowed unless named below, IPv6 only inside the global
+# unicast block 2000::/3 and outside the named ranges.
 _FETCH_DENY_ALWAYS = tuple(ipaddress.ip_network(net) for net in (
     # IPv4: "this host", CGNAT (incl. 100.100.100.200 metadata),
     # link-local (incl. 169.254.169.254 metadata), IETF protocol
@@ -1544,6 +1552,9 @@ _FETCH_DENY_ALWAYS = tuple(ipaddress.ip_network(net) for net in (
     # multicast, and the ULA cloud-metadata address.
     "::/128", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48",
     "2002::/16", "2001::/32", "100::/64", "2001:2::/48",
+    # The rest of the IETF special block 2001::/23 (the globally
+    # reachable exceptions are named in _FETCH_GLOBAL_EXCEPTIONS).
+    "2001::/23",
     "2001:db8::/32", "3fff::/20", "2001:10::/28", "2001:20::/28",
     "5f00::/16", "fe80::/10", "fec0::/10", "ff00::/8",
     "fd00:ec2::254/128",
@@ -1554,6 +1565,16 @@ _FETCH_PRIVATE_OPT_IN = tuple(ipaddress.ip_network(net) for net in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
     "fc00::/7", "::1/128",
 ))
+
+# Globally reachable exceptions inside 2001::/23 (anycast/AS112/
+# AMT/Drone-remote-id space): fetchable, as they were under the
+# old is_global backstop.  2001:20::/28 ORCHIDv2 is *not* here:
+# it stays deny-always above.
+_FETCH_GLOBAL_EXCEPTIONS = tuple(ipaddress.ip_network(net) for net in (
+    "2001:1::1/128", "2001:1::2/128", "2001:3::/32",
+    "2001:4:112::/48", "2001:30::/28",
+))
+_FETCH_V6_GLOBAL = ipaddress.ip_network("2000::/3")
 
 _LOCAL_FETCH_SUFFIXES = (".localhost", ".local", ".internal",
                          ".lan", ".home")
@@ -1579,13 +1600,16 @@ def fetch_ip_allowed(text: str, *, allow_private: bool = False) -> bool:
         ip = ipaddress.ip_address(text)
     except ValueError:
         return False
+    if _in_networks(ip, _FETCH_GLOBAL_EXCEPTIONS):
+        return True
     if _in_networks(ip, _FETCH_DENY_ALWAYS):
         return False
     if _in_networks(ip, _FETCH_PRIVATE_OPT_IN):
         return bool(allow_private)
-    return bool(ip.is_global) and not (
-        ip.is_private or ip.is_loopback or ip.is_link_local
-        or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
+    # IPv6 outside 2000::/3 is not global unicast (reserved,
+    # site-local, multicast, ...); the named ranges above cover
+    # the special space inside the block.
+    return ip.version == 4 or ip in _FETCH_V6_GLOBAL
 
 
 def _is_public_ip(text: str) -> bool:
@@ -1715,7 +1739,11 @@ def _pinned_transport(url: str, ips: list[str],
         host = normalize_fetch_host(parts.hostname or "")
     except (ValueError, UnicodeError):
         raise GenerateError("subscription URL has no valid host") from None
-    port = parts.port or (443 if scheme == "https" else 80)
+    try:
+        port = parts.port or (443 if scheme == "https" else 80)
+    except ValueError:
+        raise GenerateError("subscription URL has an invalid port") \
+            from None
     target = parts.path or "/"
     if parts.query:
         target += "?" + parts.query
@@ -1754,7 +1782,7 @@ def _pinned_transport(url: str, ips: list[str],
             response = conn.getresponse()
             headers = {k.lower(): v for k, v in response.getheaders()}
             declared = headers.get("content-length", "")
-            if declared.isdigit() and int(declared) > _MAX_FETCH_BYTES:
+            if is_ascii_digits(declared) and int(declared) > _MAX_FETCH_BYTES:
                 raise GenerateError("subscription response is too large "
                                     f"(limit {_MAX_FETCH_BYTES // 1024} KiB)")
             chunks, total = [], 0
@@ -1827,7 +1855,12 @@ def fetch_subscription(url: str, *, resolver: Resolver | None = None,
             location = headers.get("location", "")
             if not location:
                 raise GenerateError("subscription redirect has no Location")
-            nxt = urljoin(current, location)
+            try:
+                nxt = urljoin(current, location)
+            except ValueError:
+                raise GenerateError(
+                    "subscription redirect Location is malformed"
+                ) from None
             if urlsplit(current).scheme.lower() == "https" and \
                     urlsplit(nxt).scheme.lower() != "https":
                 # Subscription URLs are credentials: never follow
@@ -2173,7 +2206,7 @@ def _singbox_outbound(node: Node, tag: str) -> dict[str, Any]:
                 out["hop_interval"] = interval if re.search(
                     r"[a-z]$", interval) else interval + "s"
         for key, value in (("up_mbps", node.up), ("down_mbps", node.down)):
-            digits = re.match(r"\s*([0-9]+)", value or "")
+            digits = re.match(r"[ \t\n\r\f\v]*([0-9]+)", value or "")
             if digits:
                 out[key] = int(digits.group(1))
     if node.protocol == "tuic":
@@ -2341,7 +2374,7 @@ def _mihomo_proxy(node: Node, name: str) -> dict[str, Any]:
         if node.ports:
             out["ports"] = node.ports
             hop = _hop_seconds(node.hop_interval)
-            if hop.isdigit():
+            if is_ascii_digits(hop):
                 out["hop-interval"] = int(hop)
         if node.up:
             out["up"] = node.up if re.search(r"[a-zA-Z]", node.up) \
@@ -2434,7 +2467,7 @@ def _mihomo_config(nodes: list[Node], names: list[str], profile: str,
         # external mining 2026-12-18).
         for node in nodes:
             host = node.server.strip().lower()
-            if host and not all(c.isdigit() or c in ".:"
+            if host and not all(is_ascii_digits(c) or c in ".:"
                                 for c in host):
                 dns["fake-ip-filter"].append(host)
         if platform == "windows":
@@ -3858,7 +3891,7 @@ def _generate_hysteria2_server(port, listen, users, domain, email,
         raise GenerateError("TLS files need both --cert and --key")
     if domain:
         domain = _check_hostname("hysteria2", domain, "domain")
-    if email and not re.match(r"^[^@\s]+@[^@\s]+$", email):
+    if email and not re.match(r"^[^@ \t\n\r\f\v]+@[^@ \t\n\r\f\v]+$", email):
         raise GenerateError("email does not look like an email address")
     if obfs not in ("", "salamander", "gecko"):
         raise GenerateError("obfs must be salamander or gecko")
@@ -4308,7 +4341,7 @@ def generate_main(argv: list[str] | None = None) -> int:
                         encoding="utf-8")
                 else:
                     raw = args.intent_json
-                explicit = json.loads(raw)
+                explicit = loads_strict_json(raw)
                 if args.intent_preset:
                     intent, provenance, preset_warnings = \
                         apply_preset(args.intent_preset, explicit)

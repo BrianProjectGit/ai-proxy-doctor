@@ -25,6 +25,10 @@ from enum import Enum
 from typing import Any, Iterable
 
 from .cidr_literal import is_mapped, parse_prefix_literal
+from .determinism import (is_ascii_digits, is_link_local_ip,
+                          is_loopback_ip,
+                          is_private_ip, is_private_net,
+                          is_reserved_net, is_loopback_net)
 from .duration_literal import parse_duration_literal
 from .key32_literal import parse_key32, parse_pin
 from .regex_literal import regex_error
@@ -41,11 +45,11 @@ class Severity(str, Enum):
 _CONTROL_RE = re.compile(
     r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e"
     r"\u2066-\u2069\ufeff]")
-_URL_CRED_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s'\"]+@")
-_URL_QUERY_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^\s'\"]*?)\?[^\s'\"]*")
+_URL_CRED_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@ \t\n\r\f\v'\"]+@")
+_URL_QUERY_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^ \t\n\r\f\v'\"]*?)\?[^ \t\n\r\f\v'\"]*")
 _SECRET_KV_RE = re.compile(
     r"(?i)\b(password|passwd|secret|token|private[_-]?key|"
-    r"preshared[_-]?key|uuid)(\s*[:=]\s*)[^\s,;'\"]+")
+    r"preshared[_-]?key|uuid)([ \t\n\r\f\v]*[:=][ \t\n\r\f\v]*)[^ \t\n\r\f\v,;'\"]+")
 _LONG_B64_RE = re.compile(r"\b[A-Za-z0-9+/_-]{43,}={0,2}\b")
 
 
@@ -421,7 +425,8 @@ def _audit_config_impl(config: Any, core: str = "auto") -> list[Finding]:
             )
 
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
-    return _enrich(sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path)))
+    return _enrich(sorted(ctx.findings, key=lambda f: (order[f.severity], f.code, f.path,
+                                  f.message)))
 
 
 # --------------------------------------------------------------------------- #
@@ -472,7 +477,8 @@ def _is_private_host(host: str) -> bool:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return host.endswith((".local", ".lan", ".home", ".internal"))
-    return ip.is_private or ip.is_loopback or ip.is_link_local
+    return is_private_ip(ip) or is_loopback_ip(ip) \
+        or is_link_local_ip(ip)
 
 
 # --------------------------------------------------------------------------- #
@@ -1135,6 +1141,14 @@ def audit_config(config: Any, core: str = "auto",
         if key not in seen:
             seen.add(key)
             out.append(finding)
+    # Canonical order for every core (some engines return
+    # generation order; server_version upgrades can also move a
+    # finding across severity bands).  Message is the final
+    # tiebreak so equal code+path findings cannot swap with
+    # generation order.
+    order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
+    out.sort(key=lambda f: (order[f.severity], f.code, f.path,
+                            f.message))
     return out
 
 
@@ -1944,7 +1958,8 @@ def _check_client_subnet(ctx, value, path) -> None:
                 path=path,
                 hint="Widen it (e.g. /24 for IPv4, /48 for IPv6) or remove it; "
                      "ECS is for CDN localisation, not identification.")
-    elif network.is_private or network.is_reserved or network.is_loopback:
+    elif is_private_net(network) or is_reserved_net(network) \
+            or is_loopback_net(network):
         ctx.add(Severity.WARN, "dns/client-subnet-private",
                 f"client_subnet '{text}' is private/reserved space; it leaks "
                 "your LAN addressing and cannot help CDN localisation.",
@@ -2051,7 +2066,7 @@ def _check_dns_deep(ctx, dns, servers, rules, route) -> None:
 
         if kind == "rcode":
             value = _rcode_value(server)
-            numeric = value.isdigit() and 0 <= int(value) <= 15
+            numeric = is_ascii_digits(value) and 0 <= int(value) <= 15
             if value and value not in _RCODE_VALUES and not numeric:
                 ctx.add(Severity.ERROR, "dns/rcode-invalid",
                         f"DNS server '{tag}' rcode '{value}' is not a known "
@@ -2214,7 +2229,7 @@ for _i, _p in enumerate("KMGTPE"):
     for _u in (_p + "iB", _p + "ib", _p.lower() + "iB",
                _p.lower() + "ib", _p + "IB", _p.lower() + "IB"):
         _HY_BW_UNITS[_u] = 1024 ** (_i + 1)
-_HY_BW_RE = re.compile(r"(\d+)\s*([A-Za-z]+)\s*")
+_HY_BW_RE = re.compile(r"([0-9]+)[ \t\n\r\f\v]*([A-Za-z]+)[ \t\n\r\f\v]*")
 
 
 def _hy_bandwidth_bps(v):
@@ -2292,7 +2307,7 @@ def _port_range_ok(entry):
     """
     if not isinstance(entry, str):
         return False
-    m = re.fullmatch(r"(\d*):(\d*)", entry)
+    m = re.fullmatch(r"([0-9]*):([0-9]*)", entry)
     if not m:
         return False
     lo = int(m.group(1)) if m.group(1) else 0
@@ -2344,7 +2359,7 @@ def _b64_32(v, dialect="raw-url"):
 # numeric strings, decimals, binary units (MiB), signs, a leading
 # space and a numeric part past uint64 reject at decode; the
 # multiplied result may overflow uint64 and still loads (wrap).
-_MEMORY_BYTES_RE = re.compile(r"(\d+)\s*([KMGTPE]?B?)\s*", re.IGNORECASE)
+_MEMORY_BYTES_RE = re.compile(r"([0-9]+)[ \t\n\r\f\v]*([KMGTPE]?B?)[ \t\n\r\f\v]*", re.IGNORECASE)
 _MEMORY_BYTES_MULT = {"": 1, "B": 1, "K": 1000, "KB": 1000,
                       "M": 1000 ** 2, "MB": 1000 ** 2,
                       "G": 1000 ** 3, "GB": 1000 ** 3,
@@ -2692,7 +2707,7 @@ def _deep_realm(ctx, item, p, outbound):
                   f"{p}.realm.ip_version", value=ipv)
     for entry in _as_list(realm.get("stun_servers")):
         host, sep, port = str(entry).rpartition(":")
-        if not sep or not host.strip("[]") or not port.isdigit() \
+        if not sep or not host.strip("[]") or not is_ascii_digits(port) \
                 or not 1 <= int(port) <= 65535:
             _deep_add(ctx, "realm/stun-servers-invalid",
                       f"{p}.realm.stun_servers", value=entry)
@@ -3124,7 +3139,7 @@ def _deep_inbounds(ctx, inbounds, S):
         if t == "anytls":
             for line in _as_list(ib.get("padding_scheme")):
                 if not re.fullmatch(
-                        r"(stop=\d+|\d+=\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)",
+                        r"(stop=[0-9]+|[0-9]+=[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*)",
                         str(line).strip()):
                     _deep_add(ctx, "inbound/anytls-padding-scheme-invalid",
                               f"{p}.padding_scheme", value=line)
@@ -4265,7 +4280,7 @@ def _deep_route_rule(ctx, rule, p, S, depth):
     if rule.get("package_name"):
         _deep_add(ctx, "route/package-rule-platform", f"{p}.package_name")
         for entry in _as_list(rule.get("package_name")):
-            if not re.fullmatch(r"[A-Za-z][\w]*(\.[A-Za-z][\w]*)+",
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+",
                                 str(entry)):
                 _deep_add(ctx, "route/package-name-invalid", f"{p}.package_name",
                           value=entry)
@@ -5122,7 +5137,7 @@ def _deep_experimental(ctx, cfg, dns_servers, S):
     controller = clash.get("external_controller")
     if controller:
         host, _, port = str(controller).rpartition(":")
-        if not host or not port.isdigit() or not 1 <= int(port) <= 65535:
+        if not host or not is_ascii_digits(port) or not 1 <= int(port) <= 65535:
             _deep_add(ctx, "experimental/clash-controller-invalid",
                       "experimental.clash_api.external_controller",
                       value=controller)

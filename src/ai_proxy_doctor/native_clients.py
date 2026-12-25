@@ -148,7 +148,7 @@ def stash_list_url(stem: str) -> str:
             f"{folder}/{stem}.yaml")
 
 
-_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+_SECTION_RE = re.compile(r"^[ \t\n\r\f\v]*\[([^\]]+)\][ \t\n\r\f\v]*$")
 _IP_TYPES = {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN"}
 _DOMAIN_TYPES = {"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD",
                  "DOMAIN-WILDCARD", "USER-AGENT", "URL-REGEX"}
@@ -1386,7 +1386,7 @@ def audit_ini_client(config: Any, client: str) -> list[Finding]:
         if hosts and not ip_form:
             bound: set[str] = set()
             for entry in _entries(config, "host"):
-                m = re.match(r"([^=]+)=\s*server:(.+)$",
+                m = re.match(r"([^=]+)=[ \t\n\r\f\v]*server:(.+)$",
                              entry["raw"].strip())
                 if m and _is_ip_host(m.group(2).strip()
                                      .split(":")[0]):

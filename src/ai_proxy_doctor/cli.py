@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from .checks import (Finding, Severity, audit_config, sanitize_text,
                      score_findings)
+from .determinism import loads_strict_json
 
 _ICONS = {Severity.ERROR: "✗", Severity.WARN: "⚠", Severity.INFO: "ℹ"}
 
@@ -356,17 +357,25 @@ def parse_config_text(text: str, core: str = "auto",
                     raise ValueError(f"duplicate JSON key {k[:40]!r}")
                 obj[k] = v
             return obj
-        config = json.loads(strip_json_comments(text),
-                            object_pairs_hook=_no_dup_keys)
+        config = loads_strict_json(strip_json_comments(text),
+                                   object_pairs_hook=_no_dup_keys)
     except json.JSONDecodeError as exc:
         if core == "auto" and (looks_like_mihomo_yaml(text)
                                or looks_like_hysteria2_yaml(text)):
             return _yaml("auto-yaml")
-        return None, f"invalid JSON in {source}: {exc}", core
+        # Position only: JSONDecodeError message wording drifts
+        # between Python versions (docs/DETERMINISM.md).
+        return None, (f"invalid JSON in {source}: line {exc.lineno} "
+                      f"column {exc.colno}"), core
     except RecursionError:
         return None, f"invalid JSON in {source}: nested too deeply", core
-    except ValueError as exc:  # e.g. integer with >4300 digits
-        return None, f"invalid JSON in {source}: {exc}", core
+    except ValueError as exc:  # duplicate key / NaN / huge integer
+        # Own messages pass through; the int-conversion limit
+        # message wording is interpreter-specific, so normalise it.
+        detail = str(exc)
+        if detail.startswith("Exceeds the limit"):
+            detail = "integer literal too large"
+        return None, f"invalid JSON in {source}: {detail}", core
     resolved = detect_core(config) if core == "auto" else core
     return config, None, resolved
 
@@ -458,7 +467,9 @@ def agent_payload(source: str, findings: list[Finding], ok: bool,
     # Next actions: errors first, then warnings, then info; audit order
     # preserved within a severity; de-duplicated by (code, path).
     rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
-    ordered = sorted(findings, key=lambda f: rank[f.severity])
+    ordered = sorted(findings,
+                     key=lambda f: (rank[f.severity], f.code,
+                                    f.path, f.message))
     if any(f.severity is not Severity.INFO for f in ordered):
         ordered = [f for f in ordered if f.severity is not Severity.INFO]
     next_actions, seen = [], set()
@@ -902,7 +913,7 @@ def _main(argv: list[str] | None = None) -> int:
         try:
             raw = (Path(args.intent_file).read_text(encoding="utf-8")
                    if args.intent_file else args.intent_json)
-            declared = parse_intent(json.loads(raw))
+            declared = parse_intent(loads_strict_json(raw))
         except (IntentError, ValueError, OSError) as exc:
             print(f"ai-proxy-doctor: bad intent: {exc}",
                   file=sys.stderr)

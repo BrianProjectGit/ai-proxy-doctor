@@ -38,11 +38,14 @@ echoes password / key / server-address values.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import ipaddress
 import re
 from typing import Any
+
+from .determinism import (decode_b64_tolerant, is_ascii_digits,
+                          is_link_local_ip,
+                          is_loopback_ip, is_private_ip,
+                          is_unspecified_ip)
 
 from .checks import Finding, Severity, _clean, _dicts, _enrich, _scalar_str
 
@@ -295,7 +298,8 @@ def _finish(rows: list[tuple[str, str, str]]) -> list[Finding]:
                                 _clean(path), _clean(fix)))
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return _enrich(sorted(findings,
-                          key=lambda f: (order[f.severity], f.code, f.path)))
+                          key=lambda f: (order[f.severity], f.code, f.path,
+                                         f.message)))
 
 
 def _placeholder(value: Any) -> bool:
@@ -318,12 +322,7 @@ def _weak_password(value: str) -> bool:
 
 
 def _b64_decode(value: str) -> bytes | None:
-    text = value.strip().replace("-", "+").replace("_", "/")
-    text += "=" * (-len(text) % 4)
-    try:
-        return base64.b64decode(text, validate=True)
-    except (binascii.Error, ValueError):
-        return None
+    return decode_b64_tolerant(value.strip())
 
 
 def _host_ok(host: str) -> bool:
@@ -364,9 +363,10 @@ def _public_host(host: str) -> bool:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return host not in ("localhost",)
-    if ip.is_unspecified:
+    if is_unspecified_ip(ip):
         return True
-    return not (ip.is_loopback or ip.is_private or ip.is_link_local)
+    return not (is_loopback_ip(ip) or is_private_ip(ip)
+                or is_link_local_ip(ip))
 
 
 def _check_bool(e: _Emit, cfg: dict, key: str, code: str, base: str) -> None:
@@ -536,7 +536,7 @@ def _audit_server_entry(e: _Emit, entry: dict, base: str,
         host, port = _split_host_port(server.strip())
         # A bare IPv6 address contains many colons and no port; only a
         # single-colon host:port (or [v6]:port) counts as embedded port.
-        if port is not None and port.isdigit() and _host_ok(host):
+        if port is not None and is_ascii_digits(port) and _host_ok(host):
             e("shadowsocks/server-contains-port", f"{base}server")
         elif not _host_ok(server.strip()):
             e("shadowsocks/server-invalid", f"{base}server")
@@ -658,7 +658,7 @@ def _audit_nameserver(e: _Emit, cfg: dict, base: str = "") -> None:
             bare_hostname = key == "dns" and "://" not in item \
                 and not _is_ip(host)
             if bare_hostname or not _host_ok(host) or (port is not None
-                                      and not (port.isdigit()
+                                      and not (is_ascii_digits(port)
                                                and 1 <= int(port) <= 65535)):
                 e("shadowsocks/nameserver-invalid", path)
             elif not encrypted and _public_host(host):
@@ -714,7 +714,7 @@ def _audit_global(e: _Emit, cfg: dict) -> None:
         else:
             host, port = _split_host_port(manager.strip())
             if not _host_ok(host) or (port is not None
-                                      and not (port.isdigit()
+                                      and not (is_ascii_digits(port)
                                                and 1 <= int(port) <= 65535)):
                 e("shadowsocks/manager-address-invalid", "manager_address")
             elif _public_host(host):
@@ -744,7 +744,7 @@ def _audit_global(e: _Emit, cfg: dict) -> None:
         if isinstance(tunnel, str):
             host, port = _split_host_port(tunnel.strip())
             ok = bool(_host_ok(host) and port is not None
-                      and port.isdigit() and 1 <= int(port) <= 65535)
+                      and is_ascii_digits(port) and 1 <= int(port) <= 65535)
         if not ok:
             e("shadowsocks/tunnel-address-invalid", "tunnel_address")
     for key in ("remarks", "remark", "name"):
@@ -823,7 +823,7 @@ def audit_shadowsocks(config: Any) -> list[Finding]:
                 e("shadowsocks/port-password-empty", "port_password")
             else:
                 for port_key, value in port_password.items():
-                    if not (str(port_key).isdigit()
+                    if not (is_ascii_digits(str(port_key))
                             and 1 <= int(port_key) <= 65535) \
                             or not isinstance(value, str) or value == "":
                         e("shadowsocks/port-password-port-invalid",
@@ -887,7 +887,7 @@ def audit_shadowsocks(config: Any) -> list[Finding]:
         order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
         return _enrich(sorted(findings,
                               key=lambda f: (order[f.severity], f.code,
-                                             f.path)))
+                                             f.path, f.message)))
     findings = _finish(e.rows)
     try:
         from .hardening import DEFS as _HDEFS, ss_extra
@@ -906,7 +906,7 @@ def audit_shadowsocks(config: Any) -> list[Finding]:
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return _enrich(sorted(findings,
                           key=lambda f: (order[f.severity], f.code,
-                                         f.path)))
+                                         f.path, f.message)))
 
 
 # --------------------------------------------------------------------------- #
@@ -1210,4 +1210,5 @@ def audit_v2ray(config: Any) -> list[Finding]:
                          if (f.code, f.path) not in seen]
     order = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
     return _enrich(sorted(merged,
-                          key=lambda f: (order[f.severity], f.code, f.path)))
+                          key=lambda f: (order[f.severity], f.code, f.path,
+                                         f.message)))

@@ -22,6 +22,11 @@ import ipaddress
 import re
 from typing import Any
 
+from .determinism import (decode_b64_strict, is_ascii_digits,
+                          is_link_local_ip,
+                          is_loopback_ip,
+                          is_loopback_net, is_multicast_net,
+                          is_private_ip)
 from .duration_literal import parse_duration_literal
 
 # --------------------------------------------------------------------------- #
@@ -491,7 +496,8 @@ def _public_host(host: str) -> bool:
         return True
     try:
         ip = ipaddress.ip_address(host.strip("[]"))
-        return not (ip.is_loopback or ip.is_private or ip.is_link_local)
+        return not (is_loopback_ip(ip) or is_private_ip(ip)
+                    or is_link_local_ip(ip))
     except ValueError:
         return host != "localhost"
 
@@ -1184,7 +1190,7 @@ def _tuic_server_extra(e: _Emit, cfg: dict, idle: float | None) -> None:
         host, _ = _host_port(listen)
         try:
             ip = ipaddress.ip_address(host.strip("[]"))
-            if ip.is_loopback:
+            if is_loopback_ip(ip):
                 e("tuic/server-listen-loopback", "server", f"server={listen!r}.")
         except ValueError:
             pass
@@ -1237,8 +1243,8 @@ _WG_PEER_KEYS = {"PublicKey", "PresharedKey", "AllowedIPs", "Endpoint",
                  "PersistentKeepalive"}
 _HOOKS = ("PreUp", "PostUp", "PreDown", "PostDown")
 _DANGEROUS_HOOK = re.compile(
-    r"(curl|wget)[^|]*\|\s*(sudo\s+)?(ba)?sh\b|rm\s+-[a-z]*r[a-z]*f\s+/(\s|$)"
-    r"|chmod\s+(-R\s+)?777\b|mkfs|dd\s+.*of=/dev/", re.I)
+    r"(curl|wget)[^|]*\|[ \t\n\r\f\v]*(sudo[ \t\n\r\f\v]+)?(ba)?sh\b|rm[ \t\n\r\f\v]+-[a-z]*r[a-z]*f[ \t\n\r\f\v]+/([ \t\n\r\f\v]|$)"
+    r"|chmod[ \t\n\r\f\v]+(-R[ \t\n\r\f\v]+)?777\b|mkfs|dd[ \t\n\r\f\v]+.*of=/dev/", re.I)
 
 
 def _wg_items(value: Any) -> list[str]:
@@ -1256,9 +1262,8 @@ def _key_checks(e: _Emit, value: Any, path: str) -> None:
         return
     if len(v) == 44 and v.endswith("="):
         import base64
-        try:
-            raw = base64.b64decode(v, validate=True)
-        except Exception:
+        raw = decode_b64_strict(v)
+        if raw is None:
             return
         if len(raw) == 32 and base64.b64encode(raw).decode() != v:
             e("wireguard/key-noncanonical", path)
@@ -1299,7 +1304,7 @@ def wg_extra(iface: dict, peers: list[dict],
                 e("wireguard/fwmark-with-table-off", "Interface.FwMark")
         elif t.lower() == "auto":
             pass
-        elif t.isdigit() and 0 < int(t) <= 4294967295:
+        elif is_ascii_digits(t) and 0 < int(t) <= 4294967295:
             e("wireguard/table-custom", "Interface.Table", f"Table={t}.")
         elif re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", t):
             e("wireguard/table-custom", "Interface.Table", f"Table={t}.")
@@ -1352,7 +1357,7 @@ def wg_extra(iface: dict, peers: list[dict],
             if iface_ip.network.prefixlen < 16:
                 e("wireguard/address-prefix-absurd", "Interface.Address",
                   f"Address {addr}.")
-        if iface_ip.ip.is_link_local:
+        if is_link_local_ip(iface_ip.ip):
             e("wireguard/address-link-local", "Interface.Address",
               f"Address {addr}.")
     if addresses and full_v6 and not has_v6:
@@ -1373,10 +1378,11 @@ def wg_extra(iface: dict, peers: list[dict],
     if dns and not dns_ips and (full_v4 or full_v6):
         e("wireguard/dns-search-domain-only", "Interface.DNS")
     for ip in dns_ips:
-        if ip.is_loopback and (full_v4 or full_v6):
+        if is_loopback_ip(ip) and (full_v4 or full_v6):
             e("wireguard/dns-loopback-full-tunnel", "Interface.DNS",
               f"DNS {ip}.")
-        elif not (ip.is_private or ip.is_loopback or ip.is_link_local):
+        elif not (is_private_ip(ip) or is_loopback_ip(ip)
+                      or is_link_local_ip(ip)):
             e("wireguard/dns-public-plaintext", "Interface.DNS", f"DNS {ip}.")
     mtu_raw = iface.get("MTU")
     if mtu_raw is not None:
@@ -1435,10 +1441,10 @@ def wg_extra(iface: dict, peers: list[dict],
                     continue
                 e("wireguard/allowedips-host-bits", f"{base}.AllowedIPs",
                   f"{entry} normalises to {net}.")
-            if net.is_multicast:
+            if is_multicast_net(net):
                 e("wireguard/allowedips-multicast", f"{base}.AllowedIPs",
                   f"Entry {entry}.")
-            if net.is_loopback:
+            if is_loopback_net(net):
                 e("wireguard/allowedips-loopback", f"{base}.AllowedIPs",
                   f"Entry {entry}.")
         endpoint = peer.get("Endpoint")
@@ -1447,13 +1453,15 @@ def wg_extra(iface: dict, peers: list[dict],
             host, _ = _host_port(endpoint)
             if _is_ip(host):
                 ip = ipaddress.ip_address(host.strip("[]"))
-                if ip.is_loopback:
+                if is_loopback_ip(ip):
                     e("wireguard/endpoint-loopback", f"{base}.Endpoint",
                       f"Endpoint={endpoint!r}.")
-                elif ip.is_link_local or any(ip in ipaddress.ip_network(n)
+                elif is_link_local_ip(ip) or any(
+                        ip in ipaddress.ip_network(n)
                         for n in ("10.0.0.0/8", "172.16.0.0/12",
                                   "192.168.0.0/16", "fc00::/7")):
-                    # NB: ip.is_private also covers TEST-NET doc ranges.
+                    # NB: the private table also covers TEST-NET doc ranges;
+                    # endpoint-private deliberately means RFC1918/ULA only.
                     e("wireguard/endpoint-private-ip", f"{base}.Endpoint",
                       f"Endpoint={endpoint!r}.")
             elif host and (full_v4 or full_v6) and not iface.get("DNS"):

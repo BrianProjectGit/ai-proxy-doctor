@@ -1,7 +1,18 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-25 v0.90.0 更新）：
-> 实际版本 v0.90.0，1,388 测试，注册表 3,482。v0.90.0 做
+> 状态（2026-12-25 v0.91.0 更新）：
+> 实际版本 v0.91.0，1,405 测试，注册表 3,482。v0.91.0 做
+> stdlib 确定性全扫：判定不再依赖 Python 版本（3.10-3.13，
+> 含 patch 级漂移实测：3fff::/20 分类、0.0.0.0/0 宽网段、
+> ::ffff: reserved、b64 excess padding/内嵌 padding、JSON
+> NaN/Infinity、Unicode 数字与正则 \d\s\w、urlsplit .port
+> 拋錯、排序 tiebreak）。全部归一化为 determinism.py 显式
+> 冻结表/文法（IP 分类、b64 tolerant/strict、strict JSON、
+> ASCII digits），fetch 策略去掉 is_global backstop 改全显式
+> （IPv6 限 2000::/3 + 2001::/23 例外表），静态扫描测试防
+> 回归（hash()/set 迭代/locale/datetime/b64decode 直调全禁）。
+> 扫描记录 docs/DETERMINISM.md，含刻意非确定性清单
+> （secrets 生成、explain 指纹、live 实测）。v0.90.0 做
 > SSRF/DNS rebinding 实测+修复（外部审计 F-05）：实测推翻审计
 > 推断的一半——订阅拉取原本已 pin 已校验 IP（解析一次）；真缺陷
 > 在 live 出口/DoH 按域名直连无解析校验、及 fec0::/10、

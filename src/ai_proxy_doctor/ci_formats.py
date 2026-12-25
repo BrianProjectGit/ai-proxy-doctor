@@ -67,7 +67,7 @@ def _artifact_uri(source: str) -> str:
     return quote(path, safe="/:@!$&'()*+,;=-._~")
 
 
-_PATH_SEGMENT = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
+_PATH_SEGMENT = re.compile(r"([^.\[\]]+)|\[([0-9]+)\]")
 
 
 def _path_segments(path: str) -> list:
@@ -195,9 +195,9 @@ class _JsonScanner:
 _YAML_KEY = re.compile(
     r"^(?P<indent> *)(?:- +)?"
     r"(?P<key>[A-Za-z0-9_][A-Za-z0-9_.-]*|'[^']+'|\"[^\"]+\")"
-    r"\s*:(?:\s|$)")
-_INI_SECTION = re.compile(r"^\s*\[([^\]]+)\]\s*$")
-_INI_KEY = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*=")
+    r"[ \t\n\r\f\v]*:(?:[ \t\n\r\f\v]|$)")
+_INI_SECTION = re.compile(r"^[ \t\n\r\f\v]*\[([^\]]+)\][ \t\n\r\f\v]*$")
+_INI_KEY = re.compile(r"^[ \t\n\r\f\v]*([A-Za-z0-9_.-]+)[ \t\n\r\f\v]*=")
 
 
 def _scan_indented(text: str) -> dict:

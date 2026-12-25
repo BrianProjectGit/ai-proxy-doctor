@@ -134,7 +134,7 @@ def ech_config_list_ok(value) -> bool:
         return False  # sing-box PEM envelope, not an Xray form
     if "://" in text or _HOSTNAME.fullmatch(text):
         return True
-    compact = re.sub(r"\s+", "", text)
+    compact = re.sub(r"[ \t\n\r\f\v]+", "", text)
     if not compact or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", compact):
         return False
     # Normalise padding ourselves: b64decode's tolerance for

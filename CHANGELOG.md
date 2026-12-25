@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-25
+
+### Fixed: verdicts no longer depend on the Python version
+### (stdlib determinism scan, measured on 3.10.22/3.11.18/3.12.3/3.13.18)
+
+- The same config could get different verdicts on different
+  interpreters. A full scan of the package for version-sensitive
+  stdlib behaviour found, and normalised, every site
+  (docs/DETERMINISM.md is the scan record):
+  - `ipaddress` classification: `3fff::/20` is private on
+    3.10.22/3.11.18/3.13.18 but global on 3.12.3, broad networks
+    (`0.0.0.0/0`, `/1`) flip `is_private` between 3.10 and
+    3.11+, `::ffff:a.b.c.d` flips `is_reserved` on 3.12.3. All
+    classification now uses frozen explicit tables in the new
+    `determinism.py`, preserving previous verdicts (TEST-NET
+    private, CGNAT neither private nor global). The fetch SSRF
+    policy drops its `is_global` backstop: IPv6 is fetchable
+    only inside `2000::/3` outside the named ranges, with the
+    `2001::/23` global exceptions named explicitly.
+  - Base64: excess/interior padding tolerance differs across
+    versions, and the non-validating decoder silently discards
+    junk (an MLKEM key segment with junk could "decode" to 32
+    bytes). Tolerant and strict decoders are now normalised in
+    one place; already-normalised kernel grammars (ECH, SS2022,
+    key32) were verified and left alone.
+  - JSON: `NaN`/`Infinity`/`-Infinity` constants, accepted by
+    `json.loads` but rejected by every core at load, are now
+    refused at every config/intent/subscription/MCP entry point.
+    Invalid-JSON errors report line/column only (message wording
+    drifts), and regex errors no longer embed interpreter text.
+  - Unicode digits/classes: `isdigit()`/`int()`/`\d`/`\s`/`\w`
+    accept non-ASCII digits and space whose sets grow with each
+    interpreter's Unicode version; ports and grammars are now
+    ASCII-explicit (`4_43` and Arabic-Indic ports are rejected).
+  - `urlsplit` failure modes: config-derived URLs with invalid
+    ports or IPv6 brackets crashed the Hysteria2 masquerade
+    check and live DoH display; all sites are guarded.
+  - Ordering: findings sort by (severity, code, path, message)
+    at every engine boundary; no `hash()`, no set iteration, no
+    locale/datetime imports -- all AST-enforced by
+    `tests/test_determinism.py`, which also proves agent output
+    is byte-identical across `PYTHONHASHSEED` values.
+- Deliberate non-determinism is documented, not removed:
+  `secrets`-drawn server keys, per-process explain/diff
+  credential fingerprints, and live-mode network evidence.
+  1,405 tests (17 new).
+
 ## [0.90.0] - 2026-12-25
 
 ### Fixed: SSRF / DNS-rebinding hardening for every direct fetch

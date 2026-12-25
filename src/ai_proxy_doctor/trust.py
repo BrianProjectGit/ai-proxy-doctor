@@ -188,6 +188,18 @@ MANIFEST = {
                      "tests/test_ssrf_rebinding.py::"
                      "test_egress_hostname_resolving_private_refused",
          "run": "python -m pytest tests/test_ssrf_rebinding.py -q"},
+        {"claim": "verdicts do not depend on the Python version "
+                  "(3.10-3.13): IP classification, base64, JSON "
+                  "constants and digit/regex grammars are explicit "
+                  "tables in determinism.py, not stdlib behaviour "
+                  "that drifts between interpreters",
+         "evidence": "tests/test_determinism.py::"
+                     "test_no_ipaddress_classification_"
+                     "attributes + "
+                     "tests/test_determinism.py::"
+                     "test_agent_output_independent_of_"
+                     "hash_seed",
+         "run": "python -m pytest tests/test_determinism.py -q"},
         {"claim": "full test suite runs in CI on every push/PR",
          "evidence": ".github/workflows/ci.yml (python 3.10-"
                      "3.13 matrix, 'python -m pytest -q'); check "

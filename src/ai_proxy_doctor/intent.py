@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-_VERSION_RE = re.compile(r"^\d+(\.\d+){1,3}$")
+_VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+){1,3}$")
 
 USES = ("general", "browsing", "gaming", "video-call")
 INTENT_SCHEMA_VERSION = 1
@@ -1101,6 +1101,8 @@ def intent_main(argv: list[str] | None = None) -> int:
     intent to its plan/questions as JSON (agent) or text."""
     import argparse
     import json
+
+    from .determinism import loads_strict_json
     import sys
     from pathlib import Path
     parser = argparse.ArgumentParser(
@@ -1162,7 +1164,7 @@ def intent_main(argv: list[str] | None = None) -> int:
             raw = (Path(args.intent_file).read_text(
                 encoding="utf-8") if args.intent_file
                 else args.intent_json)
-            explicit = json.loads(raw)
+            explicit = loads_strict_json(raw)
             if not isinstance(explicit, dict):
                 raise IntentError(
                     "intent document must be a JSON object")
@@ -1174,7 +1176,7 @@ def intent_main(argv: list[str] | None = None) -> int:
         else:
             intent = parse_intent(explicit)
         if args.answers:
-            intent = apply_answers(intent, json.loads(args.answers))
+            intent = apply_answers(intent, loads_strict_json(args.answers))
         plan = resolve_intent(intent, provenance)
         if preset_warnings:
             from dataclasses import replace as _replace
@@ -1205,7 +1207,7 @@ def intent_main(argv: list[str] | None = None) -> int:
                     args.against_preset)
             else:
                 after = parse_intent(
-                    json.loads(args.against_json))
+                    loads_strict_json(args.against_json))
         except (IntentError, ValueError) as exc:
             print(f"ai-proxy-doctor intent: {exc}",
                   file=sys.stderr)

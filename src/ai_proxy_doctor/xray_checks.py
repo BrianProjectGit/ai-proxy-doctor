@@ -27,12 +27,13 @@ minimal stub configs (a bare outbound with no settings) stay clean.
 
 from __future__ import annotations
 
-import base64
 import ipaddress
 import re
 from typing import Any
 
 from .cidr_literal import parse_prefix_literal
+from .determinism import decode_b64_strict, decode_b64_tolerant, \
+    is_ascii_digits, is_local_host_ip
 from .duration_literal import parse_duration_literal
 from .regex_literal import regex_error
 from .checks import Finding, Severity, _clean, _dicts, _scalar_str
@@ -3597,7 +3598,7 @@ def _valid_portspec(v: Any) -> bool:
         if not part:
             continue
         seen = True
-        m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        m = re.fullmatch(r"([0-9]+)(?:-([0-9]+))?", part)
         if not m:
             return False
         if m.group(2) is None and len(m.group(1)) > 1 \
@@ -3621,7 +3622,7 @@ def _parse_int32_range(v: Any) -> tuple[int, int] | None:
         return (v, v) if v >= 0 else None
     if not isinstance(v, str):
         return None
-    m = re.fullmatch(r"(\d+)(?:-(\d+))?", v.strip())
+    m = re.fullmatch(r"([0-9]+)(?:-([0-9]+))?", v.strip())
     if not m:
         return None
     lo = int(m.group(1))
@@ -3710,7 +3711,7 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         if not isinstance(v, str) or ":" not in v:
             return False
         host, _, port = v.rpartition(":")
-        return bool(host.strip("[]")) and port.isdigit() and \
+        return bool(host.strip("[]")) and is_ascii_digits(port) and \
             1 <= int(port) <= 65535
     if kind == "listen":
         if not isinstance(v, str) or not v:
@@ -3755,7 +3756,7 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         return parse_xray_wg_key(v)
     if kind == "url":
         return isinstance(v, str) and bool(re.fullmatch(
-            r"https?://[^\s/]+[^\s]*", v))
+            r"https?://[^ \t\n\r\f\v/]+[^ \t\n\r\f\v]*", v))
     if kind == "path":
         if v == "" and p.get("allow_empty"):
             return True
@@ -3770,7 +3771,7 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         return parse_duration_literal(v) is not None
     if kind == "version3":
         return v == "" or (isinstance(v, str) and bool(
-            re.fullmatch(r"\d+\.\d+\.\d+", v.strip())))
+            re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v.strip())))
     if kind == "hex64list":
         if not isinstance(v, str) or not v:
             return False
@@ -3784,12 +3785,12 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         if _is_int(v):
             return v >= 0
         return isinstance(v, str) and bool(
-            re.fullmatch(r"\d+(-\d+)?", v.strip()))
+            re.fullmatch(r"[0-9]+(-[0-9]+)?", v.strip()))
     if kind == "minint":
         return _is_int(v) and v >= p.get("lo", 0)
     if kind == "cron5":
         return isinstance(v, str) and len(v.split()) == 5 and all(
-            re.fullmatch(r"[\d*,/\-A-Za-z]+", part)
+            re.fullmatch(r"[[0-9]*,/\-A-Za-z]+", part)
             for part in v.split())
     if kind == "httpsdat":
         return isinstance(v, str) and v.startswith("https://") and \
@@ -3812,7 +3813,7 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
         if v == "":
             return True
         return isinstance(v, str) and bool(re.fullmatch(
-            r"(\d+(\.\d*)?|\.\d+)\s*(mbps|gbps|tbps)",
+            r"([0-9]+(\.[0-9]*)?|\.[0-9]+)[ \t\n\r\f\v]*(mbps|gbps|tbps)",
             v.strip(), re.IGNORECASE))
     if kind == "stropt":
         return isinstance(v, str)
@@ -3858,7 +3859,7 @@ def _valid(kind: str, v: Any, p: dict) -> bool:
             _valid("hostport", x, {}) for x in v)
     if kind == "realmurl":
         return isinstance(v, str) and bool(re.fullmatch(
-            r"realm(\+http)?://[^\s/@]+@[^\s/]+/\S+", v))
+            r"realm(\+http)?://[^ \t\n\r\f\v/@]+@[^ \t\n\r\f\v/]+/[^ \t\n\r\f\v]+", v))
     if kind == "udphopmode":
         if not isinstance(v, str) or not v.strip():
             return False
@@ -4542,14 +4543,10 @@ def _is_private_host(host: Any) -> bool:
         ip = ipaddress.ip_address(h)
     except ValueError:
         return False
-    # Explicit ranges: ipaddress.is_private also counts 0.0.0.0 and
-    # the documentation TEST-NET ranges, which are not "private"
-    # for exposure purposes.
-    private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-               "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10",
-               "::1/128", "fc00::/7", "fe80::/10")
-    return any(ip.version == ipaddress.ip_network(n).version
-               and ip in ipaddress.ip_network(n) for n in private)
+    # Explicit local-host table (determinism.LOCAL_HOST_NETS): the
+    # IANA private table also counts 0.0.0.0 and the documentation
+    # TEST-NET ranges, which are not "private" for exposure.
+    return is_local_host_ip(ip)
 
 
 def _public_listen(node: dict) -> bool | None:
@@ -4669,7 +4666,7 @@ def _cross_top(sink, cfg, inbounds, outbounds):
     levels = policy.get("levels")
     if isinstance(levels, dict):
         for key, level_obj in levels.items():
-            if not str(key).isdigit():
+            if not is_ascii_digits(str(key)):
                 sink.cross("policy-level-key-invalid",
                            f"policy.levels.{key}", str(key))
             if isinstance(level_obj, dict):
@@ -4706,11 +4703,11 @@ def _cross_dns(sink, cfg, inbounds):
             # colons, no scheme) and scheme URLs with paths
             # (https://.../dns-query) are not this shape.
             bare = re.fullmatch(
-                r"(?:\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+):(\d{1,5})",
+                r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|[A-Za-z0-9.-]+):([0-9]{1,5})",
                 addr)
             udp_port = re.fullmatch(
-                r"udp://(?:\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+)"
-                r":(\d{1,5})", low)
+                r"udp://(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|[A-Za-z0-9.-]+)"
+                r":([0-9]{1,5})", low)
             if bare or udp_port:
                 sink.cross("dns-server-string-port",
                            f"dns.servers[{i}]", addr)
@@ -4937,12 +4934,12 @@ def _check_mlkem_value(sink, value, path):
     ok = False
     if len(parts) >= 4 and parts[-1]:
         seg = parts[-1]
-        try:
-            raw = base64.urlsafe_b64decode(
-                seg + "=" * (-len(seg) % 4))
-            ok = len(raw) in (32, 1184)
-        except Exception:
-            ok = False
+        # Alphabet-validated tolerant decode: urlsafe_b64decode
+        # silently discards non-alphabet characters, so a key
+        # segment with junk in it could still "decode" to 32
+        # bytes on some versions.
+        raw = decode_b64_tolerant(seg)
+        ok = raw is not None and len(raw) in (32, 1184)
     if not ok:
         sink.cross("vless-mlkem-key-invalid", path)
 
@@ -5185,9 +5182,9 @@ def _cross_inbound(sink, node, base, proto, settings, has_settings,
             dest_port = dest
         elif isinstance(dest, str):
             tail = dest.rpartition(":")[2]
-            if tail.isdigit():
+            if is_ascii_digits(tail):
                 dest_port = int(tail)
-            elif dest.isdigit():
+            elif is_ascii_digits(dest):
                 dest_port = int(dest)
         if dest_port is not None and _is_int(port) \
                 and dest_port == port:
@@ -5538,7 +5535,7 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         names = reality.get("serverNames")
         if isinstance(dest, str) and dest:
             host, sep, port = dest.rpartition(":")
-            if not sep or not port.isdigit():
+            if not sep or not is_ascii_digits(port):
                 sink.cross("reality-dest-no-port", rpath, dest)
                 host = dest
             if isinstance(names, list) and names and \
@@ -5609,13 +5606,8 @@ def _decode_key_material(value: Any) -> bytes | None:
         lines = [ln for ln in body.splitlines()
                  if ":" not in ln]
         text = "".join(lines)
-    compact = re.sub(r"\s+", "", text)
-    try:
-        return base64.b64decode(
-            compact.translate(str.maketrans("-_", "+/"))
-            + "=" * (-len(compact) % 4), validate=True)
-    except Exception:
-        return None
+    compact = re.sub(r"[ \t\n\r\f\v]+", "", text)
+    return decode_b64_tolerant(compact)
 
 
 def _is_p256_private(value: Any) -> bool:
@@ -5787,7 +5779,6 @@ def _cross_masque(sink, node, base, proto, stream, network, side):
 
 def _cross_freedom(sink, outbounds):
     """Freedom fragment/noises semantics (official freedom page)."""
-    import base64 as _b64
     import re as _re
     for i, node in enumerate(outbounds):
         if _protocol_of(node) != "freedom":
@@ -5801,7 +5792,7 @@ def _cross_freedom(sink, outbounds):
             packets = fragment.get("packets")
             if isinstance(packets, str) and packets not in (
                     "", "tlshello") and not _re.fullmatch(
-                    r"\d+(-\d+)?", packets):
+                    r"[0-9]+(-[0-9]+)?", packets):
                 sink.cross("freedom-fragment-packets-invalid",
                            f"{base}.fragment.packets")
             length = fragment.get("length")
@@ -5810,7 +5801,7 @@ def _cross_freedom(sink, outbounds):
                     length, bool):
                 lo = length
             elif isinstance(length, str):
-                m = _re.match(r"^(\d+)", length)
+                m = _re.match(r"^([0-9]+)", length)
                 if m:
                     lo = int(m.group(1))
             if lo is not None and lo <= 0:
@@ -5822,15 +5813,12 @@ def _cross_freedom(sink, outbounds):
                 continue
             bad = False
             if ntype == "rand":
-                bad = not _re.fullmatch(r"\d+(-\d+)?", packet)
+                bad = not _re.fullmatch(r"[0-9]+(-[0-9]+)?", packet)
             elif ntype == "hex":
                 bad = not _re.fullmatch(
                     r"([0-9a-fA-F]{2})+", packet)
             elif ntype == "base64":
-                try:
-                    _b64.b64decode(packet, validate=True)
-                except Exception:
-                    bad = True
+                bad = decode_b64_strict(packet) is None
             if bad:
                 sink.cross("freedom-noise-packet-invalid",
                            f"{base}.noises[{j}].packet")
@@ -5882,7 +5870,7 @@ def _cross_sockopt(sink, inbounds, outbounds):
                 elif ctype == "int":
                     value = item.get("value")
                     if not (isinstance(value, str) and _re.fullmatch(
-                            r"-?\d+", value)):
+                            r"-?[0-9]+", value)):
                         sink.cross("custom-sockopt-int-value-invalid",
                                    f"{ipath}.value")
                 for key in ("level", "opt"):
@@ -5890,7 +5878,7 @@ def _cross_sockopt(sink, inbounds, outbounds):
                     if value in (None, ""):
                         continue
                     if not (isinstance(value, str) and _re.fullmatch(
-                            r"-?\d+", value)):
+                            r"-?[0-9]+", value)):
                         sink.cross("custom-sockopt-number-invalid",
                                    f"{ipath}.{key}")
 
@@ -5979,7 +5967,7 @@ def _cross_coverage(sink, cfg, inbounds, outbounds):
 
 
 _EXP_PART = re.compile(
-    r"<(?:b\s+(?:0x)?[0-9a-fA-F]+|r[cd]?\s+\d+(?:-\d+)?|t|c|n)>")
+    r"<(?:b[ \t\n\r\f\v]+(?:0x)?[0-9a-fA-F]+|r[cd]?[ \t\n\r\f\v]+[0-9]+(?:-[0-9]+)?|t|c|n)>")
 
 
 def _rand_set(value: Any) -> bool:
@@ -6079,7 +6067,7 @@ def _cross_quic_params(sink, contexts) -> None:
             sink.cross("quic-force-brutal-up-required",
                        f"{path}.brutalUp")
         elif isinstance(up, str) and _valid("bandwidth", up, {}):
-            number = re.match(r"\s*(\d+(?:\.\d*)?|\.\d+)", up)
+            number = re.match(r"[ \t\n\r\f\v]*([0-9]+(?:\.[0-9]*)?|\.[0-9]+)", up)
             if number and float(number.group(1)) == 0:
                 sink.cross("quic-force-brutal-up-required",
                            f"{path}.brutalUp")

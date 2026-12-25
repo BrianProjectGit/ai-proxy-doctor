@@ -99,7 +99,7 @@ _BUILTIN_POLICIES = {"direct", "proxy", "reject", "reject-drop",
                      "reject-200", "reject-img", "reject-dict",
                      "reject-array", "pass"}
 
-_SECTION_RE = re.compile(r"^\s*\[([A-Za-z_][\w-]*)\]\s*$")
+_SECTION_RE = re.compile(r"^[ \t\n\r\f\v]*\[([A-Za-z_][A-Za-z0-9_-]*)\][ \t\n\r\f\v]*$")
 
 
 def looks_like_quantumultx(text: str) -> bool:
@@ -890,7 +890,7 @@ def audit_quantumultx(config: Any) -> list[Finding]:
             if key == "doh-server" and "https://" not in value:
                 add("qx/doh-server-not-https",
                     "[dns]")
-            for url in re.findall(r"(?:https|quic)://([^/,\s]+)",
+            for url in re.findall(r"(?:https|quic)://([^/, \t\n\r\f\v]+)",
                                   value):
                 host = url.rsplit("@", 1)[-1].split(":")[0]
                 if _is_ip(host):
@@ -899,7 +899,7 @@ def audit_quantumultx(config: Any) -> list[Finding]:
                     doh_hosts.add(host.lower())
             # /domain/https://IP binding bootstraps that domain.
             for dom, host in re.findall(
-                    r"/([^/\s]+)/(?:https|quic)://([^/,\s]+)",
+                    r"/([^/ \t\n\r\f\v]+)/(?:https|quic)://([^/, \t\n\r\f\v]+)",
                     value):
                 if _is_ip(host.split(":")[0]):
                     bootstrap_hosts.add(dom.lower().lstrip("*."))

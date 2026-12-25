@@ -73,6 +73,7 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .checks import Finding, Severity, sanitize_text
+from .determinism import is_ascii_digits, is_loopback_ip
 from .generate import fetch_ip_allowed, is_local_fetch_name, \
     normalize_fetch_host, resolve_fetch_ips
 
@@ -216,11 +217,15 @@ class DohEndpoint:
     @property
     def display(self) -> str:
         """Redacted form safe for output: scheme://host[:port] + path note."""
-        parts = urlsplit(self.url)
+        try:
+            parts = urlsplit(self.url)
+        except ValueError:
+            return "<invalid URL from config, redacted>"
         host = parts.hostname or ""
         if ":" in host and not host.startswith("["):
             host = f"[{host}]"
-        port = f":{parts.port}" if parts.port else ""
+        shown_port = _safe_port(parts)
+        port = f":{shown_port}" if shown_port else ""
         path = parts.path or "/dns-query"
         shown = path if path in ("/dns-query", "/") else "/<path from config, redacted>"
         query = "?<query from config, values redacted>" if parts.query else ""
@@ -287,7 +292,9 @@ class LiveReport:
     def to_dict(self, lang: str = "en") -> dict[str, Any]:
         counts = self.counts
         rank = {Severity.ERROR: 0, Severity.WARN: 1, Severity.INFO: 2}
-        ordered = sorted(self.findings, key=lambda f: rank[f.severity])
+        ordered = sorted(self.findings,
+                         key=lambda f: (rank[f.severity], f.code,
+                                        f.path, f.message))
         next_actions, seen = [], set()
         for f in ordered:
             if f.severity is Severity.INFO:
@@ -488,13 +495,26 @@ def _validate_egress_url(url: str, *,
     return None
 
 
+def _safe_port(parts) -> int | None:
+    """parts.port, or None when the config URL's port is invalid
+    (urlsplit's .port raises ValueError for out-of-range text)."""
+    try:
+        return parts.port
+    except ValueError:
+        return None
+
+
 def _display_url(url: str) -> str:
     """URL with query values redacted, for disclosure/output."""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "<invalid URL, redacted>"
     host = parts.hostname or ""
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    port = f":{parts.port}" if parts.port else ""
+    shown_port = _safe_port(parts)
+    port = f":{shown_port}" if shown_port else ""
     query = "?<query as provided, values redacted>" if parts.query else ""
     path = parts.path or "/"
     if path not in ("/", "/cdn-cgi/trace", "/dns-query"):
@@ -507,7 +527,7 @@ def _coerce_port(value: Any) -> int | None:
         return None
     if isinstance(value, int):
         port = value
-    elif isinstance(value, str) and value.strip().isdigit():
+    elif isinstance(value, str) and is_ascii_digits(value.strip()):
         port = int(value.strip())
     else:
         return None
@@ -542,7 +562,7 @@ def _is_loopback_host(host: str) -> bool:
     if host.lower() in ("localhost", "::1"):
         return True
     try:
-        return ipaddress.ip_address(host).is_loopback
+        return is_loopback_ip(ipaddress.ip_address(host))
     except ValueError:
         return False
 
@@ -583,10 +603,10 @@ _SECRET_PATTERNS = [
     (re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
                 r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"), "<uuid redacted>"),
     (re.compile(r"(?i)(\"?(?:password|passwd|secret|private[_-]?key|"
-                r"token|public[_-]?key|short[_-]?id|auth)\"?\s*[:=]\s*)"
-                r"(\"[^\"]*\"|'[^']*'|\S+)"),
+                r"token|public[_-]?key|short[_-]?id|auth)\"?[ \t\n\r\f\v]*[:=][ \t\n\r\f\v]*)"
+                r"(\"[^\"]*\"|'[^']*'|[^ \t\n\r\f\v]+)"),
      r"\1<redacted>"),
-    (re.compile(r"(?i)(https?://)[^/@\s]+@"), r"\1<redacted>@"),
+    (re.compile(r"(?i)(https?://)[^/@ \t\n\r\f\v]+@"), r"\1<redacted>@"),
     (re.compile(r"\b[A-Za-z0-9+/_-]{40,}={0,2}\b"),
      "<long value redacted>"),
 ]
@@ -899,7 +919,10 @@ def extract_doh_endpoints(config: Any, core: str) -> list[DohEndpoint]:
             return
         clean = url.split("#", 1)[0].strip()
         via_proxy = via_proxy or "#" in url
-        parts = urlsplit(clean)
+        try:
+            parts = urlsplit(clean)
+        except ValueError:
+            return
         if parts.scheme != "https" or not parts.hostname:
             return
         if not parts.path or parts.path == "/":

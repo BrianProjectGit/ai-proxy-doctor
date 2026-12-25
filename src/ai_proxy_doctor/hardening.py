@@ -17,6 +17,8 @@ import ipaddress
 import re
 from typing import Any
 
+from .determinism import is_ascii_digits, is_private_ip
+
 # code -> (severity, title, zh_title, problem, zh_problem, fix, zh_fix, example)
 DEFS: dict[str, tuple[str, str, str, str, str, str, str, str]] = {}
 
@@ -1983,8 +1985,8 @@ def singbox_extra(cfg: dict) -> list[tuple[str, str, str]]:
         if typ == "tuic" and ob.get("zero_rtt_handshake") is True:
             out.append(("robust/tuic-zero-rtt", path, ""))
         if typ in ("http", "socks") and ob.get("server") and not (
-                _is_ip(ob.get("server")) and ipaddress.ip_address(
-                    str(ob.get("server"))).is_private):
+                _is_ip(ob.get("server")) and is_private_ip(
+                    ipaddress.ip_address(str(ob.get("server"))))):
             out.append(("robust/http-proxy-plaintext-node", path, typ))
         if tls.get("enabled") and _unusual_tls_port(ob.get("server_port")):
             out.append(("robust/unusual-port-tls", path,
@@ -2145,7 +2147,7 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
     if _s(dns.get("enhanced-mode")) == "fake-ip":
         for ns in nameservers:
             if isinstance(ns, str) and re.search(
-                    r"#disable-(qtype-\d+|ipv4|ipv6)(?:&|$)", ns.lower()):
+                    r"#disable-(qtype-[0-9]+|ipv4|ipv6)(?:&|$)", ns.lower()):
                 out.append(("leak/mihomo-qtype-param-bare",
                             "dns.nameserver", ""))
                 break
@@ -2232,8 +2234,8 @@ def mihomo_extra(cfg: dict) -> list[tuple[str, str, str]]:
             if not p.get("pre-shared-key"):
                 out.append(("robust/wireguard-no-preshared-key", path, ""))
         if typ in ("http", "socks5") and p.get("server") and \
-                not (_is_ip(p.get("server")) and ipaddress.ip_address(
-                    str(p.get("server"))).is_private):
+                not (_is_ip(p.get("server")) and is_private_ip(
+                    ipaddress.ip_address(str(p.get("server"))))):
             out.append(("robust/http-proxy-plaintext-node", path, typ))
         if p.get("tls") is True and _unusual_tls_port(p.get("port")):
             out.append(("robust/unusual-port-tls", path, str(p.get("port"))))
@@ -2355,8 +2357,8 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
         if proto in ("http", "socks"):
             for server in _dicts(settings.get("servers")):
                 addr = server.get("address")
-                if addr and not (_is_ip(addr) and ipaddress.ip_address(
-                        str(addr)).is_private):
+                if addr and not (_is_ip(addr) and is_private_ip(
+                        ipaddress.ip_address(str(addr)))):
                     out.append(("robust/http-proxy-plaintext-node",
                                 path, proto))
         if proto == "wireguard":
@@ -2412,7 +2414,7 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
         if fragment:
             length = str(fragment.get("length") or "")
             interval = str(fragment.get("interval") or "")
-            nums = [int(n) for n in re.findall(r"\d+", length)]
+            nums = [int(n) for n in re.findall(r"[0-9]+", length)]
             if (nums and min(nums) > 100) or interval in ("0", "0-0"):
                 out.append(("robust/xray-fragment-weak-params", path, ""))
         mux = _d(ob.get("mux"))
@@ -2432,7 +2434,7 @@ def xray_extra(cfg: dict) -> list[tuple[str, str, str]]:
             host, _, port = dest.rpartition(":")
             if _is_ip(host or dest):
                 out.append(("robust/reality-dest-ip", f"inbounds[{i}]", ""))
-            if port.isdigit() and int(port) != 443:
+            if is_ascii_digits(port) and int(port) != 443:
                 out.append(("robust/reality-dest-port-not-443",
                             f"inbounds[{i}]", port))
             names = [_s(n) for n in _as_list(reality.get("serverNames"))]
@@ -2451,7 +2453,7 @@ def hy2_extra(cfg: dict, is_client: bool) -> list[tuple[str, str, str]]:
         if not _d(cfg.get("obfs")).get("type"):
             out.append(("robust/hysteria2-no-obfs", "obfs", ""))
         server = str(cfg.get("server") or "")
-        if server and not re.search(r":\d+-\d+", server) and \
+        if server and not re.search(r":[0-9]+-[0-9]+", server) and \
                 not cfg.get("ports"):
             out.append(("robust/hysteria2-no-port-hopping", "server", ""))
         socks5 = _d(cfg.get("socks5"))
@@ -2495,7 +2497,8 @@ def wg_extra(iface: dict, peers: list[dict]) -> list[tuple[str, str, str]]:
     dns = [str(x).strip() for x in str(iface.get("DNS") or "").split(",")
            if x.strip()]
     for entry in dns:
-        if _is_ip(entry) and not ipaddress.ip_address(entry).is_private:
+        if _is_ip(entry) and not is_private_ip(
+                ipaddress.ip_address(entry)):
             out.append(("leak/wireguard-dns-public-plaintext", "DNS", entry))
             break
     for i, peer in enumerate(peers):

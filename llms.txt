@@ -73,6 +73,7 @@ paths/format/fail-on inputs (action.yml).
 - README.md (English) / README.zh-CN.md （简体中文）
 - docs/AI-FIRST-PLAN.md — positioning and phases P1-P5
 - docs/EVOLUTION.md — daily version roadmap
+- docs/DETERMINISM.md — verdicts are Python-version independent (3.10-3.13): explicit frozen tables for IP classification/base64/JSON/digits instead of drifting stdlib behaviour, static-scan test-enforced
 - docs/agent-output-schema.md — agent JSON schema
 - examples/ — good / bad / Clash Mode / DNS-deep configs, agent workflow
 

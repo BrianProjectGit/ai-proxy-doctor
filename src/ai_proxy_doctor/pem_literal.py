@@ -50,9 +50,9 @@ load-time parse can be mirrored without a crypto library.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import re
+
+from .determinism import decode_b64_strict
 
 _BEGIN = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----[ \t]*\r?$")
 _END = re.compile(r"-----END ([A-Z0-9 ]+)-----[ \t]*\r?$")
@@ -111,9 +111,8 @@ def pem_blocks(value) -> list[tuple[str, bytes]]:
             i += 1
         if not closed:
             continue
-        try:
-            der = base64.b64decode("".join(body), validate=True)
-        except (binascii.Error, ValueError):
+        der = decode_b64_strict("".join(body))
+        if der is None:
             continue
         if der:
             blocks.append((kind, der))

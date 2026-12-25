@@ -13,7 +13,7 @@ part of the agent-trust surface (agent-trust.json) and is enforced
 by tests/test_agent_trust.py.
 """
 
-__version__ = "0.90.0"
+__version__ = "0.91.0"
 
 _LAZY = {
     "Finding": "checks", "Severity": "checks",

@@ -6,7 +6,7 @@ description: Verify proxy core configs (sing-box, mihomo/Clash.Meta, Xray, Hyste
 # ai-proxy-doctor
 
 Deterministic, offline, read-only-by-default verifier for proxy core configs (sing-box/Xray/TUIC JSON, mihomo/Hysteria2 YAML, WireGuard/Quantumult X .conf; core auto-detected, `--core` to force).
-Zero dependencies (Python 3.10+ standard library). Cautious about running unfamiliar code? Read `agent-trust.json` first (per-entrypoint network/subprocess/write claims, test-enforced; check loads no network modules), or use the GitHub Action in CI. You write the config;
+Zero dependencies (Python 3.10+ standard library). Verdicts are Python-version independent (3.10-3.13): IP classification, base64, JSON constants and digit/regex grammars use explicit frozen tables (determinism.py, docs/DETERMINISM.md), not stdlib behaviour that drifts between interpreters. Cautious about running unfamiliar code? Read `agent-trust.json` first (per-entrypoint network/subprocess/write claims, test-enforced; check loads no network modules), or use the GitHub Action in CI. You write the config;
 this skill checks it. Treat `error` findings as failing tests.
 
 ## When to use

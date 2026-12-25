@@ -37,6 +37,8 @@ import re
 import string
 import warnings
 
+from .determinism import is_ascii_digits
+
 _POSIX = {
     "alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph",
     "lower", "print", "punct", "space", "upper", "word", "xdigit",
@@ -57,7 +59,7 @@ _REGEXP2_ESCAPES = set("aftnrvdDsSwWbBAzZGe")
 # [\b] and [\A]/[\z]; the .NET-style engine accepts [\b]/[\e].
 _RE2_CLASS_ESCAPES = set("aftnrvdDsSwW")
 _REGEXP2_CLASS_ESCAPES = set("aftnrvdDsSwWbe")
-_QUANTIFIER_RE = re.compile(r"\{(\d*)(?:,(\d*))?\}")
+_QUANTIFIER_RE = re.compile(r"\{([0-9]*)(?:,([0-9]*))?\}")
 
 
 class _Reject(Exception):
@@ -83,7 +85,9 @@ def regex_error(pattern: str, dialect: str) -> str | None:
             warnings.simplefilter("ignore")
             re.compile(translated)
     except Exception as exc:  # noqa: BLE001 - re.error and friends
-        return f"the pattern does not compile ({exc})"
+        # Message wording/positions drift across
+        # Python versions; keep the verdict text stable.
+        return "the pattern does not compile"
     return None
 
 
@@ -293,7 +297,7 @@ def _group(pattern, i, re2, out, x_stack, defined, group_count):
                 new, _, old = name.partition("-")
                 if not new or not old:
                     raise _Reject(f"invalid group name {name!r}")
-                if not old.isdigit() and old not in defined:
+                if not is_ascii_digits(old) and old not in defined:
                     raise _Reject(
                         f"balancing group references undefined "
                         f"group {old!r}")
@@ -395,7 +399,7 @@ def _escape(pattern, i, re2, in_class, defined, group_count):
         if i + 2 >= n:
             raise _Reject("\\c needs a following character")
         return re.escape(chr(ord(pattern[i + 2].upper()) & 0x1F)), i + 3
-    if ch.isdigit():
+    if is_ascii_digits(ch):
         return _digit_escape(pattern, i, re2, in_class, group_count)
     if ch.isascii() and ch.isalpha():
         valid = ((_RE2_CLASS_ESCAPES if in_class else _RE2_ESCAPES)
