@@ -26,6 +26,18 @@ Privacy contract
   inbounds that require auth are skipped rather than authenticated
   to, and config contents (UUIDs, passwords, keys) are never put on
   the wire by this tool.
+* Direct egress/DoH fetches resolve the endpoint name once,
+  validate every address against the shared fetch policy
+  (``generate.fetch_ip_allowed``) and connect to a validated IP
+  only -- never a second resolution a rebinding answer could
+  exploit; Host/TLS SNI keep the original hostname and redirects
+  are never followed.  Private/loopback/ULA endpoints need the
+  explicit ``--allow-private-endpoints`` opt-in (a LAN endpoint
+  the user controls); link-local/cloud-metadata/CGNAT and other
+  special-purpose ranges stay refused even then.  Node probes and
+  the local proxy/DNS inbounds are the disclosed purpose of live
+  mode and are not subject to that policy; egress *via* the local
+  proxy intentionally lets the core resolve the name.
 * Egress-IP lookup only happens with ``--egress`` / ``--egress-url``.
   DNS leak testing never uses third-party leak-test sites; the
   authoritative-server method needs a domain the user controls
@@ -61,6 +73,8 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .checks import Finding, Severity, sanitize_text
+from .generate import fetch_ip_allowed, is_local_fetch_name, \
+    normalize_fetch_host, resolve_fetch_ips
 
 #: Default egress endpoint, used ONLY when the user passes --egress
 #: (or supplies their own with --egress-url).  Cloudflare's
@@ -113,6 +127,9 @@ class LiveOptions:
     max_nodes: int = 20
     skip: frozenset[str] = frozenset()
     core_binary: str | None = None
+    # Explicit LAN opt-in for direct egress/DoH endpoints; see the
+    # module docstring.  Never enables metadata/link-local targets.
+    allow_private_endpoints: bool = False
 
     def validate(self) -> str | None:
         """Return an error message, or None if the options are usable."""
@@ -130,7 +147,9 @@ class LiveOptions:
             if domain is not None and not _valid_domain(domain):
                 return f"{name} {domain!r} is not a valid domain name"
         if self.egress_url is not None:
-            err = _validate_egress_url(self.egress_url)
+            err = _validate_egress_url(
+                self.egress_url,
+                allow_private=self.allow_private_endpoints)
             if err:
                 return err
         return None
@@ -395,9 +414,11 @@ class LiveDeps:
     which: Callable[[str], str | None] = shutil.which
     run: Callable[..., Any] = subprocess.run
     probe_tcp: Callable[[Node, float], dict[str, Any]] | None = None
-    http_get: Callable[[str, float, LocalProxy | None], tuple[int, bytes]] | None = None
+    # http_get/doh_query also receive allow_private=<bool> (the
+    # explicit LAN-endpoint opt-in) as a keyword argument.
+    http_get: Callable[..., tuple[int, bytes]] | None = None
     dns_udp: Callable[[str, int, str, float], dict[str, Any]] | None = None
-    doh_query: Callable[[str, str, float], dict[str, Any]] | None = None
+    doh_query: Callable[..., dict[str, Any]] | None = None
     system_resolve: Callable[[str, float], list[str]] | None = None
     token: Callable[[], str] = lambda: secrets.token_hex(6)
 
@@ -427,30 +448,43 @@ def _valid_domain(value: Any) -> bool:
     return isinstance(value, str) and bool(_DOMAIN_RE.match(value.strip()))
 
 
-def _validate_egress_url(url: str) -> str | None:
+def _validate_egress_url(url: str, *,
+                         allow_private: bool = False) -> str | None:
+    """Plan-time egress URL check; no network activity here.
+
+    IP literals and local names are judged immediately against the
+    shared fetch policy.  A hostname is *not* resolved at plan time
+    (that would be network before the disclosure/confirmation);
+    resolution, validation and IP pinning happen in ``_http_raw``
+    when the confirmed probe actually runs.
+    """
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return "--egress-url must be an http(s) URL with a host"
     if parts.username or parts.password:
         return ("--egress-url must not contain credentials "
                 "(user:password@); they would be sent to the endpoint")
-    # SSRF guard: an IP-literal host must be globally routable.
-    # Private/link-local/CGNAT/site-local (fec0::/10)/loopback
-    # literals would make live probe internal services.
     try:
-        ip = ipaddress.ip_address(parts.hostname)
+        _ = parts.port
+        host = normalize_fetch_host(parts.hostname)
+    except (ValueError, UnicodeError):
+        return "--egress-url has an invalid host or port"
+    try:
+        ipaddress.ip_address(host)
+        is_literal = True
     except ValueError:
-        ip = None
-    _blocked = ("fec0::/10", "100.64.0.0/10", "192.0.0.0/24",
-                "198.18.0.0/15", "240.0.0.0/4", "::/128")
-    if ip is not None and (not ip.is_global or any(
-            ip in ipaddress.ip_network(n) for n in _blocked
-            if ip.version == ipaddress.ip_network(n).version)):
+        is_literal = False
+    if is_literal and not fetch_ip_allowed(
+            host, allow_private=allow_private):
         return ("--egress-url host is a non-public IP literal; "
-                "refusing to probe internal addresses")
-    if parts.hostname.lower() in ("localhost",) or \
-            parts.hostname.lower().endswith(".local"):
-        return "--egress-url host must be a public endpoint"
+                "refusing to probe internal addresses"
+                + ("" if allow_private else
+                   " (for a LAN endpoint you control, add "
+                   "--allow-private-endpoints)"))
+    if is_local_fetch_name(host) and not allow_private:
+        return ("--egress-url host must be a public endpoint "
+                "(for a LAN endpoint you control, add "
+                "--allow-private-endpoints)")
     return None
 
 
@@ -1068,6 +1102,17 @@ def _build_disclosure(plan: LivePlan) -> list[str]:
         "不会离开这台机器的：你的配置内容、UUID、密码、密钥、"
         "浏览历史和文件。不会使用任何凭据（需要认证的本地代理"
         "入站会被跳过），也不会联系任何第三方泄漏测试网站。"))
+    if o.allow_private_endpoints:
+        lines.append(_t(
+            lang,
+            "- Private endpoints allowed (--allow-private-"
+            "endpoints): direct egress/DoH fetches may connect to "
+            "private/loopback/ULA addresses. Link-local and "
+            "cloud-metadata addresses stay refused. Only use this "
+            "for a LAN endpoint you control.",
+            "- 已允许私有端点（--allow-private-endpoints）：直连"
+            "出口/DoH 请求可以连接私有/回环/ULA 地址。链路本地与"
+            "云元数据地址仍然拒绝。仅用于你控制的局域网端点。"))
     if "binary" not in o.skip:
         spec = _BINARY_SPECS.get(plan.core, ([], None))
         if plan.config_path is None:
@@ -1615,7 +1660,9 @@ def _check_egress(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
         last_exc: Exception | None = None
         for attempt_url in urls:
             try:
-                status, body = deps.http_get(attempt_url, o.timeout, proxy)
+                status, body = deps.http_get(
+                    attempt_url, o.timeout, proxy,
+                    allow_private=o.allow_private_endpoints)
             except (OSError, ssl.SSLError) as exc:
                 last_exc = exc
                 continue
@@ -1759,9 +1806,9 @@ def _check_dns(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
         elif plan.doh_endpoints:
             endpoint = plan.doh_endpoints[0]
             try:
-                config_result = deps.doh_query(endpoint.url,
-                                               names["config_path"],
-                                               o.timeout)
+                config_result = deps.doh_query(
+                    endpoint.url, names["config_path"], o.timeout,
+                    allow_private=o.allow_private_endpoints)
                 data["config_path"] = {"via": "doh-direct",
                                        "endpoint": endpoint.display,
                                        **config_result}
@@ -1896,8 +1943,9 @@ def _check_dns(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
         entry: dict[str, Any] = {"endpoint": endpoint.display,
                                  "via_proxy_hint": endpoint.via_proxy_hint}
         try:
-            result = deps.doh_query(endpoint.url, o.foreign_domain,
-                                    o.timeout)
+            result = deps.doh_query(
+                endpoint.url, o.foreign_domain, o.timeout,
+                allow_private=o.allow_private_endpoints)
         except (OSError, ValueError, ssl.SSLError) as exc:
             entry["error"] = str(exc)
             data["doh"].append(entry)
@@ -2351,42 +2399,108 @@ def _recv_exact(sock: Any, size: int, deadline: float) -> bytes:
     return data
 
 
+def _connect_direct_pinned(host: str, port: int, scheme: str,
+                           timeout: float, *,
+                           allow_private: bool = False,
+                           resolver=None) -> _BufferedSocket:
+    """Connect to a validated IP for ``host``; never re-resolve.
+
+    The name is resolved once, every address must pass the shared
+    fetch policy, and the socket goes to one of those addresses
+    while TLS SNI/certificate verification keeps the original
+    hostname.  Connecting by name would let a rebinding answer
+    substitute a private/metadata address after validation.
+    """
+    if is_local_fetch_name(host) and not allow_private:
+        raise LiveProbeError(
+            "endpoint host is a local name; refusing to fetch it "
+            "(SSRF guard; for a LAN endpoint you control, add "
+            "--allow-private-endpoints)", stage="ssrf")
+    try:
+        ips = resolve_fetch_ips(host, port, resolver=resolver,
+                                allow_private=allow_private)
+    except ValueError as exc:
+        raise LiveProbeError(
+            f"endpoint {exc}"
+            + ("" if allow_private else
+               "; for a LAN endpoint you control, add "
+               "--allow-private-endpoints"),
+            stage="ssrf") from None
+    last_error: Exception | None = None
+    for ip in ips:
+        raw = None
+        try:
+            raw = socket.create_connection((ip, port), timeout=timeout)
+            raw.settimeout(timeout)
+            if scheme == "https":
+                context = ssl.create_default_context()
+                wrapped = context.wrap_socket(raw,
+                                              server_hostname=host)
+                wrapped.settimeout(timeout)
+                return _BufferedSocket(wrapped)
+            return _BufferedSocket(raw)
+        except (OSError, ssl.SSLError) as exc:
+            last_error = exc
+            if raw is not None:
+                try:
+                    raw.close()
+                except OSError:
+                    pass
+    assert last_error is not None
+    raise last_error
+
+
 def _http_raw(url: str, method: str, body: bytes | None,
               headers: dict[str, str], timeout: float,
-              proxy: LocalProxy | None) -> tuple[int, bytes]:
+              proxy: LocalProxy | None, *,
+              allow_private: bool = False,
+              resolver=None) -> tuple[int, bytes]:
     """Minimal HTTP/1.1 client: direct, HTTP CONNECT, or SOCKS5.
 
     HTTPS certificates ARE verified here (egress/DoH endpoints are
-    public services, unlike proxy nodes).
+    public services, unlike proxy nodes).  Direct connections are
+    pinned to a validated IP (see ``_connect_direct_pinned``);
+    through the user's local proxy the core resolves the name,
+    which is the path egress-via-proxy exists to measure.
+    Redirects are returned, never followed.
     """
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise LiveProbeError(f"unsupported URL: {_display_url(url)}",
                              stage="http")
-    host = parts.hostname
-    port = parts.port or (443 if parts.scheme == "https" else 80)
+    if parts.username or parts.password:
+        raise LiveProbeError(
+            "endpoint URL must not contain credentials", stage="http")
+    try:
+        host = normalize_fetch_host(parts.hostname)
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except (ValueError, UnicodeError):
+        raise LiveProbeError(f"unsupported URL: {_display_url(url)}",
+                             stage="http") from None
     path = parts.path or "/"
     if parts.query:
         path += "?" + parts.query
     deadline = time.monotonic() + timeout
     if proxy is not None:
         buffered = _connect_via_proxy(proxy, host, port, timeout)
-    else:
-        raw = socket.create_connection((host, port), timeout=timeout)
-        raw.settimeout(timeout)
-        buffered = _BufferedSocket(raw)
-    sock: Any = buffered
-    try:
         if parts.scheme == "https":
             context = ssl.create_default_context()
             raw_sock = buffered.unwrap_raw()
             raw_sock.settimeout(timeout)
-            sock = context.wrap_socket(raw_sock, server_hostname=host)
-            sock.settimeout(timeout)
-            buffered = _BufferedSocket(sock)
-            sock = buffered
-        authority = f"[{host}]:{port}" if ":" in host else (
-            host if port in (80, 443) else f"{host}:{port}")
+            wrapped = context.wrap_socket(raw_sock,
+                                          server_hostname=host)
+            wrapped.settimeout(timeout)
+            buffered = _BufferedSocket(wrapped)
+    else:
+        buffered = _connect_direct_pinned(
+            host, port, parts.scheme, timeout,
+            allow_private=allow_private, resolver=resolver)
+    sock: Any = buffered
+    try:
+        default_port = 443 if parts.scheme == "https" else 80
+        authority = f"[{host}]" if ":" in host else host
+        if port != default_port:
+            authority += f":{port}"
         lines = [f"{method} {path} HTTP/1.1", f"Host: {authority}",
                  f"User-Agent: {_USER_AGENT}", "Connection: close",
                  "Accept: application/json, text/plain, */*"]
@@ -2463,8 +2577,11 @@ def _decode_chunked(data: bytes) -> bytes:
 
 
 def _http_get(url: str, timeout: float,
-              proxy: LocalProxy | None) -> tuple[int, bytes]:
-    return _http_raw(url, "GET", None, {}, timeout, proxy)
+              proxy: LocalProxy | None, *,
+              allow_private: bool = False,
+              resolver=None) -> tuple[int, bytes]:
+    return _http_raw(url, "GET", None, {}, timeout, proxy,
+                     allow_private=allow_private, resolver=resolver)
 
 
 # --- DNS wire format ------------------------------------------------------- #
@@ -2592,13 +2709,16 @@ def _dns_udp(host: str, port: int, name: str,
 
 
 def _doh_query(endpoint_url: str, name: str,
-               timeout: float) -> dict[str, Any]:
+               timeout: float, *,
+               allow_private: bool = False,
+               resolver=None) -> dict[str, Any]:
     query = build_dns_query(name, "A")
     status, body = _http_raw(
         endpoint_url, "POST", query,
         {"Content-Type": "application/dns-message",
          "Accept": "application/dns-message"},
-        timeout, None)
+        timeout, None, allow_private=allow_private,
+        resolver=resolver)
     if status != 200:
         raise LiveProbeError(f"DoH endpoint returned HTTP {status}",
                              stage="doh")
@@ -2672,6 +2792,15 @@ def build_live_parser() -> argparse.ArgumentParser:
                         help="fetch egress IP from this http(s) URL "
                              "instead (implies --egress; no credentials "
                              "in the URL)")
+    parser.add_argument("--allow-private-endpoints",
+                        action="store_true",
+                        help="allow direct egress/DoH endpoints to "
+                             "resolve to private/loopback/ULA "
+                             "addresses (a LAN endpoint you control); "
+                             "default refuses non-public targets as "
+                             "an SSRF guard, and link-local/"
+                             "cloud-metadata addresses stay refused "
+                             "even with this flag")
     parser.add_argument("--dns-test-domain", metavar="DOMAIN",
                         help="domain you control: unique random "
                              "subdomains are queried via the config "
@@ -2770,7 +2899,8 @@ def live_main(argv: list[str] | None = None,
         cn_domain=args.cn_domain, foreign_domain=args.foreign_domain,
         lang=lang, yes=args.yes, strict=args.strict,
         max_nodes=args.max_nodes, skip=skip,
-        core_binary=args.core_binary)
+        core_binary=args.core_binary,
+        allow_private_endpoints=args.allow_private_endpoints)
     error = options.validate()
     if error:
         print(f"ai-proxy-doctor live: {error}", file=sys.stderr)

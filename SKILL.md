@@ -75,7 +75,7 @@ Generating instead of hand-writing: `ai-proxy-doctor generate --from
 --profile split|global|minimal|acl4ssr -o config` and
 `ai-proxy-doctor generate-server --core sing-box|xray|hysteria2 -o
 server-config` emit only configs that pass the audit with 0 errors
-(atomic writes, mode 0600, `.bak` kept). Server configs contain
+(atomic writes, mode 0600, `.bak` kept). Subscription URL fetch is SSRF-guarded (resolve once, explicit public-address policy, IP-pinned connect, per-hop redirect re-validation); private/loopback hosts need the user's explicit `--allow-private-fetch` LAN opt-in — never add it yourself — and metadata/link-local targets stay refused. Server configs contain
 private keys — never quote them. See docs/generator-v2.md.
 
 Sing-box strict action fields: a field belonging to a different rule action (e.g. `server` on a reject DNS rule, `outbound` on a reject route rule) is rejected by current sing-box strict decoding and the config does not start; the doctor reports these as errors and `--fix` removes them. Before upgrading a client/core, run the new kernel's own check on the current config as well as the doctor audit.
@@ -96,7 +96,7 @@ Worked example: [examples/agent-workflow.md](examples/agent-workflow.md)
 
 ## Live verification (opt-in only)
 
-`ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
+`ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run; never use third-party leak-test sites. Direct egress/DoH fetches are IP-pinned under the same SSRF policy; `--allow-private-endpoints` is the user's explicit LAN opt-in, never yours to add. The fix loop stays static/offline. See docs/live-verification.md.
 
 Anti-leak/protocol-robustness checks (`leak/`/`robust/`) and sub-scores are included; use `--profile robust|anti-leak` for hardened generation. See docs/ANTI-LEAK.md and docs/PROTOCOL-ROBUSTNESS.md.
 

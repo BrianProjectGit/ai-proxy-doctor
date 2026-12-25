@@ -11,7 +11,7 @@ this subcommand.
 ai-proxy-doctor live config [--core X] [--timeout N] [--egress|--egress-url URL]
                          [--dns-test-domain DOMAIN] [--cn-domain DOMAIN]
                          [--foreign-domain DOMAIN] [--max-nodes N]
-                         [--skip binary,node,egress,dns,fakeip]
+                         [--skip binary,node,egress,dns,fakeip] [--allow-private-endpoints]
                          [--core-binary PATH] [--strict]
                          [--format text|json|agent] [--lang en|zh|auto] [--yes]
 ```
@@ -55,6 +55,20 @@ findings (`live/...` codes), never crashes. Exit 0 clean, 1 errors
    config's local mixed/http/socks inbound (HTTP CONNECT or SOCKS5
    no-auth; HTTPS certificates verified), compares IPs. Same IP =
    warning; no inbound/auth inbound = direct only, explained.
+   Direct egress/DoH fetches resolve the endpoint name once,
+   validate every address against the shared explicit
+   public-address policy and connect only to a validated IP
+   (Host/TLS SNI keep the original hostname; no second resolution
+   for DNS rebinding to exploit; redirects are returned, never
+   followed). Private/loopback/ULA endpoints — e.g. a LAN DoH
+   server from the config, or a LAN `--egress-url` — are refused
+   unless you pass `--allow-private-endpoints` for an endpoint
+   you control; link-local/cloud-metadata/CGNAT and other
+   special-purpose ranges stay refused even then, and the opt-in
+   is named in the disclosure. Egress *via* the local proxy
+   intentionally lets the core resolve the name (that path is
+   what the comparison measures); node probes and the local
+   proxy/DNS inbounds are the disclosed purpose of live mode.
 4. **dns** — never third-party leak-test sites. With
    `--dns-test-domain DOMAIN` (yours): `pd-<random>.DOMAIN` via the
    config DNS path (local DNS inbound, else first DoH endpoint —

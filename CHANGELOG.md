@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-25
+
+### Fixed: SSRF / DNS-rebinding hardening for every direct fetch
+### (external audit 2026-12-25, F-05 — measured first)
+
+- Measured before changing anything: the audit's inference that
+  subscription fetch re-resolved the hostname at connect time
+  does **not** hold — it already resolved once and pinned the
+  validated IP (resolver-call-count + connect-target test). The
+  measurement did find real residuals, now fixed:
+  - live egress and config-DoH direct fetches connected **by
+    hostname** with no resolution validation, so a name
+    resolving (or rebinding) to a private/metadata address was
+    contacted directly. They now resolve once, validate every
+    address and pin a validated IP, with Host/TLS SNI keeping
+    the original hostname; redirects are returned, never
+    followed.
+  - The subscription address policy accepted special-purpose
+    ranges whose `ipaddress` classification is "global" on some
+    Python versions (site-local fec0::/10, ORCHIDv2
+    2001:20::/28, documentation 3fff::/20). Policy is now
+    explicit named CIDRs, identical on Python 3.10–3.13,
+    covering link-local/cloud-metadata (169.254.169.254,
+    fd00:ec2::254, 100.100.100.200), CGNAT, multicast,
+    reserved/documentation/benchmarking and address-embedding
+    translation prefixes (v4-mapped, NAT64, 6to4, Teredo);
+    scoped (zone-id) addresses are refused. One disallowed
+    address in a DNS answer refuses the whole hop, and the
+    pinned transport re-checks addresses itself.
+- LAN endpoints are an explicit opt-in, never a default:
+  `generate --allow-private-fetch` (LAN subscription) and
+  `live --allow-private-endpoints` (LAN egress/DoH, named in
+  the live disclosure) permit private/loopback/ULA targets the
+  user controls; metadata/link-local/CGNAT/special ranges stay
+  refused even then, on every redirect hop. Behaviour change:
+  a config DoH endpoint or `--egress-url` hostname that resolves
+  to a private address is now refused without the opt-in (it
+  was previously contacted unchecked); public endpoints and
+  egress-via-local-proxy are unchanged.
+- IDNA hostnames now send the ASCII form in Host header and TLS
+  SNI. 1,388 tests (`tests/test_ssrf_rebinding.py`, 21 new).
+
 ## [0.89.0] - 2026-12-25
 
 ### Fixed: SARIF locations and fingerprint stability

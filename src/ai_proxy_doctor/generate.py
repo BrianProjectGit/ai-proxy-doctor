@@ -20,9 +20,14 @@ with keys drawn from the ``secrets`` module.
 
 Subscription fetching is the only network action and only happens when the
 user explicitly passes an http(s) URL. It is SSRF-guarded: the hostname is
-resolved and every address must be public, the connection is pinned to a
-validated address (TLS still verifies the original hostname), redirects
-are re-validated hop by hop, and the body is capped at 2 MiB.
+resolved once and every address must pass an explicit public-address
+policy, the connection is pinned to a validated address (never a second
+resolution; Host header and TLS SNI/certificate name keep the original
+hostname), redirects are re-validated hop by hop, and the body is capped
+at 2 MiB. Private/loopback/ULA subscription hosts are refused unless the
+caller explicitly opts in with ``--allow-private-fetch`` (a LAN endpoint
+the user controls); link-local/cloud-metadata/CGNAT and other
+special-purpose ranges are refused even then.
 """
 
 from __future__ import annotations
@@ -1516,23 +1521,143 @@ def _default_resolver(host: str, port: int) -> list[str]:
     return sorted({info[4][0] for info in infos})
 
 
-def _is_public_ip(text: str) -> bool:
+# Explicit fetch-address policy, shared with live.py's direct
+# egress/DoH fetches.  ``ipaddress`` classifications alone are not a
+# policy: they drift between Python versions (measured: 3fff::/20 is
+# "global" on 3.12, "private" on 3.10; fec0::/10 site-local and
+# 2001:20::/28 ORCHIDv2 are "global" on both), so every special
+# range that must never be fetched is named here and the answer is
+# identical on Python 3.10-3.13.  ``is_global`` stays as a backstop
+# for ranges not named.
+_FETCH_DENY_ALWAYS = tuple(ipaddress.ip_network(net) for net in (
+    # IPv4: "this host", CGNAT (incl. 100.100.100.200 metadata),
+    # link-local (incl. 169.254.169.254 metadata), IETF protocol
+    # assignments, documentation, benchmarking, reserved/broadcast,
+    # multicast, deprecated 6to4 relay anycast.
+    "0.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "192.0.0.0/24",
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
+    "198.18.0.0/15", "240.0.0.0/4", "224.0.0.0/4", "192.88.99.0/24",
+    # IPv6: unspecified, v4-mapped / NAT64 / 6to4 / Teredo (embedded
+    # IPv4 must not smuggle a private target past the v4 rules),
+    # discard-only, benchmarking, documentation (incl. 3fff::/20),
+    # ORCHID, SRv6 SIDs, link-local, deprecated site-local,
+    # multicast, and the ULA cloud-metadata address.
+    "::/128", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48",
+    "2002::/16", "2001::/32", "100::/64", "2001:2::/48",
+    "2001:db8::/32", "3fff::/20", "2001:10::/28", "2001:20::/28",
+    "5f00::/16", "fe80::/10", "fec0::/10", "ff00::/8",
+    "fd00:ec2::254/128",
+))
+# Reachable only with an explicit caller opt-in (LAN endpoint the
+# user controls): RFC 1918, loopback, ULA.
+_FETCH_PRIVATE_OPT_IN = tuple(ipaddress.ip_network(net) for net in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+    "fc00::/7", "::1/128",
+))
+
+_LOCAL_FETCH_SUFFIXES = (".localhost", ".local", ".internal",
+                         ".lan", ".home")
+
+
+def _in_networks(ip: Any, networks: tuple) -> bool:
+    return any(ip.version == net.version and ip in net
+               for net in networks)
+
+
+def fetch_ip_allowed(text: str, *, allow_private: bool = False) -> bool:
+    """May a direct fetch connect to this address?
+
+    Default: public addresses only.  ``allow_private`` additionally
+    permits RFC1918/loopback/ULA (explicit LAN opt-in); the
+    deny-always ranges above are refused either way.  Scoped
+    (zone-id) addresses are refused: a zone can pin the connection
+    to a LAN interface the address alone does not reveal.
+    """
+    if not isinstance(text, str) or "%" in text:
+        return False
     try:
         ip = ipaddress.ip_address(text)
     except ValueError:
         return False
+    if _in_networks(ip, _FETCH_DENY_ALWAYS):
+        return False
+    if _in_networks(ip, _FETCH_PRIVATE_OPT_IN):
+        return bool(allow_private)
     return bool(ip.is_global) and not (
         ip.is_private or ip.is_loopback or ip.is_link_local
         or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
 
 
-def validate_fetch_url(url: str,
-                       resolver: Resolver | None = None) -> list[str]:
-    """Validate a subscription URL and return its public IPs.
+def _is_public_ip(text: str) -> bool:
+    return fetch_ip_allowed(text)
 
-    Raises GenerateError for non-http(s) schemes, embedded credentials,
-    local hostnames, or any resolved address that is not public. The URL
-    itself (a credential) is never included in error messages.
+
+def is_local_fetch_name(host: str) -> bool:
+    """Local-only hostname forms (localhost, mDNS, LAN suffixes)."""
+    host = host.strip().lower().rstrip(".")
+    return host == "localhost" or host.endswith(_LOCAL_FETCH_SUFFIXES)
+
+
+def normalize_fetch_host(host: str) -> str:
+    """Canonical host for resolution, Host header and TLS SNI.
+
+    Lower-cased, trailing dot stripped, IDNA-encoded so the name on
+    the wire and in the certificate check is the ASCII form.
+    IP literals pass through unchanged.  Raises ValueError for
+    empty or unencodable names.
+    """
+    host = (host or "").strip().lower().rstrip(".")
+    if not host:
+        raise ValueError("empty host")
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+    if "%" in host:
+        raise ValueError("scoped host")
+    return host.encode("idna").decode("ascii")
+
+
+def resolve_fetch_ips(host: str, port: int, *,
+                      resolver: Resolver | None = None,
+                      allow_private: bool = False) -> list[str]:
+    """Resolve ``host`` once and validate every address.
+
+    Returns the validated addresses to pin the connection to; the
+    caller must connect to one of these, never re-resolve the name
+    (that second resolution is the DNS-rebinding hole).  One
+    disallowed address in the answer refuses the whole hop.
+    Raises ValueError with a host-free message on any refusal.
+    """
+    host = normalize_fetch_host(host)
+    try:
+        ipaddress.ip_address(host)
+        ips = [host]
+    except ValueError:
+        try:
+            ips = (resolver or _default_resolver)(host, port)
+        except (OSError, UnicodeError):
+            raise ValueError("host could not be resolved") from None
+    if not ips:
+        raise ValueError("host could not be resolved")
+    for ip in ips:
+        if not fetch_ip_allowed(ip, allow_private=allow_private):
+            raise ValueError(
+                "host resolves to a non-public address; "
+                "refusing to fetch it (SSRF guard)")
+    return list(ips)
+
+
+def validate_fetch_url(url: str,
+                       resolver: Resolver | None = None, *,
+                       allow_private: bool = False) -> list[str]:
+    """Validate a subscription URL and return its validated IPs.
+
+    Raises GenerateError for non-http(s) schemes, embedded
+    credentials, local hostnames (unless ``allow_private``), or any
+    resolved address the fetch policy refuses. The URL itself (a
+    credential) is never included in error messages.
     """
     try:
         parts = urlsplit(url)
@@ -1542,48 +1667,54 @@ def validate_fetch_url(url: str,
         raise GenerateError("subscription URL must use http or https")
     if parts.username or parts.password:
         raise GenerateError("subscription URL must not embed credentials")
-    host = (parts.hostname or "").strip().lower().rstrip(".")
-    if not host:
-        raise GenerateError("subscription URL has no host")
-    if host == "localhost" or host.endswith((".localhost", ".local",
-                                              ".internal", ".lan", ".home")):
-        raise GenerateError("subscription URL host is a local name; "
-                            "refusing to fetch it (SSRF guard)")
+    try:
+        host = normalize_fetch_host(parts.hostname or "")
+    except (ValueError, UnicodeError):
+        raise GenerateError("subscription URL has no valid host") from None
+    if is_local_fetch_name(host) and not allow_private:
+        raise GenerateError(
+            "subscription URL host is a local name; refusing to "
+            "fetch it (SSRF guard); for a LAN subscription you "
+            "control, re-run with --allow-private-fetch")
     try:
         port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
     except ValueError:
         raise GenerateError("subscription URL has an invalid port") from None
     try:
-        ipaddress.ip_address(host)
-        ips = [host]
-    except ValueError:
-        try:
-            ips = (resolver or _default_resolver)(host, port)
-        except (OSError, UnicodeError):
-            raise GenerateError("subscription URL host could not be "
-                                "resolved") from None
-    if not ips:
-        raise GenerateError("subscription URL host could not be resolved")
-    for ip in ips:
-        if not _is_public_ip(ip):
-            raise GenerateError(
-                "subscription URL resolves to a non-public address; "
-                "refusing to fetch it (SSRF guard)")
-    return ips
+        return resolve_fetch_ips(host, port, resolver=resolver,
+                                 allow_private=allow_private)
+    except ValueError as exc:
+        hint = ""
+        if not allow_private and "non-public" in str(exc):
+            hint = ("; for a LAN subscription you control, re-run "
+                    "with --allow-private-fetch")
+        raise GenerateError(f"subscription URL {exc}{hint}") from None
 
 
 def _pinned_transport(url: str, ips: list[str],
-                      deadline: float | None = None) -> tuple[int, dict, bytes]:
+                      deadline: float | None = None, *,
+                      allow_private: bool = False) -> tuple[int, dict, bytes]:
     """One HTTP(S) GET pinned to a validated IP.
 
     Connecting by hostname would re-resolve DNS and reopen the rebinding
     hole the validation just closed, so the socket goes to a validated
     address while the Host header and TLS SNI/certificate check keep the
-    original hostname.
+    original hostname.  The addresses are re-checked against the fetch
+    policy here as well, so no caller can hand this transport an
+    unvalidated address.
     """
+    if not ips or not all(
+            fetch_ip_allowed(ip, allow_private=allow_private)
+            for ip in ips):
+        raise GenerateError(
+            "subscription URL resolves to a non-public address; "
+            "refusing to fetch it (SSRF guard)")
     parts = urlsplit(url)
     scheme = parts.scheme.lower()
-    host = parts.hostname or ""
+    try:
+        host = normalize_fetch_host(parts.hostname or "")
+    except (ValueError, UnicodeError):
+        raise GenerateError("subscription URL has no valid host") from None
     port = parts.port or (443 if scheme == "https" else 80)
     target = parts.path or "/"
     if parts.query:
@@ -1602,6 +1733,7 @@ def _pinned_transport(url: str, ips: list[str],
             raise GenerateError("subscription fetch timed out")
         op_timeout = min(_FETCH_TIMEOUT, remaining)
         conn = None
+        sock = None
         try:
             sock = socket.create_connection((ip, port),
                                             timeout=op_timeout)
@@ -1653,6 +1785,11 @@ def _pinned_transport(url: str, ips: list[str],
         finally:
             if conn is not None:
                 conn.close()
+            elif sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
     raise GenerateError("subscription fetch failed "
                         f"({type(last_error).__name__ if last_error else 'error'})")
 
@@ -1662,23 +1799,30 @@ _OK_CONTENT_TYPES = ("text/", "application/json", "application/yaml",
 
 
 def fetch_subscription(url: str, *, resolver: Resolver | None = None,
-                       transport: Transport | None = None) -> str:
+                       transport: Transport | None = None,
+                       allow_private: bool = False) -> str:
     """Fetch subscription text with SSRF/size/timeout guards.
 
-    Every redirect hop is re-validated before it is followed, so a public
-    URL cannot bounce the fetch onto a private address.
+    Every redirect hop is resolved, validated and pinned before it
+    is followed, so a public URL cannot bounce the fetch onto a
+    private address, and DNS rebinding between validation and
+    connect has no second resolution to exploit.  ``allow_private``
+    is the explicit LAN opt-in (see ``fetch_ip_allowed``); metadata
+    and link-local targets stay refused even then, on every hop.
     """
     deadline = time.monotonic() + _FETCH_DEADLINE
     current = url
     for _hop in range(_MAX_REDIRECTS + 1):
         if time.monotonic() > deadline:
             raise GenerateError("subscription fetch timed out")
-        ips = validate_fetch_url(current, resolver)
+        ips = validate_fetch_url(current, resolver,
+                                 allow_private=allow_private)
         if transport is not None:
             status, headers, body = transport(current, ips)
         else:
             status, headers, body = _pinned_transport(
-                current, ips, deadline=deadline)
+                current, ips, deadline=deadline,
+                allow_private=allow_private)
         if status in (301, 302, 303, 307, 308):
             location = headers.get("location", "")
             if not location:
@@ -1713,8 +1857,14 @@ def fetch_subscription(url: str, *, resolver: Resolver | None = None,
 
 
 def load_nodes(source: str, *, stdin_text: str | None = None,
-               fetcher: Callable[[str], str] | None = None) -> list[Node]:
-    """Resolve --from: share link, http(s) URL, local file, or '-' stdin."""
+               fetcher: Callable[[str], str] | None = None,
+               allow_private: bool = False) -> list[Node]:
+    """Resolve --from: share link, http(s) URL, local file, or '-' stdin.
+
+    ``allow_private`` only affects an http(s) subscription URL (the
+    explicit LAN opt-in); an injected ``fetcher`` keeps its plain
+    one-argument contract.
+    """
     if source == "-":
         if stdin_text is None:
             buffer = getattr(sys.stdin, "buffer", None)
@@ -1734,7 +1884,8 @@ def load_nodes(source: str, *, stdin_text: str | None = None,
     if scheme in LINK_SCHEMES:
         return [parse_link(source)]
     if scheme in ("http", "https"):
-        text = (fetcher or fetch_subscription)(source)
+        text = fetcher(source) if fetcher is not None else \
+            fetch_subscription(source, allow_private=allow_private)
         return parse_subscription_text(text)
     if scheme:
         raise GenerateError(f"unsupported input scheme '{scheme}' "
@@ -3993,6 +4144,14 @@ def build_generate_parser() -> argparse.ArgumentParser:
                              "local file (base64 link list, Clash YAML "
                              "full config, sing-box JSON, Surge/"
                              "Quantumult X/Loon node lines), or - stdin")
+    parser.add_argument("--allow-private-fetch", action="store_true",
+                        help="allow the --from subscription URL to "
+                             "resolve to a private/loopback/ULA "
+                             "address (a LAN subscription server you "
+                             "control); default refuses non-public "
+                             "targets as an SSRF guard, and "
+                             "link-local/cloud-metadata addresses "
+                             "stay refused even with this flag")
     parser.add_argument("--core", choices=CORES, default="sing-box",
                         help="target core (default sing-box)")
     parser.add_argument("--profile", choices=PROFILES, default="split",
@@ -4236,7 +4395,8 @@ def generate_main(argv: list[str] | None = None) -> int:
     if not args.platform:
         args.platform = "desktop"
     try:
-        nodes = load_nodes(args.source)
+        nodes = load_nodes(args.source,
+                           allow_private=args.allow_private_fetch)
         text, findings = generate_and_verify(
             nodes, args.core, args.profile, args.platform,
             args.client, apple_direct,

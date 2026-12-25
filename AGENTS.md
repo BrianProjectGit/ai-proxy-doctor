@@ -84,6 +84,14 @@ ai-proxy-doctor generate-server --core sing-box --server-address server.example.
 `--from` also accepts Surge/Quantumult X/Loon node lines and full
 Clash YAML configs (proxies extracted). Profiles: split/global/
 minimal/acl4ssr (ACL4SSR-style groups, mihomo/sing-box only).
+Subscription URL fetch is SSRF-guarded: resolve once, validate
+every address against an explicit public-address policy, connect
+only to a validated IP (Host/TLS SNI keep the original hostname),
+re-validate every redirect hop. Private/loopback subscription
+hosts are refused unless the user explicitly opts in with
+`--allow-private-fetch` for a LAN endpoint they control;
+link-local/cloud-metadata targets stay refused even then. Never
+add that flag on your own initiative.
 Writes are atomic (temp + fsync + rename, mode 0600, `.bak` kept).
 `generate-server` makes sing-box/Xray Reality or Hysteria2 server
 configs with keys from `secrets`; the config contains private keys
@@ -175,7 +183,7 @@ Sing-box strict action fields: a field belonging to a different rule action (e.g
 
 ## Live verification (opt-in only)
 
-`ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run (`--yes` is refused non-interactively unless the user set `AI_PROXY_DOCTOR_ALLOW_LIVE=1`); never use third-party leak-test sites. The fix loop stays static/offline. See docs/live-verification.md.
+`ai-proxy-doctor live config` runs real network probes (core binary validation, node reachability, egress IP, DNS, FakeIP). NEVER run it or pass `--yes` without the user's explicit approval for that run (`--yes` is refused non-interactively unless the user set `AI_PROXY_DOCTOR_ALLOW_LIVE=1`); never use third-party leak-test sites. Direct egress/DoH fetches are pinned to a validated IP under the same SSRF policy as subscription fetch; private endpoints need the user's explicit `--allow-private-endpoints` (never add it yourself), metadata/link-local targets are always refused, and redirects are never followed. The fix loop stays static/offline. See docs/live-verification.md.
 
 Client/platform dimension: config correctness also depends on app+OS settings. When the target is known, audit with `--platform ios|android|windows|macos|linux|router --client <name> [--client-version X]` and hand the user the companion checklist: `ai-proxy-doctor guide --platform ios --client sing-box-mt --lang zh config.json` (generator: `--guide-output guide.md`). Knowledge base is versioned; `client/kb-stale` means the client is newer than verified guidance — check its changelog. Docs: docs/CLIENT-SETTINGS.md.
 

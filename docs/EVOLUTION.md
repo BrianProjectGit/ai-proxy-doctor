@@ -1,7 +1,17 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-25 v0.89.0 更新）：
-> 实际版本 v0.89.0，1,367 测试，注册表 3,482。v0.88.0 做
+> 状态（2026-12-25 v0.90.0 更新）：
+> 实际版本 v0.90.0，1,388 测试，注册表 3,482。v0.90.0 做
+> SSRF/DNS rebinding 实测+修复（外部审计 F-05）：实测推翻审计
+> 推断的一半——订阅拉取原本已 pin 已校验 IP（解析一次）；真缺陷
+> 在 live 出口/DoH 按域名直连无解析校验、及 fec0::/10、
+> 2001:20::/28、3fff::/20 等特殊网段漏过地址策略（ipaddress
+> 分类跨 Python 版本漂移）。修复：显式 CIDR 策略统一三处直连、
+> 处处 pin IP、重定向逐跳重校验（live 不跟随）、局域网显式
+> opt-in（--allow-private-fetch/--allow-private-endpoints，
+> 元数据/链路本地 opt-in 后仍拒绝）。下一候选：agent
+> pass-rate benchmark 立项、v1.0 文档完整性。v0.89.0 做
+> SARIF 定位/指纹稳定。v0.88.0 做
 > 分发可信度（外部审计 2026-12-25 優先級 1+2）：CI 真实
 > runner 自測 GitHub Action（uses: ./ 跑 good/bad/SARIF/
 > 不存在路径）、trust hashes 覆盖 action.yml+scripts+

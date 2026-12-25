@@ -70,14 +70,14 @@ class FakeDeps:
                 "probe_tcp", node.host, node.port) or {"tcp_ms": 12.5,
                                                        "tls_ms": 30.0,
                                                        "tls_version": "TLSv1.3"},
-            http_get=lambda url, timeout, proxy: self._record(
+            http_get=lambda url, timeout, proxy, **kw: self._record(
                 "http_get", url, proxy.kind if proxy else None)
             or (200, b'{"ip": "203.0.113.9"}' if proxy
                 else b'{"ip": "192.0.2.1"}'),
             dns_udp=lambda host, port, name, timeout: self._record(
                 "dns_udp", host, port, name) or dns_answer(
                 "114.114.114.114" if "gov.cn" in name else "198.18.0.5"),
-            doh_query=lambda url, name, timeout: self._record(
+            doh_query=lambda url, name, timeout, **kw: self._record(
                 "doh_query", url, name) or dns_answer("142.250.0.1"),
             system_resolve=lambda name, timeout: self._record(
                 "system_resolve", name) or ["142.250.0.2"],
@@ -454,7 +454,7 @@ class EgressTest(unittest.TestCase):
         self.assertEqual(kinds, [None, "mixed"])
 
     def test_same_ip_warns(self):
-        fake = FakeDeps(http_get=lambda url, t, p: (200, b"192.0.2.1"))
+        fake = FakeDeps(http_get=lambda url, t, p, **kw: (200, b"192.0.2.1"))
         report, _ = self.run_egress(egress=True, fake=fake)
         self.assertIn("live/egress-same", codes(report, "egress"))
 
@@ -468,14 +468,14 @@ class EgressTest(unittest.TestCase):
         self.assertEqual(fake.called("http_get")[0][1],
                          "https://example.net/ip")
 
-        def boom(url, timeout, proxy):
+        def boom(url, timeout, proxy, **kw):
             raise OSError("network unreachable")
         fake = FakeDeps(http_get=boom)
         report, _ = self.run_egress(egress=True, fake=fake)
         self.assertIn("live/egress-direct-failed", codes(report, "egress"))
         self.assertIn("live/egress-proxy-failed", codes(report, "egress"))
 
-        fake = FakeDeps(http_get=lambda u, t, p: (200, b"hello"))
+        fake = FakeDeps(http_get=lambda u, t, p, **kw: (200, b"hello"))
         report, _ = self.run_egress(egress=True, fake=fake)
         self.assertIn("live/egress-direct-failed", codes(report, "egress"))
 
@@ -559,7 +559,7 @@ class DnsCheckTest(unittest.TestCase):
                                     "https://dns.quad9.net/dns-query"])
 
     def test_doh_failure_is_warn(self):
-        def boom(url, name, timeout):
+        def boom(url, name, timeout, **kw):
             raise OSError("tls reset")
         report, _ = self.run_dns(fake=FakeDeps(doh_query=boom))
         self.assertIn("live/dns-doh-failed", codes(report, "dns"))
@@ -821,9 +821,16 @@ class DefaultImplMockSocketTest(unittest.TestCase):
         response = (b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n"
                     b"1.2.3.4")
         fake = self.FakeSock(response)
+        infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "",
+                  ("93.184.216.34", 80))]
         with mock.patch.object(live.socket, "create_connection",
-                               return_value=fake):
+                               return_value=fake) as connect, \
+                mock.patch.object(live.socket, "getaddrinfo",
+                                  return_value=infos):
             status, body = live._http_get("http://example.net/ip", 1.0, None)
+        # Pinned to the validated IP, never connected by name.
+        connect.assert_called_once_with(("93.184.216.34", 80),
+                                        timeout=1.0)
         self.assertEqual((status, body), (200, b"1.2.3.4"))
         self.assertIn(b"GET /ip HTTP/1.1", fake.sent)
         self.assertNotIn(b"Authorization", fake.sent)
@@ -854,8 +861,12 @@ class DefaultImplMockSocketTest(unittest.TestCase):
         fake = self.FakeSock(response)
         context = mock.Mock()
         context.wrap_socket.return_value = fake
+        infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "",
+                  ("93.184.216.34", 443))]
         with mock.patch.object(live.socket, "create_connection",
                                return_value=self.FakeSock()), \
+                mock.patch.object(live.socket, "getaddrinfo",
+                                  return_value=infos), \
                 mock.patch.object(live.ssl, "create_default_context",
                                   return_value=context) as make_ctx:
             status, body = live._http_get("https://example.net/ip", 1.0, None)

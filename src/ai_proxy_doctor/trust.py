@@ -44,10 +44,18 @@ MANIFEST = {
                        "caller supplied",
             "subprocess": False,
             "writes": "only to the -o path the caller supplied",
-            "notes": "Subscription fetch is SSRF-guarded (private/"
-                     "loopback targets refused, redirect hops "
-                     "re-validated, size and time capped). Link, "
-                     "file and stdin inputs never touch the network.",
+            "notes": "Subscription fetch is SSRF-guarded: the "
+                     "hostname is resolved once, every address "
+                     "must pass an explicit public-address policy, "
+                     "the connection is pinned to a validated IP "
+                     "(no second resolution for DNS rebinding; "
+                     "Host/TLS SNI keep the original hostname), "
+                     "redirect hops are re-validated, size and "
+                     "time capped. Private/loopback targets need "
+                     "the caller's explicit --allow-private-fetch "
+                     "opt-in; link-local/cloud-metadata targets "
+                     "are refused even then. Link, file and stdin "
+                     "inputs never touch the network.",
         },
         "generate-server": {
             "network": False,
@@ -84,7 +92,13 @@ MANIFEST = {
             "notes": "Explicit opt-in subcommand, never part of "
                      "check. Requires interactive confirmation or "
                      "AI_PROXY_DOCTOR_ALLOW_LIVE=1. Probes only the "
-                     "endpoints disclosed in docs/LIVE-PRIVACY.md.",
+                     "endpoints disclosed in docs/LIVE-PRIVACY.md. "
+                     "Direct egress/DoH fetches are pinned to a "
+                     "validated IP under the same SSRF policy as "
+                     "subscription fetch (private endpoints need "
+                     "--allow-private-endpoints; metadata/link-"
+                     "local always refused; redirects never "
+                     "followed).",
         },
         "trust": {"network": False, "subprocess": False,
                   "writes": False,
@@ -162,6 +176,18 @@ MANIFEST = {
                   "tree byte for byte",
          "evidence": "tests/test_agent_trust.py::"
                      "test_hashes_file_matches_source_tree"},
+        {"claim": "direct fetches (subscription, live egress/DoH) "
+                  "resolve once, validate every address against "
+                  "an explicit policy and connect only to a "
+                  "validated IP; DNS rebinding, special-range "
+                  "and redirect-to-private attempts are refused, "
+                  "private targets need an explicit opt-in and "
+                  "metadata/link-local targets are always refused",
+         "evidence": "tests/test_ssrf_rebinding.py::"
+                     "test_second_resolution_never_happens + "
+                     "tests/test_ssrf_rebinding.py::"
+                     "test_egress_hostname_resolving_private_refused",
+         "run": "python -m pytest tests/test_ssrf_rebinding.py -q"},
         {"claim": "full test suite runs in CI on every push/PR",
          "evidence": ".github/workflows/ci.yml (python 3.10-"
                      "3.13 matrix, 'python -m pytest -q'); check "
@@ -275,7 +301,8 @@ MANIFEST = {
         "(action.yml, runs from the pinned ref in CI) or the SARIF "
         "output in an existing CI pipeline.",
         "Never install the bare 'proxy-doctor' name from PyPI; it "
-        "is an unrelated project. This tool is not yet on PyPI.",
+        "is an unrelated project. This tool is 'ai-proxy-doctor' "
+        "on PyPI.",
     ],
     "secrets_handling": "Findings quote codes and JSON paths, never "
                         "secret values. explain/diff never show "

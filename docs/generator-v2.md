@@ -159,3 +159,39 @@ ai-proxy-doctor generate-server --core hysteria2 \
 - Reality `--dest` defaults to `www.microsoft.com`; pick a real,
   reachable site appropriate for your network. Hysteria2 without
   `--masquerade-url` warns that probes get no cover site.
+
+## 5. Subscription fetch SSRF policy (v0.90.0)
+
+`generate --from https://…` is the generator's only network action.
+The hostname is resolved **once**; every returned address must pass
+an explicit public-address policy (named CIDRs, identical on
+Python 3.10–3.13 — `ipaddress` classifications drift between
+versions, e.g. documentation `3fff::/20` is "global" on 3.12); the
+connection is pinned to a validated IP, so there is no second
+resolution for a DNS-rebinding answer to exploit. The Host header
+and TLS SNI/certificate name keep the original (IDNA-normalised)
+hostname, certificates are verified with the default context, and
+every redirect hop is resolved/validated/pinned again
+(https→http downgrades are refused). One disallowed address in a
+DNS answer refuses the whole hop.
+
+Private/loopback/ULA subscription hosts (a LAN subscription
+server, `nas.local`, `localhost:8080`) are refused by default.
+For a LAN endpoint you control, opt in explicitly:
+
+```bash
+ai-proxy-doctor generate --from http://nas.local/sub \
+    --allow-private-fetch --core mihomo -o config.yaml
+```
+
+The opt-in never enables link-local, cloud-metadata
+(169.254.169.254, fd00:ec2::254, 100.100.100.200), CGNAT,
+site-local, multicast, reserved/documentation/benchmarking, or
+address-embedding translation prefixes (v4-mapped, NAT64, 6to4,
+Teredo) — on the first hop or any redirect. Without the flag, a
+local subscription can still be fed as a file or stdin
+(`--from nodes.txt` / `--from -`), which never touches the
+network. The same policy pins live mode's direct egress/DoH
+fetches (`live --allow-private-endpoints`; see
+docs/live-verification.md). Regression tests:
+`tests/test_ssrf_rebinding.py`.

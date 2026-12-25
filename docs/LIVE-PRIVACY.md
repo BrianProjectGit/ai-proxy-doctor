@@ -48,6 +48,14 @@ location /ip { return 200 "ip=$remote_addr\n"; }
 然后 `ai-proxy-doctor live config --egress-url https://your.example/ip`。
 此时只有你的服务器看到查询。注意端点 URL 不得含凭证。
 
+直连出口/DoH 请求按 SSRF 策略 pin IP：域名只解析一次、每个地址
+按显式公网策略校验、只连接已校验 IP（Host/TLS SNI 保持原域名，
+无第二次解析可供 DNS rebinding 利用），重定向不跟随。私有/回环/
+ULA 端点（如局域网 DoH、自托管局域网出口页）默认拒绝；确属你
+控制的局域网端点时显式加 `--allow-private-endpoints`（披露中会
+写明），链路本地/云元数据地址 opt-in 后仍拒绝。经本地代理的
+出口请求由核心解析域名——那正是对比要测的路径。
+
 ## 反馈闭环
 
 live 报告含 `feedback_suggestions`：每条 live 发现映射到
