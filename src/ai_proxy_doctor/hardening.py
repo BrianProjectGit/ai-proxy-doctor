@@ -1348,9 +1348,27 @@ def _net(v: Any):
         return None
 
 
+_NON_PUBLIC_NETS = tuple(ipaddress.ip_network(c) for c in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+    "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
+    "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
+    "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+    "240.0.0.0/4", "255.255.255.255/32",
+    "::/128", "::1/128", "64:ff9b::/96", "100::/64",
+    "2001:db8::/32", "fc00::/7", "fe80::/10", "ff00::/8",
+))
+
+
 def _is_broad_public(v: Any) -> bool:
     net = _net(v)
-    if net is None or net.is_private or net.is_loopback or net.is_link_local:
+    if net is None:
+        return False
+    # Explicit ranges, not net.is_private: its answer for broad
+    # nets (0.0.0.0/1) differs across Python versions, and this
+    # check must be deterministic.  A net counts as non-public
+    # only when wholly inside a non-public range.
+    if any(net.version == r.version and net.subnet_of(r)
+           for r in _NON_PUBLIC_NETS):
         return False
     # APNs 17.0.0.0/8 style service ranges are legitimate exclusions.
     if net.version == 4 and net.prefixlen >= 8 and str(net.network_address).startswith("17."):

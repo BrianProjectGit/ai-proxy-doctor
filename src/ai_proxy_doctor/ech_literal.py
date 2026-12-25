@@ -137,7 +137,12 @@ def ech_config_list_ok(value) -> bool:
     compact = re.sub(r"\s+", "", text)
     if not compact or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", compact):
         return False
-    padded = compact + "=" * (-len(compact) % 4)
+    # Normalise padding ourselves: b64decode's tolerance for
+    # excess padding differs across Python versions (3.10/3.13
+    # reject what 3.11/3.12 accept), and this check must be
+    # deterministic across interpreters.
+    core = compact.rstrip("=")
+    padded = core + "=" * (-len(core) % 4)
     try:
         base64.b64decode(padded, altchars=b"-_", validate=False)
     except (binascii.Error, ValueError):
