@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install (with test extras)
+        run: pip install -e ".[test]"
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Smoke-test the CLI on the examples
+        run: |
+          ai-proxy-doctor examples/good-config.json
+          ai-proxy-doctor --json examples/good-config.json > /dev/null
+          if ai-proxy-doctor examples/bad-config.json; then
+            echo "bad-config.json unexpectedly passed" >&2
+            exit 1
+          fi
+
+  action-self-test:
+    # Dogfood the composite action on a real runner (v0.88.0):
+    # uses: ./ runs action.yml from this checkout exactly as an
+    # external caller pinning this ref would.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Action passes the good name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+          format: sarif
+          fail-on: never
+      - name: SARIF file exists and parses
+        run: |
+          test -s ai-proxy-doctor.sarif
+          python3 -c "import json; json.load(open('ai-proxy-doctor.sarif'))"
+      - name: Unreadable path still fails even with fail-on never
+        id: missing
+        continue-on-error: true
+        uses: ./
+        with:
+          paths: examples/does-not-exist.json
+          fail-on: never
+      - name: Missing path step must have failed
+        run: test "${{ steps.missing.outcome }}" = "failure"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install (with test extras)
+        run: pip install -e ".[test]"
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Smoke-test the CLI on the examples
+        run: |
+          ai-proxy-doctor examples/good-config.json
+          ai-proxy-doctor --json examexample
+        uses: ./
+        with:
+          paths: examples/good-config.json
+          fail-on: error
+      - name: Action reports the bad example without failing
+        id: bad
+        uses: ./
+        with:
+          paths: examples/bad-config.json
+          fail-on: never
+      - name: Bad example exit code must be 1
+        run: test "${{ steps.bad.outputs.exit-code }}" = "1"
+      - name: Action writes SARIF for the bad example
+        id: sarif
+        uses: ./
+        with:
+          paths: examples/bad-config.json
+          format: sarif
+          fail-on: never
+      - name: SARIF file exists and parses
+        run: |
+          test -s ai-proxy-doctor.sarif
+          python3 -c "import json; json.load(open('ai-proxy-doctor.sarif'))"
+      - name: Unreadable path still fails even with fail-on never
+        id: missing
+        continue-on-error: true
+        uses: ./
+        with:
+          paths: examples/does-not-exist.json
+          fail-on: never
+      - name: Missing path step must have failed
+        run: test "${{ steps.missing.outcome }}" = "failure"
