@@ -37,48 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Action passes the good name: CI
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-          format: sarif
-          fail-on: never
-      - name: SARIF file exists and parses
-        run: |
-          test -s ai-proxy-doctor.sarif
-          python3 -c "import json; json.load(open('ai-proxy-doctor.sarif'))"
-      - name: Unreadable path still fails even with fail-on never
-        id: missing
-        continue-on-error: true
-        uses: ./
-        with:
-          paths: examples/does-not-exist.json
-          fail-on: never
-      - name: Missing path step must have failed
-        run: test "${{ steps.missing.outcome }}" = "failure"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install (with test extras)
-        run: pip install -e ".[test]"
-      - name: Run tests
-        run: python -m pytest -q
-      - name: Smoke-test the CLI on the examples
-        run: |
-          ai-proxy-doctor examples/good-config.json
-          ai-proxy-doctor --json examexample
+      - name: Action passes the good example
         uses: ./
         with:
           paths: examples/good-config.json
