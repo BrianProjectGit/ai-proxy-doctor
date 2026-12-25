@@ -1,7 +1,8 @@
 """ai-proxy-doctor: deterministic verifier for AI-generated proxy configs.
 
-Multi-core: sing-box, mihomo (Clash.Meta), Xray, Hysteria2, TUIC,
-WireGuard, Shadowsocks, V2Ray, Quantumult X. Renamed to ai-proxy-doctor /
+Multi-core (14 engines): sing-box, mihomo (Clash.Meta), Xray,
+Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X,
+Surge, Loon, Shadowrocket, Stash, Egern. Renamed to ai-proxy-doctor /
 ai_proxy_doctor on 2026-12-15 (the bare proxy-doctor name on PyPI
 belongs to an unrelated project); no old-name shim is kept.
 
@@ -12,7 +13,7 @@ part of the agent-trust surface (agent-trust.json) and is enforced
 by tests/test_agent_trust.py.
 """
 
-__version__ = "0.87.0"
+__version__ = "0.88.0"
 
 _LAZY = {
     "Finding": "checks", "Severity": "checks",

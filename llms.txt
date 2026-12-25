@@ -1,6 +1,6 @@
 # ai-proxy-doctor
 
-> Deterministic verifier for proxy core configs (sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray),
+> Deterministic verifier for proxy core configs (14 engines: sing-box, mihomo, Xray, Hysteria2, TUIC, WireGuard, Shadowsocks, V2Ray, Quantumult X, Surge, Loon, Shadowrocket, Stash, Egern),
 > built for AI agents that
 > write configs. Offline, read-only by default, zero dependencies (Python 3.10+).
 > Convert/explain/diff: `ai-proxy-doctor convert config --to sing-box|mihomo|xray`
@@ -35,8 +35,10 @@ Run after creating or editing any sing-box/mihomo/Xray/Hysteria2/TUIC/WireGuard 
     ai-proxy-doctor --format agent config.json
     # no install, from a clone:
     PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json
-    # install from GitHub (NOT PyPI: that name is an unrelated project):
-    # pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git  # PyPI name ai-proxy-doctor, not yet published; bare proxy-doctor on PyPI is an unrelated project, never install it
+    # install from PyPI (bare proxy-doctor on PyPI is an unrelated
+    # project, never install that name):
+    # pip install ai-proxy-doctor
+    # or latest main: pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
 
 Fix loop: read summary.next_actions in priority order, apply fixes,
 re-run until summary.errors == 0 (max 5 iterations, then ask the user).

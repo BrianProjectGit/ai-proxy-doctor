@@ -102,7 +102,10 @@ MANIFEST = {
         "hashes_file": "agent-trust-hashes.json",
         "hash_algorithm": "sha256",
         "hashes_cover": "every src/ai_proxy_doctor/*.py file plus "
-                        "pyproject.toml, keyed by repository path",
+                        "pyproject.toml, action.yml, "
+                        "scripts/*.sh, scripts/*.py and "
+                        "agent-trust.json, keyed by repository "
+                        "path",
         "verify_without_running": "sha256sum the listed files and "
                                   "compare with agent-trust-"
                                   "hashes.json from the same "

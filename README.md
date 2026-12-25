@@ -23,20 +23,23 @@ AI agents write configs now. A good model gets you an 80-point skeleton from a o
 
 ## Install — For humans
 
-The PyPI distribution and CLI command are **`ai-proxy-doctor`** (the import package stays `ai_proxy_doctor`; `python -m ai_proxy_doctor` also works). It is **not published yet**; until it is, install from GitHub:
+The PyPI distribution and CLI command are **`ai-proxy-doctor`** (the import package stays `ai_proxy_doctor`; `python -m ai_proxy_doctor` also works). Published on PyPI since v0.87.0:
 
 ```bash
-pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
-# or: pipx install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
+pip install ai-proxy-doctor
+# or: pipx install ai-proxy-doctor
 ai-proxy-doctor config.json
 ```
 
-Once published this becomes `pip install ai-proxy-doctor`.
+Prefer the latest main instead of the last release? Install from GitHub:
+
+```bash
+pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
+```
 
 > ⚠️ **Warning:** the bare `proxy-doctor` name on PyPI belongs to a
 > different person's unrelated project. Never install that name from
-> PyPI — you would get someone else's tool. Use `ai-proxy-doctor`
-> (once published) or the GitHub URL above.
+> PyPI — you would get someone else's tool. Use `ai-proxy-doctor`.
 
 No install? Clone and run from source:
 
@@ -60,7 +63,7 @@ Read `summary.next_actions` in priority order, apply the fixes, re-run until `su
 
 ## Example output
 
-Against the deliberately broken [`examples/bad-config.json`](examples/bad-config.json) (25 errors, 20 warnings, 31 info, score 0/100):
+Against the deliberately broken [`examples/bad-config.json`](examples/bad-config.json) (25 errors, 21 warnings, 31 info, score 0/100):
 
 ```text
 ai-proxy-doctor: examples/bad-config.json
@@ -168,7 +171,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## Roadmap / status
 
-Current release v0.87.0 (1,351 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer (`generate --intent-use ...` / presets / MCP intent tools: plain-language intent mapped by rule to a professional spec, consequence-language trade-offs, drift audit, explain/diff, published JSON Schema at docs/intent-schema.json, leak guards need explicit acknowledgement to disable). CI output shipped in v0.82.0 (`--format sarif` / `--format github`) and the GitHub Action wrapper (`action.yml`) in v0.83.0, completing the shippable part of the v1.0 distribution criterion. Agent-trust manifest shipped in v0.84.0 and gained an evidence layer in v0.85.0 (`agent-trust.json` schema 2 + `agent-trust-hashes.json` sha256 binding to the exact source tree + `ai-proxy-doctor trust [--hashes]`: per-entrypoint network/subprocess/write claims mapped to the exact tests that enforce them, full static audit of dynamic imports and write call sites, sandbox first-run recipe; the check path does not even load network modules). Stability freeze shipped in v0.86.0 (`registry-snapshot.json` freezes all finding codes and severities, test-enforced; removal/rename/severity change is breaking and requires a major bump, additions are minor — see docs/STABILITY.md). Not shipped: community rule packs, PyPI publication of `ai-proxy-doctor` (name chosen, awaiting maintainer's PyPI account). Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
+Current release v0.88.0 (1,358 tests). Shipped: agent interface (`--format agent`, AGENTS/SKILL/llms), `--fix`, MCP server, generator (incl. Windows/macOS) + convert/explain/diff, anti-leak/protocol-robustness + sub-scores, client/platform matrix + guides, live verification, external issue/forum mining with local kernel reproduction, intent layer (`generate --intent-use ...` / presets / MCP intent tools: plain-language intent mapped by rule to a professional spec, consequence-language trade-offs, drift audit, explain/diff, published JSON Schema at docs/intent-schema.json, leak guards need explicit acknowledgement to disable). CI output shipped in v0.82.0 (`--format sarif` / `--format github`) and the GitHub Action wrapper (`action.yml`) in v0.83.0, completing the shippable part of the v1.0 distribution criterion. Agent-trust manifest shipped in v0.84.0 and gained an evidence layer in v0.85.0 (`agent-trust.json` schema 2 + `agent-trust-hashes.json` sha256 binding to the exact source tree + `ai-proxy-doctor trust [--hashes]`: per-entrypoint network/subprocess/write claims mapped to the exact tests that enforce them, full static audit of dynamic imports and write call sites, sandbox first-run recipe; the check path does not even load network modules). Stability freeze shipped in v0.86.0 (`registry-snapshot.json` freezes all finding codes and severities, test-enforced; removal/rename/severity change is breaking and requires a major bump, additions are minor — see docs/STABILITY.md). PyPI publication shipped in v0.87.0 (trusted publishing with attestations); v0.88.0 dogfoods the GitHub Action on a real CI runner, extends the trust hash binding to the action/scripts surface, and guards doc numbers against drift in tests. Not shipped: community rule packs. Plans and their status: [docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md) （简体中文）.
 
 ## Contributing
 

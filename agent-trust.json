@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "tool": "ai-proxy-doctor",
-  "version": "0.87.0",
+  "version": "0.88.0",
   "purpose": "Deterministic verifier for AI-generated proxy core configs. The agent writes configs; this tool checks them and reports findings with stable codes.",
   "runtime_dependencies": [],
   "python": ">=3.10, standard library only",
@@ -74,7 +74,7 @@
     "pinning": "Fetch agent-trust.json, agent-trust-hashes.json and the source tree at the same full commit SHA (raw URLs or a checkout of that SHA); never audit a branch name and run a different tree. The manifest 'version' must equal the version in pyproject.toml at that commit.",
     "hashes_file": "agent-trust-hashes.json",
     "hash_algorithm": "sha256",
-    "hashes_cover": "every src/ai_proxy_doctor/*.py file plus pyproject.toml, keyed by repository path",
+    "hashes_cover": "every src/ai_proxy_doctor/*.py file plus pyproject.toml, action.yml, scripts/*.sh, scripts/*.py and agent-trust.json, keyed by repository path",
     "verify_without_running": "sha256sum the listed files and compare with agent-trust-hashes.json from the same commit; any mismatch means the tree is not the one this manifest describes.",
     "self_reference_limit": "A manifest cannot contain the hash of the commit that contains it, so binding is by same-commit co-location plus the hash file; the commit SHA you pinned is the root of trust. 'ai-proxy-doctor trust --hashes' prints hashes computed from the installed package so an installed copy can be compared with the static file.",
     "hashes_enforced": "tests/test_agent_trust.py fails if agent-trust-hashes.json is stale relative to the source tree, so a release cannot ship code its hash file does not describe."

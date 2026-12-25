@@ -1,9 +1,17 @@
 {
   "tool": "ai-proxy-doctor",
-  "version": "0.87.0",
+  "version": "0.88.0",
   "algorithm": "sha256",
   "files": {
-    "src/ai_proxy_doctor/__init__.py": "e713ead27f71368f86bd7e6e5ae94e8afa98eaba1d7c6c48cad120dca1037477",
+    "action.yml": "48dcf72fc9b51564afef91ee0cb6a2cfe45e567fe8a90a3ff59c95b9d3bd3a22",
+    "agent-trust.json": "2aa0e2e70e72b37321d41acd9cdc7789300b1a89b5838eb49eecbba629a4ffe4",
+    "pyproject.toml": "eaa3a6891703781c14a95777f38ea143fbb61c947a09b643b35b2875e4081ffc",
+    "scripts/audit_client_lists.py": "d0f2682b4a51a582ff3bd37b28938076c7e622479db7d6a2e324355189ea660d",
+    "scripts/audit_qx_lists.py": "243210fa61dd9cd04897b9a9a8a9e7204c470029de0d662dc6908f48bbceac1d",
+    "scripts/derive_from_schema.py": "644b860dbfad53ae5a67e100cca30cb1316bba9ba95685e91cca9284dcd2e098",
+    "scripts/github-action.sh": "6cdb23fadb66a45a99c0ffe465999cca7354e49f48284af863b7888b4a348ef2",
+    "scripts/update_registry_snapshot.py": "a63bdc8cee7d3073b20c7fb0494cd2bd8f1e3a7d4c6c73b5b7065dd91c15c4be",
+    "src/ai_proxy_doctor/__init__.py": "8cb8f5fabe22ed50ff7b548e4bd2e6b795e6823ff2fe2d5e2351d55312883e28",
     "src/ai_proxy_doctor/__main__.py": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7",
     "src/ai_proxy_doctor/atomic_write.py": "3efc4f3da6505802fbb38d06cc560e4867b3ac11746a9f64133e57224f754cd5",
     "src/ai_proxy_doctor/checks.py": "5849d4138dd96d8ea50e3a5eadb7075d0000fac71cc3a66b98822e6c56fa2fe9",
@@ -40,8 +48,7 @@
     "src/ai_proxy_doctor/shadowsocks.py": "c84ee9528e4ac1a307c480e0dda4482d3d741a6205616bcc344776bc75e0c053",
     "src/ai_proxy_doctor/sni_literal.py": "4b5de33d2e54825486180ec289790f909d0ee05d4b52c8e3ce5be46cc562e1d6",
     "src/ai_proxy_doctor/ss2022_literal.py": "eecd1f4779c9466bf07b00f49681ff292db4b8484ec96b1e0873b2e9630767b8",
-    "src/ai_proxy_doctor/trust.py": "03d93367833cd294918cd0c4553e5a6169f6bb440ece9af474beb1fc3e5aa41f",
-    "src/ai_proxy_doctor/xray_checks.py": "6ce65f0fb9007de2e2cac379bb7245996e037bc07c79b65fb99ab95de4fc492c",
-    "pyproject.toml": "e31e893c6e2ff7ff7f225fbf3e4a2f7bf05c3875b83c9d84590d1648e6f035e9"
+    "src/ai_proxy_doctor/trust.py": "f3e4f622e60beb5b55bf6843e58859c4e7924c026d1b0a2a900e29f3baf5b7ce",
+    "src/ai_proxy_doctor/xray_checks.py": "6ce65f0fb9007de2e2cac379bb7245996e037bc07c79b65fb99ab95de4fc492c"
   }
 }

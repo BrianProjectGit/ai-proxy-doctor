@@ -1,17 +1,17 @@
 # 发布与版本固定
 
-当前状态（2026-12-15）：
+当前状态（2026-12-25）：
 
-- PyPI 上 `ai-proxy-doctor` 尚未发布（名字当时可用，存在被抢注
-  风险；发布需要维护者的 PyPI 账号与 token）。裸名
-  `proxy-doctor` 是别人的包，永远不要从 PyPI 安装那个裸名。
-- GitHub 尚无 release/tag，用户只能从 `main` 安装，无法固定版本。
-  这是已知供应链短板。
+- PyPI 上 `ai-proxy-doctor` 已发布（v0.87.0，trusted
+  publishing + attestation，publish.yml 由 tag 触发、
+  pypi 环境人工批准）。裸名 `proxy-doctor` 是别人的包，
+  永远不要从 PyPI 安装那个裸名。
+- GitHub 已有 release/tag（v0.87.0），用户可固定版本。
 
-维护者发布流程（待执行）：
+维护者发布流程：
 
-1. 注册 PyPI 账号，先发布占位版本锁定 `ai-proxy-doctor` 名字。
-2. 每版打 tag `vX.Y.Z` 并建 GitHub release，附 CHANGELOG 段落；
-   安装文档改给 tag 固定命令：
-   `pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git@vX.Y.Z`
+1. 里程碑版本打 tag `vX.Y.Z` 并建 GitHub release，附
+   CHANGELOG 段落；publish 工作流停在 pypi 环境等批准。
+2. 日常版本只进 GitHub main；安装文档以 PyPI 为主、
+   git 安装为最新 main 备选。
 3. About 描述的检查数随数量级更新（当前 3,000+）。

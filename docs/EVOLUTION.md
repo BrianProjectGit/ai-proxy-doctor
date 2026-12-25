@@ -1,7 +1,15 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-25 v0.87.0 更新）：
-> 实际版本 v0.87.0，1,351 测试，注册表 3,482。v0.87.0 做
+> 状态（2026-12-25 v0.88.0 更新）：
+> 实际版本 v0.88.0，1,358 测试，注册表 3,482。v0.88.0 做
+> 分发可信度（外部审计 2026-12-25 優先級 1+2）：CI 真实
+> runner 自測 GitHub Action（uses: ./ 跑 good/bad/SARIF/
+> 不存在路径）、trust hashes 覆盖 action.yml+scripts+
+> agent-trust.json、文档数字测试守卫（注册表數/示例数/
+> 14 引擎口径，修 bad warnings 20->21 與引擎清单漂移）、
+> 安装文档改 PyPI 為主（v0.87.0 已发布）。下一候選：
+> SARIF 修复（行号/指纹）、SSRF rebinding 实测、agent
+> pass-rate benchmark 立项。v0.87.0 做
 > HTTP Host 头文法审计（三核心 transport Host/host，
 > 内核实测 load-lazy、sing-box 原样上线，警告不报错；
 > 带端口/IP/下划线标签合法静默）。v0.86.0 做稳定性冻结

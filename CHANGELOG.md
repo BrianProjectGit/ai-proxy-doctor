@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-25
+
+### Added: distribution credibility — Action self-test, trust-hash
+### coverage, doc-number guard (external audit 2026-12-25)
+
+- CI now dogfoods the composite GitHub Action on a real runner
+  (`action-self-test` job in ci.yml): `uses: ./` against
+  examples/good-config.json must pass, bad-config.json with
+  `fail-on: never` must report exit-code 1, SARIF format must
+  write a parseable file, and an unreadable path must still
+  fail the step. The action had only been simulated locally
+  since v0.83.0.
+- `agent-trust-hashes.json` now binds the whole executable
+  surface, not just `src/*.py` + pyproject.toml: `action.yml`,
+  `scripts/*.sh`, `scripts/*.py` and `agent-trust.json` itself
+  are hashed and test-enforced, so tampering with the action
+  entrypoint can no longer hide behind a matching hash file.
+- Doc numbers are test-guarded (`tests/test_doc_numbers.py`):
+  registry count, bad/good example counts and the 14-engine
+  list in README (en/zh), llms.txt, pyproject description and
+  the package docstring are re-derived from code and fail the
+  suite on drift. Fixed the drift this caught: bad-config
+  warnings 20 -> 21 in both READMEs, engine lists that named
+  only 8-9 of the 14 engines.
+- Install docs lead with the published PyPI package
+  (`pip install ai-proxy-doctor`, published v0.87.0 via
+  trusted publishing); GitHub install remains as the
+  latest-main alternative, and the bare `proxy-doctor` PyPI
+  name warning stays. 1,358 tests.
+
 ## [0.87.0] - 2026-12-25
 
 ### Added: HTTP Host header grammar audit (sing-box/mihomo/Xray)

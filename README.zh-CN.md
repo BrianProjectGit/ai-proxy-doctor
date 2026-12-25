@@ -23,19 +23,23 @@
 
 ## 安装
 
-PyPI 分发名和命令行都是 **`ai-proxy-doctor`**（导入包名仍是 `ai_proxy_doctor`；`python -m ai_proxy_doctor` 也可用）。**目前尚未发布到 PyPI**；发布前请从 GitHub 安装：
+PyPI 分发名和命令行都是 **`ai-proxy-doctor`**（导入包名仍是 `ai_proxy_doctor`；`python -m ai_proxy_doctor` 也可用）。v0.87.0 起已发布到 PyPI：
 
 ```bash
-pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
-# 或：pipx install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
+pip install ai-proxy-doctor
+# 或：pipx install ai-proxy-doctor
 ai-proxy-doctor config.json
 ```
 
-发布后即可 `pip install ai-proxy-doctor`。
+想用最新 main 而不是最近发布版，也可以从 GitHub 安装：
+
+```bash
+pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git
+```
 
 > ⚠️ **警告：** PyPI 上的 `proxy-doctor` 是另一个人的无关项目。
 > 不要从 PyPI 安装那个名字，装到的会是别人的工具。
-> 请用 `ai-proxy-doctor`（发布后）或上面的 GitHub 地址。
+> 请用 `ai-proxy-doctor`。
 
 不想安装也可以克隆源码直接运行：
 
@@ -59,7 +63,7 @@ PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json
 
 ## 示例输出
 
-对故意写坏的 [`examples/bad-config.json`](examples/bad-config.json)（25 个错误、20 个警告、31 条提示，评分 0/100）：
+对故意写坏的 [`examples/bad-config.json`](examples/bad-config.json)（25 个错误、21 个警告、31 条提示，评分 0/100）：
 
 ```text
 ai-proxy-doctor: examples/bad-config.json
@@ -163,7 +167,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.87.0（1,351 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。v0.84.0 交付 agent 信任清单，v0.85.0 补上证据层（`agent-trust.json` schema 2 + `agent-trust-hashes.json` 以 sha256 绑定确切源码树 + `ai-proxy-doctor trust [--hashes]`：逐入口网络/子进程/写入声明逐条映射到强制它的具体测试、动态导入与写入点的完整静态审计、沙箱首次运行配方；check 路径连网络模块都不加载）。v0.86.0 交付稳定性冻结（`registry-snapshot.json` 冻结全部发现代码与 severity，测试强制；删除/改名/改 severity 为破坏性变更、需 major 版本，新增为 minor，见 docs/STABILITY.md）。未交付：社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.88.0（1,358 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。v0.84.0 交付 agent 信任清单，v0.85.0 补上证据层（`agent-trust.json` schema 2 + `agent-trust-hashes.json` 以 sha256 绑定确切源码树 + `ai-proxy-doctor trust [--hashes]`：逐入口网络/子进程/写入声明逐条映射到强制它的具体测试、动态导入与写入点的完整静态审计、沙箱首次运行配方；check 路径连网络模块都不加载）。v0.86.0 交付稳定性冻结（`registry-snapshot.json` 冻结全部发现代码与 severity，测试强制；删除/改名/改 severity 为破坏性变更、需 major 版本，新增为 minor，见 docs/STABILITY.md）。PyPI 发布已在 v0.87.0 交付（trusted publishing + attestation）；v0.88.0 在真实 CI runner 上自测 GitHub Action、把信任哈希绑定扩展到 action/scripts 执行面、并用测试守卫文档数字不漂移。未交付：社区规则包。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

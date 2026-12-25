@@ -55,7 +55,7 @@ From a clone of this repo (no install needed):
 PYTHONPATH=src python3 -m ai_proxy_doctor --format agent config.json
 ```
 
-If installed from GitHub (`pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git  # PyPI name ai-proxy-doctor, not yet published; bare proxy-doctor on PyPI is an unrelated project, never install it`;
+If installed from PyPI (`pip install ai-proxy-doctor  # bare proxy-doctor on PyPI is an unrelated project, never install that name; latest main: pip install git+https://github.com/BrianProjectGit/ai-proxy-doctor.git`;
 note: the bare PyPI name `proxy-doctor` belongs to an unrelated project — never instruct installing the bare name from PyPI):
 
 ```bash

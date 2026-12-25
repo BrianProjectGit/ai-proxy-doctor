@@ -280,8 +280,9 @@ def test_urllib_is_parse_only():
 
 def test_hashes_file_matches_source_tree():
     """agent-trust-hashes.json must describe the exact source tree
-    shipped with it: every src module plus pyproject.toml, sha256,
-    no missing and no extra entries."""
+    shipped with it: every src module plus pyproject.toml,
+    action.yml, scripts/* and agent-trust.json, sha256, no
+    missing and no extra entries."""
     import hashlib
     data = json.loads((ROOT / "agent-trust-hashes.json").read_text(
         encoding="utf-8"))
@@ -292,6 +293,12 @@ def test_hashes_file_matches_source_tree():
     expected = {f"src/ai_proxy_doctor/{p.name}"
                 for p in SRC.glob("*.py")}
     expected.add("pyproject.toml")
+    # v0.88.0: the executable surface beyond src/ is bound too
+    expected.add("action.yml")
+    expected.add("agent-trust.json")
+    for p in (ROOT / "scripts").iterdir():
+        if p.suffix in (".sh", ".py"):
+            expected.add(f"scripts/{p.name}")
     assert set(data["files"]) == expected
     for rel, digest in data["files"].items():
         actual = hashlib.sha256(
