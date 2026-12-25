@@ -416,6 +416,10 @@ CROSS_CASES = {
                             "serverNames": ["https://example.com"],
                             "privateKey": ZERO_KEY_RAW,
                             "shortIds": ["abcd1234"]}})]},
+    "host-not-hostname": {"outbounds": [vless_out(
+        stream={"network": "ws", "wsSettings": {
+            "path": "/ws",
+            "host": "https://example.com/path"}})]},
     "reality-empty-short-id-allowed": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": dict(

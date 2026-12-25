@@ -2746,6 +2746,29 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
         grpc = _dict_or_none(proxy.get("grpc-opts"))
         if grpc is not None:
             _run_specs(sink, "proxy-grpc-opts", grpc, f"{path}.grpc-opts.")
+        # Host header grammar, kernel-measured (v0.87.0, see
+        # host_literal.py): load-lazy on all three cores.
+        from .host_literal import is_http_host as _is_host
+        _host_candidates = []
+        for _opts_key in ("ws-opts", "http-opts", "xhttp-opts"):
+            _opts = _dict_or_none(proxy.get(_opts_key)) or {}
+            _hdrs = _dict_or_none(_opts.get("headers")) or {}
+            for _hk, _hv in _hdrs.items():
+                if str(_hk).lower() == "host":
+                    _host_candidates.append(
+                        (_hv, f"{path}.{_opts_key}.headers.{_hk}"))
+            if _opts_key == "xhttp-opts":
+                _host_candidates.append(
+                    (_opts.get("host"), f"{path}.xhttp-opts.host"))
+        _h2 = _dict_or_none(proxy.get("h2-opts")) or {}
+        _host_candidates.append((_h2.get("host"),
+                                 f"{path}.h2-opts.host"))
+        for _hv, _hp in _host_candidates:
+            for _item in (_hv if isinstance(_hv, list) else [_hv]):
+                if isinstance(_item, str) and _item \
+                        and not _is_host(_item):
+                    _add(sink, "mihomo/proxy-host-not-hostname", _hp,
+                         f"{label} Host {_item!r}.")
         reality = _dict_or_none(proxy.get("reality-opts"))
         if reality is not None:
             _run_specs(sink, "proxy-reality-opts", reality,

@@ -128,9 +128,9 @@ Action 直接从自身 checkout 运行 doctor（版本就是你 pin 的 ref，
 
 ## 到底有多少检查？（诚实计数）
 
-注册表里有 **3,479 个发现代码**（mihomo 1,477，含 clash/*；Xray 782；sing-box 556；跨核心 leak/robust/client/live/intent 162；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 93；V2Ray 20）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
+注册表里有 **3,482 个发现代码**（mihomo 1,478，含 clash/*；Xray 783；sing-box 557；跨核心 leak/robust/client/live/intent 162；Hysteria2 127；Shadowsocks 92；TUIC 69；WireGuard 68；Quantumult X 33；Surge/Loon/Shadowrocket/Stash/Egern 93；V2Ray 20）。42 个 `live/*` 代码仅 live 模式发出，但同样已注册。
 
-这个数字需要分母：**3,479 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
+这个数字需要分母：**3,482 个代码里约四分之一是自动生成的字段形状检查**（"字段 X 类型写错了/不是字符串|数字|……"），按官方 schema/文档逐字段逐形状生成。它们有用（AI 配置经常把字段形状写错），但那是 schema 形状验证，不是几百条独立的语义洞察。语义层——DNS 泄漏路径、FakeIP/路由矛盾、Clash 模式一致性、暴露面、防泄漏/协议形态、客户端/平台、REALITY MLKEM——是几百条手写检查。覆盖率口径与各核心分母见 [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 客户端矩阵诚实说明
 
@@ -163,7 +163,7 @@ errors = [f for f in findings if f.severity is Severity.ERROR]
 
 ## 路线图 / 状态
 
-当前版本 v0.86.0（1,337 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。v0.84.0 交付 agent 信任清单，v0.85.0 补上证据层（`agent-trust.json` schema 2 + `agent-trust-hashes.json` 以 sha256 绑定确切源码树 + `ai-proxy-doctor trust [--hashes]`：逐入口网络/子进程/写入声明逐条映射到强制它的具体测试、动态导入与写入点的完整静态审计、沙箱首次运行配方；check 路径连网络模块都不加载）。v0.86.0 交付稳定性冻结（`registry-snapshot.json` 冻结全部 3,479 个发现代码与 severity，测试强制；删除/改名/改 severity 为破坏性变更、需 major 版本，新增为 minor，见 docs/STABILITY.md）。未交付：社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
+当前版本 v0.87.0（1,351 个测试）。已交付：agent 接口（`--format agent`、AGENTS/SKILL/llms）、`--fix`、MCP 服务器、生成器（含 Windows/macOS）+ convert/explain/diff、防泄漏/协议形态 + 子评分、客户端/平台矩阵 + 指南、live 验证、外部 issue/论坛挖掘加本地核心复现、intent 层（`generate --intent-use ...` / 预设 / MCP intent 工具：普通人的一句话需求按规则翻译成专业规格，trade-off 用后果语言，含 drift 审计、explain/diff、已发布的 JSON Schema docs/intent-schema.json，关防泄漏加固需明确确认）。CI 输出已在 v0.82.0 交付（`--format sarif` / `--format github`），GitHub Action 包装（`action.yml`）已在 v0.83.0 交付，v1.0 分发准则可交付部分完成。v0.84.0 交付 agent 信任清单，v0.85.0 补上证据层（`agent-trust.json` schema 2 + `agent-trust-hashes.json` 以 sha256 绑定确切源码树 + `ai-proxy-doctor trust [--hashes]`：逐入口网络/子进程/写入声明逐条映射到强制它的具体测试、动态导入与写入点的完整静态审计、沙箱首次运行配方；check 路径连网络模块都不加载）。v0.86.0 交付稳定性冻结（`registry-snapshot.json` 冻结全部发现代码与 severity，测试强制；删除/改名/改 severity 为破坏性变更、需 major 版本，新增为 minor，见 docs/STABILITY.md）。未交付：社区规则包、把 `ai-proxy-doctor` 发布到 PyPI（名字已定，等维护者的 PyPI 账号）。计划与状态：[docs/AI-FIRST-PLAN.md](docs/AI-FIRST-PLAN.md) · [docs/EVOLUTION.md](docs/EVOLUTION.md) · [docs/COVERAGE.md](docs/COVERAGE.md)。
 
 ## 参与贡献
 

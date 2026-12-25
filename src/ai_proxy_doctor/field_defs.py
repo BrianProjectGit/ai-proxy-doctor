@@ -1306,6 +1306,21 @@ DEFS += [
     invalid("transport/headers-invalid", "transport headers",
             "an object of string values", "值都是字符串的对象",
             '"headers": { "Host": "example.com" }'),
+    note("transport/host-not-hostname",
+         "Transport Host is not a host name",
+         "传输层 Host 不是主机名",
+         "The transport Host '{value}' is not a host name. "
+         "sing-box loads it and sends it verbatim as the HTTP "
+         "Host header, so a pasted URL, path, wildcard or "
+         "whitespace can never match the server vhost routing.",
+         "传输层 Host「{value}」不是主机名。sing-box 会照样加载，"
+         "并把它原样当 HTTP Host 头发出去；粘贴进来的网址、路径、"
+         "通配符或空格永远对不上服务器的虚拟主机路由。",
+         "Set Host to the plain host name the server expects "
+         "(a port is allowed), with no scheme or path.",
+         "把 Host 改成服务器期望的普通主机名（可以带端口），"
+         "不要带协议或路径。",
+         '"headers": { "Host": "example.com" }', severity="warn"),
     enum("multiplex/protocol-unknown", "multiplex protocol",
          "smux, yamux or h2mux",
          '"multiplex": { "enabled": true, "protocol": "h2mux" }'),

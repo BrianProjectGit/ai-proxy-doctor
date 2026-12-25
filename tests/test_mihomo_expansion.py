@@ -896,6 +896,10 @@ EXPLICIT_CASES = {
     "mihomo/proxy-sni-not-hostname": cfg(proxies=[
         P(ptype="trojan", password="placeholder",
           sni="https://example.com")]),
+    "mihomo/proxy-host-not-hostname": cfg(proxies=[
+        P(ptype="vless", network="ws",
+          **{"ws-opts": {"path": "/ws", "headers": {
+              "Host": "https://example.com/path"}}})]),
 }
 
 

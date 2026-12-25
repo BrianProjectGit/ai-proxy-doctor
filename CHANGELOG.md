@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-25
+
+### Added: HTTP Host header grammar audit (sing-box/mihomo/Xray)
+
+- The transport Host value is now grammar-checked on all
+  three cores: sing-box `transport.headers.Host` and the
+  http transport `host` list, mihomo ws/http/xhttp
+  `headers.Host`, `h2-opts.host` and `xhttp-opts.host`,
+  Xray ws/http/httpupgrade/xhttp `host` and
+  `headers.Host`.  New warnings
+  `transport/host-not-hostname`,
+  `mihomo/proxy-host-not-hostname` and
+  `xray/host-not-hostname` (registry 3,479 -> 3,482).
+- Kernel-measured with placeholder configs (sing-box
+  1.14.10, mihomo 1.19.35, Xray 26.11.9): all three load
+  a WebSocket Host of `https://example.com/path`, and
+  sing-box sends it verbatim on the wire (local TCP
+  capture), so a pasted URL, path, wildcard or whitespace
+  can never match the server vhost routing.  Load-lazy
+  everywhere, hence warnings, never errors.
+- Legal counterexamples stay silent: host with port, IPv4
+  and bracketed IPv6 literals (with or without port),
+  uppercase, one trailing dot, single label, punycode,
+  and underscore labels (vhost routing is exact-string
+  matching and they route in practice).  1,351 tests.
+
 ## [0.86.0] - 2026-12-24
 
 ### Added: finding-code registry freeze, machine-enforced

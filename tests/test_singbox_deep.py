@@ -532,6 +532,11 @@ CASES.update({
         type="vmess", server="example.com", server_port=443, uuid=UUID,
         tls=TLS, transport={"type": "ws", "path": "/ws",
                             "headers": {"Host": {"nested": 1}}}),
+    "transport/host-not-hostname": O(
+        type="vmess", server="example.com", server_port=443, uuid=UUID,
+        tls=TLS, transport={"type": "ws", "path": "/ws",
+                            "headers": {
+                                "Host": "https://example.com/path"}}),
     "multiplex/protocol-unknown": OTLS(TLS, multiplex={
         "enabled": True, "protocol": "bogus"}),
     "multiplex/streams-invalid": OTLS(TLS, multiplex={

@@ -2847,6 +2847,14 @@ CROSS_CATALOG += [
      "serverName（或 serverNames 里的一项）不是主机名。Xray 会照样加载，并把它原样当 SNI 发出去；粘贴进来的网址、主机:端口、路径、通配符或空格永远对不上服务器证书、虚拟主机或 REALITY 的 serverNames；写 IP 则根本不发 SNI。",
      "把 serverName 改成证书上的普通主机名（或 REALITY 回落站域名），不要带协议、端口或路径。",
      '"tlsSettings": { "serverName": "example.com" }'),
+    ("host-not-hostname", W,
+     "Transport Host is not a host name",
+     "传输层 Host 不是主机名",
+     "The transport host (or Host header) is not a host name. Xray loads it and uses it as the HTTP Host header, so a pasted URL, path, wildcard or whitespace can never match the server vhost routing.",
+     "Set host to the plain host name the server expects (a port is allowed), with no scheme or path.",
+     "传输层 host（或 Host 头）不是主机名。Xray 会照样加载，并把它当 HTTP Host 头使用；粘贴进来的网址、路径、通配符或空格永远对不上服务器的虚拟主机路由。",
+     "把 host 改成服务器期望的普通主机名（可以带端口），不要带协议或路径。",
+     '"wsSettings": { "path": "/ws", "host": "example.com" }'),
     ("wg-key-shape", W,
      "WireGuard key is not 32 bytes", "WireGuard 密钥不是 32 字节",
      "Xray decodes outbound WireGuard keys leniently, so this value loads, but it is not a 32-byte key and cannot complete a handshake with the peer.",
@@ -5399,6 +5407,26 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         ws = stream.get("wsSettings")
         if not (isinstance(ws, dict) and ws.get("path")):
             sink.cross("ws-no-path", spath)
+    # Host header grammar, kernel-measured (v0.87.0, see
+    # host_literal.py): load-lazy on all three cores.
+    from .host_literal import is_http_host as _is_host
+    for _block in ("wsSettings", "httpSettings",
+                   "httpupgradeSettings", "xhttpSettings"):
+        _obj = stream.get(_block)
+        if not isinstance(_obj, dict):
+            continue
+        _cands = [(_obj.get("host"), f"{spath}.{_block}.host")]
+        _hdrs = _obj.get("headers")
+        if isinstance(_hdrs, dict):
+            for _hk, _hv in _hdrs.items():
+                if str(_hk).lower() == "host":
+                    _cands.append(
+                        (_hv, f"{spath}.{_block}.headers.{_hk}"))
+        for _hv, _hp in _cands:
+            for _item in (_hv if isinstance(_hv, list) else [_hv]):
+                if isinstance(_item, str) and _item \
+                        and not _is_host(_item):
+                    sink.cross("host-not-hostname", _hp, _item)
     if network == "kcp":
         kcp = stream.get("kcpSettings")
         # header/seed were removed from kcpSettings; FinalMask UDP

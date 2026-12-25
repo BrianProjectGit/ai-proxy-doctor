@@ -3480,6 +3480,23 @@ def _deep_transport(ctx, ob, p):
         _deep_add(ctx, "transport/path-invalid", f"{tp}.path", value=path)
     if tr.get("headers") is not None and _headers_bad(tr["headers"]):
         _deep_add(ctx, "transport/headers-invalid", f"{tp}.headers")
+    # Host header grammar, kernel-measured (v0.87.0, see
+    # host_literal.py): load-lazy, sent verbatim on the wire.
+    from .host_literal import is_http_host
+    headers = tr.get("headers")
+    if isinstance(headers, dict):
+        for key, val in headers.items():
+            if str(key).lower() != "host":
+                continue
+            for item in _as_list(val):
+                if isinstance(item, str) and item \
+                        and not is_http_host(item):
+                    _deep_add(ctx, "transport/host-not-hostname",
+                              f"{tp}.headers.{key}", value=item)
+    for item in _as_list(tr.get("host")):
+        if isinstance(item, str) and item and not is_http_host(item):
+            _deep_add(ctx, "transport/host-not-hostname",
+                      f"{tp}.host", value=item)
     if tt == "ws":
         med = tr.get("max_early_data")
         if med is not None and (not _is_int(med) or med < 0):

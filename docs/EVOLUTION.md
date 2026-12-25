@@ -1,16 +1,21 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-22 v0.83.0 更新）：
-> 实际版本 v0.83.0，1,309 测试，注册表 3,479。v0.83.0 做
+> 状态（2026-12-25 v0.87.0 更新）：
+> 实际版本 v0.87.0，1,351 测试，注册表 3,482。v0.87.0 做
+> HTTP Host 头文法审计（三核心 transport Host/host，
+> 内核实测 load-lazy、sing-box 原样上线，警告不报错；
+> 带端口/IP/下划线标签合法静默）。v0.86.0 做稳定性冻结
+> 机器强制（v1.0 准则 1），v0.85.0/v0.84.0 做 agent 信任
+> 清单与证据层。下一候选：v1.0 文档完整性（每条检查双语
+> 文档+覆盖率报告+升级指南）、hosted checker/MCP 远程、
+> live 实测反馈、客户端矩阵、生成器；下次元审查约
+> v0.90。v0.83.0 做
 > GitHub Action 包装（action.yml composite，输入只经 env 进
 > shell、枚举白名单、路径单 argv 防注入；从 action 自身
 > checkout 运行，版本即 pin 的 ref；fail-on never 只抑制
 > 发现失败，读不了的配置永远失败），v1.0 分发准则可交付
-> 部分完成（PyPI 等维护者账号，不阻塞）。下一候选：live
-> 实测反馈、客户端矩阵、生成器、下一字面量族（ws Host
-> header 文法）、rule-set/http_clients/certificate_providers
-> 写错类型（小面）、稳定性冻结文档+强制测试（v1.0 准则 1）；
-> 下次元审查约 v0.90，届时跟踪 v1.0 准则进度。v0.82.0 做
+> 部分完成（PyPI 等维护者账号，不阻塞）。（当时候选中的 ws Host 文法与稳定性冻结已于
+> v0.87.0/v0.86.0 完成。）v0.82.0 做
 > CI 输出格式（AI-first P4，v1.0 分发准则重新提升，取代
 > v0.80.0 元审查的降级）：
 > --format sarif 输出 SARIF 2.1.0（检查代码作稳定 ruleId、

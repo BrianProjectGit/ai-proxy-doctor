@@ -4870,6 +4870,7 @@ SEVERITIES: dict[str, str] = {
     "tls/utls-fingerprint-without-enabled": "info",
     "tls/version-range-inverted": "error",
     "transport/headers-invalid": "error",
+    "transport/host-not-hostname": "warn",
     "transport/incompatible-outbound": "warn",
     "transport/path-invalid": "error",
     "transport/plaintext": "warn",

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "tool": "ai-proxy-doctor",
-  "version": "0.86.0",
+  "version": "0.87.0",
   "purpose": "Deterministic verifier for AI-generated proxy core configs. The agent writes configs; this tool checks them and reports findings with stable codes.",
   "runtime_dependencies": [],
   "python": ">=3.10, standard library only",
