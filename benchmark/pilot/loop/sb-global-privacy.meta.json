@@ -1,0 +1,11 @@
+{
+  "model": "gemini-3.5-flash",
+  "thinking_level": "medium",
+  "rounds": 2,
+  "seconds": 93.1,
+  "errors_by_round": [
+    3,
+    1,
+    0
+  ]
+}

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added: agent pass-rate benchmark (design, corpus, scorer, pilot)
+
+- `benchmark/` measures the tool's central claim instead of
+  asserting it: the same model generating configs bare (one shot)
+  vs in a doctor verify-and-fix loop (paired on the same first
+  generation, up to 3 repair rounds), scored by 0-error pass rate
+  with rounds/seconds/warnings reported alongside.
+- `benchmark/tasks.json`: 12 tasks (3 each for sing-box, mihomo,
+  Xray, Quantumult X; split/global/DNS/FakeIP/multi-node intents),
+  all nodes `example.com` placeholders. `benchmark/README.md`:
+  design, metrics, threats to validity (scorer=treatment named
+  first), reproduction and scale-up path including the
+  self-review and best-of-k control arms. `run_benchmark.py`:
+  zero-dependency scorer that re-derives any arm's numbers from
+  the recorded configs.
+- Pilot (`benchmark/pilot-results.md`): 8 stratified tasks, two
+  models, raw configs and per-task metadata recorded under
+  `benchmark/pilot/`. Pilot scale only — directional signal, not
+  a headline effect size.
+
 ## [0.91.0] - 2026-12-25
 
 ### Fixed: verdicts no longer depend on the Python version

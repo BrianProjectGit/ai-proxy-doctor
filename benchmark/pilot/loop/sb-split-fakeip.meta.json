@@ -1,0 +1,10 @@
+{
+  "model": "gemini-helium",
+  "thinking_level": "medium",
+  "rounds": 1,
+  "seconds": 304.9,
+  "errors_by_round": [
+    1,
+    0
+  ]
+}
