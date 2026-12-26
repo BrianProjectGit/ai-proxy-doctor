@@ -137,3 +137,39 @@ are the scale-up path in `README.md`, in that order.
 4. Tasks not run: the 4 remaining corpus tasks (multi-node /
    balancer / ads intents) are the harder ones; including them
    would likely lower the bare rate.
+
+## Kernel secondary scoring (2026-12-26, doctor v0.92.0)
+
+The recorded pilot configs were re-scored with each core's own
+validator (`run_benchmark.py --kernel`, sing-box 1.14.10
+`check`, mihomo 1.19.35 `-t`, Xray 26.11.9 `run -test`, geo
+assets seeded locally; Quantumult X has no standalone
+validator, so its 2 tasks per arm are unavailable and excluded
+from the denominator):
+
+| arm | doctor pass (v0.91.0, as run) | kernel pass (of 6 scored) |
+|---|---|---|
+| bare | 4/8 | 4/6 (mihomo 2/2, Xray 2/2, sing-box 0/2) |
+| loop | 8/8 | 4/6 (mihomo 2/2, Xray 2/2, sing-box 0/2) |
+
+The disagreement is the finding: both sing-box loop configs
+passed the v0.91.0 doctor with zero errors yet the 1.14 kernel
+refuses them -- legacy DNS server format (`address` without
+`type`) and the legacy `dns.fakeip` block, removed in
+sing-box 1.14. The doctor rated the first info-only and did
+not report the second. That gap is fixed in v0.92.0
+(`dns/legacy-server-format-removed`,
+`dns/legacy-fakeip-options-removed`, kernel-measured);
+re-scoring the same recorded configs under the v0.92.0 doctor
+gives loop 6/8 with doctor-pass/kernel-fail down from 2 to 0
+-- the loop would now be told to repair the sing-box configs
+instead of stopping. One bare config shows the reverse
+disagreement (`xr-global-dns`: doctor error, kernel pass --
+an intent/grammar check the kernel loads lazily).
+
+So at pilot scale the honest claim narrows: the loop repaired
+every doctor-visible failure, but on sing-box it converged to
+configs the current kernel will not start, because the
+doctor's model had a hole exactly where stale training data
+lands. Kernel secondary scoring is what makes that visible;
+it stays part of every future run.

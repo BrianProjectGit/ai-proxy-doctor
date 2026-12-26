@@ -1503,9 +1503,59 @@ DEFS += [
          "Use the modern format: type + server.",
          "改用新格式：type + server。",
          '"type": "https", "server": "1.1.1.1"', severity="warn"),
-    deprecated("dns/legacy-address-format", "legacy DNS address format",
-               "the modern type + server format", "新格式 type + server",
-               '"type": "https", "server": "1.1.1.1"', severity="info"),
+    raw("dns/legacy-address-format", "info",
+        "legacy DNS address format is deprecated",
+        "旧式 DNS 地址格式已过时",
+        "This DNS server uses the legacy address format. It was "
+        "deprecated in sing-box 1.12 and removed in 1.14, so current "
+        "sing-box refuses to start with it (see "
+        "dns/legacy-server-format-removed, which carries the error; "
+        "this info code is retained for compatibility).",
+        "这个 DNS 服务器用的是旧式 address 格式。它在 sing-box 1.12 "
+        "已过时、1.14 已删除，新版 sing-box 会拒绝启动（错误由 "
+        "dns/legacy-server-format-removed 报告；这个 info 代码为兼容"
+        "而保留）。",
+        "Use the modern type + server format instead (see Example).",
+        "改用新格式 type + server，看示例。",
+        '"type": "https", "server": "1.1.1.1"'),
+    note("dns/legacy-server-format-removed",
+         "Legacy DNS server format was removed in sing-box 1.14",
+         "旧式 DNS 服务器格式已在 sing-box 1.14 删除",
+         "This DNS server has no type, so it uses the legacy "
+         "address format. That format was deprecated in sing-box "
+         "1.12 and removed in 1.14: current sing-box refuses to "
+         "start with this config at all (kernel-measured on "
+         "1.14.10, including empty/missing address).",
+         "这个 DNS 服务器没有写 type，用的是旧式 address 格式。"
+         "该格式在 sing-box 1.12 已过时、1.14 已删除：新版 "
+         "sing-box 会直接拒绝启动（已在 1.14.10 内核实测，"
+         "address 为空或缺失也一样）。",
+         "Rewrite it in the modern format: type (https/tls/udp/"
+         "local/fakeip/...) plus server where the type needs one "
+         "(see Example).",
+         "改写成新格式：type（https/tls/udp/local/fakeip 等），"
+         "需要地址的类型再加 server，看示例。",
+         '{ "tag": "dns-remote", "type": "https", '
+         '"server": "1.1.1.1" }', severity="error"),
+    note("dns/legacy-fakeip-options-removed",
+         "Legacy dns.fakeip options were removed in sing-box 1.14",
+         "旧式 dns.fakeip 选项已在 sing-box 1.14 删除",
+         "The dns.fakeip options block was deprecated in sing-box "
+         "1.12 and removed in 1.14: current sing-box refuses to "
+         "start while it is present, even empty or disabled "
+         "(kernel-measured on 1.14.10). FakeIP ranges now live "
+         "on a DNS server of type fakeip.",
+         "dns.fakeip 选项块在 sing-box 1.12 已过时、1.14 已删除："
+         "只要它还在，哪怕为空或已禁用，新版 sing-box 都会拒绝"
+         "启动（已在 1.14.10 内核实测）。FakeIP 范围现在写在 "
+         "type 为 fakeip 的 DNS 服务器上。",
+         "Delete the dns.fakeip block and add a fakeip DNS server "
+         "carrying the ranges (see Example).",
+         "删掉 dns.fakeip 块，改加一个 type 为 fakeip 的 DNS "
+         "服务器并把范围写在它上面，看示例。",
+         '{ "tag": "fakeip", "type": "fakeip", '
+         '"inet4_range": "198.18.0.0/15", '
+         '"inet6_range": "2001:2::/48" }', severity="error"),
     conflict("dns/type-and-address", "type", "legacy address",
              '"type": "https", "server": "1.1.1.1"'),
     note("fakeip/range-too-small", "FakeIP range is tiny",

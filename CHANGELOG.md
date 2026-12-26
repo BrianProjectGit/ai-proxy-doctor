@@ -5,7 +5,59 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.92.0] - 2026-12-26
+
+### Fixed: legacy sing-box DNS formats are errors, not info
+### (found by benchmark kernel secondary scoring, kernel-measured)
+
+- The benchmark's new kernel secondary scorer (below) re-scored
+  the pilot configs with each core's own validator and caught a
+  real gap: both sing-box loop configs passed the doctor with
+  zero errors under v0.91.0, yet sing-box 1.14.10 `check`
+  refuses them. The legacy DNS server format (`address`
+  without `type`) and the legacy `dns.fakeip` options block
+  were deprecated in sing-box 1.12 and removed in 1.14; the
+  doctor rated the first info-only and did not report the
+  second at all.
+- Every variant was probed on the official 1.14.10 binary
+  before encoding: a DNS server with no type (missing/null/"")
+  refuses for every address shape, including empty/missing/
+  null address; `dns.fakeip` present in any shape (object,
+  `{}`, disabled, null, string, list) refuses; a typed server
+  carrying `address` is an unknown field (`""`/null/false
+  refuse, `[]`/`{}` are elided by the decoder and load);
+  modern typed servers and the `type: fakeip` server load.
+- New error codes `dns/legacy-server-format-removed` and
+  `dns/legacy-fakeip-options-removed` (registry 3,482 ->
+  3,484); `address` joins the DNS server wrong-type field set
+  (`dns/server-field-wrong-type`). The published
+  `dns/legacy-address-format` info and
+  `dns/type-and-address` warn codes keep their frozen
+  severities and still fire alongside, per the stability
+  policy (severity changes wait for a major version).
+  Re-scoring the pilot under v0.92.0, the doctor now agrees
+  with the kernel on both sing-box tasks (doctor-pass/
+  kernel-fail 2 -> 0 in the loop arm).
+
+### Added: benchmark kernel secondary scoring
+
+- `benchmark/run_benchmark.py --kernel CORE=PATH` (repeatable,
+  sing-box/mihomo/xray) re-scores recorded configs with each
+  core's own validator (`sing-box check`, `mihomo -t`,
+  `xray run -test`), breaking the scorer-is-the-treatment
+  circle. Results are pass/fail/unavailable/timeout;
+  unavailable (no kernel for that core, e.g. Quantumult X, or
+  a missing binary) is never a pass and never enters the
+  kernel pass-rate denominator. `--kernel-asset-dir` seeds
+  geo assets into a temporary mihomo home / xray asset dir so
+  scoring needs no downloads. Doctor/kernel disagreement
+  counts are reported per arm.
+- Pilot secondary results (sing-box 1.14.10, mihomo 1.19.35,
+  Xray 26.11.9; Quantumult X unavailable): kernel pass
+  bare 4/6 scored, loop 4/6 scored -- the loop's doctor gain
+  did not yet translate into kernel gain on sing-box, which
+  is exactly the gap the fix above closes. Details in
+  `benchmark/pilot-results.md`. 1,420 tests (15 new).
 
 ### Added: agent pass-rate benchmark (design, corpus, scorer, pilot)
 

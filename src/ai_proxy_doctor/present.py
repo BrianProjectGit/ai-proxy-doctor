@@ -2681,6 +2681,8 @@ SEVERITIES: dict[str, str] = {
     "dns/independent-cache-misplaced": "info",
     "dns/legacy-address-format": "info",
     "dns/legacy-address-scheme-unknown": "warn",
+    "dns/legacy-fakeip-options-removed": "error",
+    "dns/legacy-server-format-removed": "error",
     "dns/local-resolver": "info",
     "dns/match-response-without-evaluate": "error",
     "dns/no-final": "info",

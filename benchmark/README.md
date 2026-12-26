@@ -85,6 +85,30 @@ python3 benchmark/run_benchmark.py \
 
 Missing or unparseable configs count as failures, never as skips.
 
+Kernel secondary scoring re-scores the same recorded configs
+with each core's own validator, an independent scorer:
+
+```bash
+python3 benchmark/run_benchmark.py \
+    --arm bare=benchmark/pilot/bare \
+    --arm loop=benchmark/pilot/loop \
+    --kernel sing-box=/path/to/sing-box \
+    --kernel mihomo=/path/to/mihomo \
+    --kernel xray=/path/to/xray \
+    --kernel-asset-dir /path/to/geo-assets
+```
+
+Results are pass/fail/unavailable/timeout per task. Unavailable
+(no kernel supplied for that core -- Quantumult X has no
+standalone validator -- or a missing binary) is never a pass
+and never enters the kernel pass-rate denominator;
+`--kernel-asset-dir` seeds geo assets (`country.mmdb`,
+`geoip.dat`, `geosite.dat`) so mihomo/xray scoring needs no
+downloads. Doctor/kernel disagreement counts
+(doctor-pass/kernel-fail and the reverse) are reported per
+arm: the first is a doctor gap, the second is usually a
+doctor intent check the kernel cannot see.
+
 ## Threats to validity
 
 Read these before quoting any number from here.
@@ -95,13 +119,15 @@ Read these before quoting any number from here.
    ground-truth correctness. Mitigations, in order of strength:
    (a) the doctor's checks are themselves tested against kernel
    behaviour and documented intent failures, so its model is not
-   arbitrary; (b) future runs should add the cores' own validators
-   (`sing-box check`, `mihomo -t`, `xray run -test`) as an
-   independent secondary scorer, plus a human intent review of a
-   sample; (c) warning counts are reported alongside pass so
+   arbitrary; (b) kernel secondary scoring now exists
+   (`--kernel`, see Scoring) and the pilot has been re-scored
+   with it -- it immediately caught doctor-pass/kernel-fail
+   configs (legacy sing-box DNS formats, fixed in v0.92.0);
+   a human intent review of a sample is still missing;
+   (c) warning counts are reported alongside pass so
    degenerate "delete everything that errors" repairs are visible.
-   Until (b) exists, claims must be phrased as "passes the doctor",
-   never "is correct".
+   Claims must still be phrased as "passes the doctor" /
+   "passes the kernel validator", never "is correct".
 2. **Task selection bias.** Twelve hand-written tasks, chosen by
    the tool's maintainers, skew toward intents the doctor checks
    deeply (DNS, FakeIP, split routing). Real user requests are
@@ -153,8 +179,9 @@ Read these before quoting any number from here.
 - **More tasks first, then more models.** n≥30 tasks per arm is
   the minimum for a pass-rate difference worth quoting; expand
   the corpus across cores/intents before adding models.
-- **Independent secondary scoring** (kernel validators + sampled
-  human intent review) to break the scorer=treatment circle.
+- **Independent secondary scoring**: kernel validators are
+  implemented (`--kernel`) and the pilot is re-scored; sampled
+  human intent review remains.
 - **Multiple seeds per task** to separate task difficulty from
   generation luck; report per-task pass fractions.
 - **A third arm**: bare with a generic "double-check your config

@@ -629,6 +629,13 @@ CASES.update({
                                        strategy="bogus"),
     "dns/legacy-address-scheme-unknown": SRV(address="bogus://1.1.1.1"),
     "dns/legacy-address-format": SRV(address="https://1.1.1.1/dns-query"),
+    "dns/legacy-server-format-removed": SRV(
+        address="https://1.1.1.1/dns-query"),
+    "dns/legacy-fakeip-options-removed": {
+        "dns": {"servers": [{"type": "local", "tag": "d"}],
+                "final": "d",
+                "fakeip": {"enabled": True,
+                           "inet4_range": "198.18.0.0/15"}}},
     "dns/type-and-address": SRV(type="https", server="1.1.1.1",
                                 address="https://1.1.1.1/dns-query"),
     "fakeip/range-too-small": SRV(type="fakeip",

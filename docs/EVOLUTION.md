@@ -1,7 +1,22 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-25 v0.91.0 更新）：
-> 实际版本 v0.91.0，1,405 测试，注册表 3,482。v0.91.0 做
+> 状态（2026-12-26 v0.92.0 更新）：
+> 实际版本 v0.92.0，1,420 测试，注册表 3,484。v0.92.0 做
+> benchmark 内核二次评分（run_benchmark.py --kernel，各核心
+> 自己的验证器重评记录配置，unavailable 不入分母）+ 反馈
+> 闭环修复：二次评分第一次运行就抓到 doctor 放行、sing-box
+> 1.14 内核拒绝的配置——旧式 DNS 服务器格式（address 无
+> type）与旧式 dns.fakeip 块（1.12 过时、1.14 删除）此前
+> 只报 info/完全不报，现为新 error
+> dns/legacy-server-format-removed +
+> dns/legacy-fakeip-options-removed（1.14.10 内核逐变体
+> 实测：无 type 任何 address 形状、dns.fakeip 任何形状、
+> typed+address 未知字段，[]/{} 解码省略合法）；旧 info/
+> warn 码按稳定性冻结保留 severity 并继续发出。pilot 二次
+> 评分：内核 bare 4/6、loop 4/6（QX unavailable），
+> doctor-pass/kernel-fail loop 2->0（0.92 重评）。下一候选：
+> benchmark 扩容（n>=30、自检对照臂）、v1.0 文档完整性、
+> demand validation。v0.91.0 做
 > stdlib 确定性全扫：判定不再依赖 Python 版本（3.10-3.13，
 > 含 patch 级漂移实测：3fff::/20 分类、0.0.0.0/0 宽网段、
 > ::ffff: reserved、b64 excess padding/内嵌 padding、JSON

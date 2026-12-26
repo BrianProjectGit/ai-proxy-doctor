@@ -3814,6 +3814,10 @@ _DNS_SERVER_FIELD_TYPES = {
     "strategy": set(),
     "timeout": set(),
     "client_subnet": set(),
+    # Legacy `address` is an unknown field on every typed server
+    # (removed in sing-box 1.14; kernel-measured 1.14.10, incl.
+    # ""/null/false; []/{} elided by the decoder and load).
+    "address": set(),
 }
 for _dial_field in ("detour", "domain_resolver", "bind_interface",
                     "inet4_bind_address", "inet6_bind_address",
@@ -3838,6 +3842,13 @@ _QUERY_TYPES = {
 
 
 def _deep_dns(ctx, cfg, dns, servers, rules, S):
+    # Legacy dns.fakeip options: deprecated 1.12, removed 1.14.
+    # Kernel-measured (sing-box 1.14.10 check): presence in any
+    # shape -- object, {}, disabled, null, string, list -- is a
+    # decode refusal, so key presence alone fires.
+    if "fakeip" in dns:
+        _deep_add(ctx, "dns/legacy-fakeip-options-removed",
+                  "dns.fakeip")
     fakeip_v4 = fakeip_v6 = False
     for i, srv in enumerate(servers):
         p = f"dns.servers[{i}]"
@@ -3866,7 +3877,15 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
         if strat and str(strat) not in _STRATEGIES:
             _deep_add(ctx, "dns/server-strategy-unknown", f"{p}.strategy",
                       value=strat)
-        # legacy format: no type, address field
+        # Legacy format: no type (missing/null/"").  Deprecated
+        # in sing-box 1.12, removed in 1.14 -- kernel-measured
+        # (1.14.10 check) refusal for every address shape,
+        # including empty/missing/null address, so this fires on
+        # the missing type alone.  The older info/warn codes
+        # below keep their frozen severities alongside it.
+        if srv.get("type") is None or srv.get("type") == "":
+            _deep_add(ctx, "dns/legacy-server-format-removed", p,
+                      value=srv.get("address") or "")
         if not t and srv.get("address"):
             addr = str(srv["address"])
             scheme = addr.split("://", 1)[0].lower() if "://" in addr else ""
