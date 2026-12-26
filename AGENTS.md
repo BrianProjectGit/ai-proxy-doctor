@@ -124,7 +124,8 @@ cat config.json | ai-proxy-doctor --format agent -     # stdin
 ai-proxy-doctor config.json                            # human-readable (for the user)
 ai-proxy-doctor --format sarif config.json > results.sarif  # SARIF 2.1.0 (GitHub code scanning)
 ai-proxy-doctor --format github config.json            # GitHub Actions annotations
-# CI gate without installing: uses: BrianProjectGit/ai-proxy-doctor@main
+# CI gate without installing: uses: BrianProjectGit/ai-proxy-doctor@<full-commit-sha>
+#   (pin a SHA for reproducibility; @main tracks latest)
 #   with: {paths: "config.json", fail-on: warn}  # action.yml, see README
 ```
 

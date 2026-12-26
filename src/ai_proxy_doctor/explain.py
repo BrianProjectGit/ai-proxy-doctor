@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import secrets
 import sys
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,7 @@ def _port(value: Any) -> int | None:
     return port if 0 < port <= 65535 else None
 
 
-_FINGERPRINT_KEY = __import__("secrets").token_bytes(32)
+_FINGERPRINT_KEY = secrets.token_bytes(32)
 
 
 def _fingerprint(*secrets: Any) -> str:

@@ -1,7 +1,10 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-26 v0.92.0 更新）：
-> 实际版本 v0.92.0，1,420 测试，注册表 3,484。v0.92.0 做
+> 状态（2026-12-26 v0.93.0 更新）：
+> 实际版本 v0.93.0，1,434 测试，注册表 3,484。v0.93.0 为审计修复版
+> （helium xhigh + 2026-12-25 三方审计仍成立项）：trust 诚实包、
+> ci_formats bug 簇、self_validated_only、allow-breaking major 门。
+> v0.92.0 做
 > benchmark 内核二次评分（run_benchmark.py --kernel，各核心
 > 自己的验证器重评记录配置，unavailable 不入分母）+ 反馈
 > 闭环修复：二次评分第一次运行就抓到 doctor 放行、sing-box

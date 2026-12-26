@@ -74,7 +74,8 @@ MANIFEST = {
         "diff": {"network": False, "subprocess": False,
                  "writes": False},
         "guide": {"network": False, "subprocess": False,
-                  "writes": False},
+                  "writes": "only to the -o path the caller "
+                            "supplied"},
         "intent": {"network": False, "subprocess": False,
                    "writes": False},
         "mcp": {
@@ -117,9 +118,9 @@ MANIFEST = {
         "hash_algorithm": "sha256",
         "hashes_cover": "every src/ai_proxy_doctor/*.py file plus "
                         "pyproject.toml, action.yml, "
-                        "scripts/*.sh, scripts/*.py and "
-                        "agent-trust.json, keyed by repository "
-                        "path",
+                        "scripts/*.sh, scripts/*.py, "
+                        "agent-trust.json, AGENTS.md and "
+                        "SKILL.md, keyed by repository path",
         "verify_without_running": "sha256sum the listed files and "
                                   "compare with agent-trust-"
                                   "hashes.json from the same "
@@ -161,7 +162,7 @@ MANIFEST = {
         {"claim": "no eval/exec/compile/os.system/os.popen",
          "evidence": "tests/test_agent_trust.py::"
                      "test_no_dynamic_code_execution"},
-        {"claim": "dynamic imports are exactly the three "
+        {"claim": "dynamic imports are exactly the two "
                   "allowlisted sites in static_audit",
          "evidence": "tests/test_agent_trust.py::"
                      "test_dynamic_import_sites_are_exactly_the_"
@@ -172,6 +173,14 @@ MANIFEST = {
          "evidence": "tests/test_agent_trust.py::"
                      "test_write_call_sites_confined_to_atomic_"
                      "write"},
+        {"claim": "no entrypoint declares writes=false while "
+                  "static_audit.write_call_sites names it as an "
+                  "atomic-writer caller (guide -o included)",
+         "evidence": "tests/test_audit_fixes_v093.py::"
+                     "test_entrypoint_writes_consistent_with_"
+                     "write_call_sites",
+         "run": "python -m pytest "
+                "tests/test_audit_fixes_v093.py -q"},
         {"claim": "agent-trust-hashes.json matches the source "
                   "tree byte for byte",
          "evidence": "tests/test_agent_trust.py::"
@@ -215,8 +224,6 @@ MANIFEST = {
             "__init__.py: importlib.import_module over the fixed "
             "_LAZY allowlist of this package's own submodules "
             "(PEP 562 lazy public API)",
-            "explain.py: __import__('secrets') with a literal "
-            "argument (per-process fingerprint key)",
             "mcp_server.py: importlib.import_module over the "
             "fixed tuple ('others_fields', 'shadowsocks') of "
             "this package's own submodules",
@@ -234,7 +241,8 @@ MANIFEST = {
         "os_module": "os is used for path/environment reads; "
                      "os.system/os.popen are banned by test. "
                      "Environment reads: NO_COLOR/colour opt-out "
-                     "in cli.py, PATH/HOME pass-through and the "
+                     "and LC_ALL/LANG for --lang auto in cli.py, "
+                     "PATH/HOME pass-through and the "
                      "AI_PROXY_DOCTOR_ALLOW_LIVE opt-in in "
                      "live.py.",
         "write_call_sites": "All persistent filesystem "

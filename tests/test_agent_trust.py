@@ -212,12 +212,11 @@ def test_dynamic_import_sites_are_exactly_the_allowlist():
                 sites.add((path.name, "import_module"))
     assert sites == {
         ("__init__.py", "import_module"),
-        ("explain.py", "__import__('secrets')"),
         ("mcp_server.py", "import_module"),
     }, sites
     declared = " ".join(
         _manifest()["static_audit"]["dynamic_import_sites"])
-    for name in ("__init__.py", "explain.py", "mcp_server.py"):
+    for name in ("__init__.py", "mcp_server.py"):
         assert name in declared
 
 
@@ -296,6 +295,9 @@ def test_hashes_file_matches_source_tree():
     # v0.88.0: the executable surface beyond src/ is bound too
     expected.add("action.yml")
     expected.add("agent-trust.json")
+    # v0.93.0: agent instruction files are bound too
+    expected.add("AGENTS.md")
+    expected.add("SKILL.md")
     for p in (ROOT / "scripts").iterdir():
         if p.suffix in (".sh", ".py"):
             expected.add(f"scripts/{p.name}")

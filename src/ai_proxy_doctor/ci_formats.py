@@ -60,10 +60,16 @@ def _artifact_uri(source: str) -> str:
         return "stdin-config"
     path = source.replace("\\", "/")
     if os.path.isabs(source):
-        rel = os.path.relpath(source).replace("\\", "/")
+        try:
+            rel = os.path.relpath(source).replace("\\", "/")
+        except ValueError:
+            # Windows: source on a different drive than cwd.
+            rel = "../"
         path = rel if not rel.startswith("../") else \
             os.path.basename(source)
-    path = path.lstrip("./") or "config"
+    while path.startswith("./"):
+        path = path[2:]
+    path = path or "config"
     return quote(path, safe="/:@!$&'()*+,;=-._~")
 
 
@@ -344,14 +350,16 @@ def sarif_payload(source: str, findings: list[Finding],
         title, problem, fix, example = _localized(finding, lang)
         if finding.code not in rule_index:
             rule_index[finding.code] = len(rules)
-            help_text = fix or problem
-            if example:
-                help_text = f"{help_text}\n\n{example}"
+            # Rule descriptors describe the rule, never the first
+            # instance: instance problem/fix text (which may quote
+            # config values) lives only in result messages.
             rules.append({
                 "id": finding.code,
                 "shortDescription": {"text": title},
-                "fullDescription": {"text": problem or title},
-                "help": {"text": help_text},
+                "fullDescription": {"text": title},
+                "help": {"text": "See the result message for the "
+                                 "instance detail and fix; rule "
+                                 "documentation at helpUri."},
                 "helpUri": docs_url(finding.code),
                 "defaultConfiguration": {
                     "level": _LEVEL[finding.severity]},
@@ -391,6 +399,20 @@ def sarif_payload(source: str, findings: list[Finding],
         })
     invocation: dict = {"executionSuccessful": error is None}
     if error is not None:
+        if "ai-proxy-doctor/unreadable" not in rule_index:
+            rule_index["ai-proxy-doctor/unreadable"] = len(rules)
+            rules.append({
+                "id": "ai-proxy-doctor/unreadable",
+                "shortDescription": {
+                    "text": "Config could not be read"},
+                "fullDescription": {
+                    "text": "The config file was unreadable or "
+                            "not valid for its core format."},
+                "help": {"text": "Fix the file so it can be "
+                                 "read and parsed, then re-run."},
+                "defaultConfiguration": {"level": "error"},
+                "properties": {"tags": ["proxy-config"]},
+            })
         invocation["toolExecutionNotifications"] = [{
             "level": "error",
             "message": {"text": sanitize_text(error)},
@@ -407,7 +429,10 @@ def sarif_payload(source: str, findings: list[Finding],
                 "informationUri": _REPO_URL,
                 "rules": rules,
             }},
-            "automationDetails": {"id": f"ai-proxy-doctor/{uri}"},
+            "automationDetails": {
+                "id": "ai-proxy-doctor/" + uri + "#" +
+                      hashlib.sha256(
+                          source.encode("utf-8")).hexdigest()[:8]},
             "invocations": [invocation],
             "results": results,
         }],
@@ -452,6 +477,8 @@ def github_annotations(source: str, findings: list[Finding],
             message += f" (at {finding.path})"
         if fix:
             message += f" {_fix_label(lang)}: {fix}"
+        if finding.evidence_grade:
+            message += f" [evidence grade {finding.evidence_grade}]"
         props = (f"title={_escape_property(finding.code + ' ' + title)}")
         if uri:
             line = _locate(line_map, finding.path)

@@ -4143,7 +4143,9 @@ def generate_server_main(argv: list[str] | None = None) -> int:
                f"users={args.users} "
                f"score={score_findings(result.findings)}/100 "
                f"errors=0 warnings={counts[Severity.WARN]} "
-               f"info={counts[Severity.INFO]}")
+               f"info={counts[Severity.INFO]} "
+               f"self_validated_only="
+               f"{'false' if getattr(args, 'official_check', False) else 'true'}")
     if backup:
         summary += f" backup={backup}"
     if not args.output:
@@ -4485,7 +4487,9 @@ def generate_main(argv: list[str] | None = None) -> int:
                f"profile={args.profile} platform={args.platform} "
                f"nodes={len(nodes)} score={score_findings(findings)}/100 "
                f"errors=0 warnings={counts[Severity.WARN]} "
-               f"info={counts[Severity.INFO]}")
+               f"info={counts[Severity.INFO]} "
+               f"self_validated_only="
+               f"{'false' if getattr(args, 'official_check', False) else 'true'}")
     if not args.output:
         summary += " (config on stdout contains secrets)"
     if backup:

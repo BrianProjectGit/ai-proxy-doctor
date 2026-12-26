@@ -114,6 +114,8 @@ class TrustHashesCoverageTest(unittest.TestCase):
         expected.add("pyproject.toml")
         expected.add("action.yml")
         expected.add("agent-trust.json")
+        expected.add("AGENTS.md")
+        expected.add("SKILL.md")
         for p in (ROOT / "scripts").iterdir():
             if p.suffix in (".sh", ".py"):
                 expected.add(f"scripts/{p.name}")

@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.93.0] - 2026-12-26
+
+### Fixed: audit findings (helium xhigh 2026-12-26 + 2026-12-25 three-way audit)
+
+Same-day audit-fix release authorised by the maintainer.
+Every item below was re-verified against v0.92.0 before
+fixing, with a failing-then-passing regression test
+(`tests/test_audit_fixes_v093.py`, 14 tests). Registry
+unchanged (3,484 codes); no check code or severity changed.
+
+- **Trust manifest honesty pack.** `guide` declared
+  `writes: false` while `guide -o` writes through the atomic
+  writer (the manifest's own write_call_sites said so); it now
+  declares "only to the -o path the caller supplied", and a
+  test asserts no entrypoint claims `writes: false` while
+  named as an atomic-writer caller. `--lang auto` reads
+  `LC_ALL`/`LANG`; the `os_module` environment list now says
+  so. `explain.py` no longer uses `__import__('secrets')`
+  (normal import; dynamic-import allowlist is now exactly two
+  sites). `agent-trust-hashes.json` now also binds
+  `AGENTS.md` and `SKILL.md`.
+- **ci_formats bug cluster.** `_artifact_uri` stripped a
+  character set (`lstrip("./")`), mangling dotfile names;
+  Windows cross-drive `os.path.relpath` could raise
+  `ValueError`; SARIF rule descriptors copied the first
+  instance's problem/fix (instance text, possibly quoting
+  config values, in a global rule) -- descriptors are now
+  generic and instance detail stays in result messages; the
+  `ai-proxy-doctor/unreadable` associated rule is now defined
+  in `rules`; `automationDetails.id` carries a short source
+  hash so same-basename configs in different directories no
+  longer collide. GitHub annotations now carry the evidence
+  grade, matching SARIF.
+- **Generator honesty marker.** The generate summary line now
+  ends with `self_validated_only=true`, or `false` when
+  `--official-check` was requested, so consumers can tell a
+  self-check from official-binary validation mechanically.
+- **`--allow-breaking` major gate.** The registry-snapshot
+  script now refuses a breaking re-freeze unless the current
+  version's major exceeds the frozen-at major; the flag alone
+  no longer authorises it.
+- **Pin guidance.** AGENTS.md/llms.txt/SKILL.md Action
+  examples now show `@<full-commit-sha>` with the pin-SHA
+  note, matching the READMEs.
+
 ## [0.92.0] - 2026-12-26
 
 ### Fixed: legacy sing-box DNS formats are errors, not info

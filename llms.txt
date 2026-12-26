@@ -59,7 +59,8 @@ Exit codes: 0 pass, 1 errors found (warnings too with --strict),
 an "error" field). CI formats: --format sarif (SARIF 2.1.0, GitHub
 code scanning; stable ruleIds, code+path fingerprints) and
 --format github (escaped workflow-command annotations).
-GitHub Action: uses: BrianProjectGit/ai-proxy-doctor@main with
+GitHub Action: uses: BrianProjectGit/ai-proxy-doctor@<full-commit-sha>
+(pin a SHA for reproducibility; @main tracks latest) with
 paths/format/fail-on inputs (action.yml).
 
 ## For humans

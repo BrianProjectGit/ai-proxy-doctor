@@ -215,6 +215,23 @@ def update_snapshot(path: Path, new_codes: dict,
         diff = compare_registries(old["codes"], new_codes)
         if diff.breaking and not allow_breaking:
             raise BreakingChangeRefused(diff)
+        if diff.breaking and allow_breaking:
+            # The flag alone is not authorisation: a breaking
+            # re-freeze requires an actual major-version bump
+            # relative to the version the freeze began at.
+            def _major(v):
+                try:
+                    return int(str(v).split(".")[0])
+                except (ValueError, IndexError):
+                    raise SnapshotError(
+                        f"cannot parse major version from {v!r}")
+            if _major(version) <= _major(old["frozen_at_version"]):
+                raise SnapshotError(
+                    "refusing breaking registry update: "
+                    "--allow-breaking requires a major-version "
+                    f"bump (frozen at {old['frozen_at_version']}, "
+                    f"current version {version}); bump the major "
+                    "version first")
         frozen_at = version if diff.breaking \
             else old["frozen_at_version"]
     else:

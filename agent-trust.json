@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "tool": "ai-proxy-doctor",
-  "version": "0.92.0",
+  "version": "0.93.0",
   "purpose": "Deterministic verifier for AI-generated proxy core configs. The agent writes configs; this tool checks them and reports findings with stable codes.",
   "runtime_dependencies": [],
   "python": ">=3.10, standard library only",
@@ -43,7 +43,7 @@
     "guide": {
       "network": false,
       "subprocess": false,
-      "writes": false
+      "writes": "only to the -o path the caller supplied"
     },
     "intent": {
       "network": false,
@@ -74,7 +74,7 @@
     "pinning": "Fetch agent-trust.json, agent-trust-hashes.json and the source tree at the same full commit SHA (raw URLs or a checkout of that SHA); never audit a branch name and run a different tree. The manifest 'version' must equal the version in pyproject.toml at that commit.",
     "hashes_file": "agent-trust-hashes.json",
     "hash_algorithm": "sha256",
-    "hashes_cover": "every src/ai_proxy_doctor/*.py file plus pyproject.toml, action.yml, scripts/*.sh, scripts/*.py and agent-trust.json, keyed by repository path",
+    "hashes_cover": "every src/ai_proxy_doctor/*.py file plus pyproject.toml, action.yml, scripts/*.sh, scripts/*.py, agent-trust.json, AGENTS.md and SKILL.md, keyed by repository path",
     "verify_without_running": "sha256sum the listed files and compare with agent-trust-hashes.json from the same commit; any mismatch means the tree is not the one this manifest describes.",
     "self_reference_limit": "A manifest cannot contain the hash of the commit that contains it, so binding is by same-commit co-location plus the hash file; the commit SHA you pinned is the root of trust. 'ai-proxy-doctor trust --hashes' prints hashes computed from the installed package so an installed copy can be compared with the static file.",
     "hashes_enforced": "tests/test_agent_trust.py fails if agent-trust-hashes.json is stale relative to the source tree, so a release cannot ship code its hash file does not describe."
@@ -98,12 +98,17 @@
       "evidence": "tests/test_agent_trust.py::test_no_dynamic_code_execution"
     },
     {
-      "claim": "dynamic imports are exactly the three allowlisted sites in static_audit",
+      "claim": "dynamic imports are exactly the two allowlisted sites in static_audit",
       "evidence": "tests/test_agent_trust.py::test_dynamic_import_sites_are_exactly_the_allowlist"
     },
     {
       "claim": "file-writing call sites are confined to atomic_write.py, plus os.devnull in cli.py and generate.py's --official-check temp file",
       "evidence": "tests/test_agent_trust.py::test_write_call_sites_confined_to_atomic_write"
+    },
+    {
+      "claim": "no entrypoint declares writes=false while static_audit.write_call_sites names it as an atomic-writer caller (guide -o included)",
+      "evidence": "tests/test_audit_fixes_v093.py::test_entrypoint_writes_consistent_with_write_call_sites",
+      "run": "python -m pytest tests/test_audit_fixes_v093.py -q"
     },
     {
       "claim": "agent-trust-hashes.json matches the source tree byte for byte",
@@ -128,12 +133,11 @@
     "method": "AST scan of every src/ai_proxy_doctor/*.py file, executed by tests/test_agent_trust.py on every test run -- the conclusions below are re-derived, not hand-maintained prose.",
     "dynamic_import_sites": [
       "__init__.py: importlib.import_module over the fixed _LAZY allowlist of this package's own submodules (PEP 562 lazy public API)",
-      "explain.py: __import__('secrets') with a literal argument (per-process fingerprint key)",
       "mcp_server.py: importlib.import_module over the fixed tuple ('others_fields', 'shadowsocks') of this package's own submodules"
     ],
     "dynamic_import_rule": "No other importlib/__import__ call site may exist; the test enumerates call sites by AST and fails on any addition.",
     "urllib": "Only urllib.parse (pure string parsing) in community_checks.py/generate.py/live.py; urllib.request is never imported. Network I/O in generate.py/live.py uses http.client/socket/ssl directly and is declared per entrypoint above.",
-    "os_module": "os is used for path/environment reads; os.system/os.popen are banned by test. Environment reads: NO_COLOR/colour opt-out in cli.py, PATH/HOME pass-through and the AI_PROXY_DOCTOR_ALLOW_LIVE opt-in in live.py.",
+    "os_module": "os is used for path/environment reads; os.system/os.popen are banned by test. Environment reads: NO_COLOR/colour opt-out and LC_ALL/LANG for --lang auto in cli.py, PATH/HOME pass-through and the AI_PROXY_DOCTOR_ALLOW_LIVE opt-in in live.py.",
     "write_call_sites": "All persistent filesystem mutation goes through atomic_write.py (temp file + fsync + os.replace, .bak kept). The only other write-shaped calls are os.open(os.devnull, os.O_WRONLY) in cli.py and, in generate.py, a NamedTemporaryFile for the explicit --official-check opt-in, unlinked in a finally block. Callers of the atomic writer: fix.py (--fix=apply), generate.py (-o / --guide-output), clients.py (guide -o). check without --fix=apply never calls it.",
     "check_import_closure": "Importing ai_proxy_doctor.cli (the check entry) loads none of socket/ssl/http.client/urllib.request/subprocess and neither generate nor live; proven in a fresh interpreter by the test named in verification."
   },
