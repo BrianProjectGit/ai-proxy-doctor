@@ -4473,7 +4473,8 @@ for _row in FIELD_SPECS:
     _SPECS_BY_CTX.setdefault(_row[0], []).append(_row)
 
 _SECRET_FIELDS = {"password", "pass", "privateKey", "secretKey",
-                  "preSharedKey", "seed"}
+                  "preSharedKey", "seed", "publicKey", "shortId",
+                  "shortIds", "id", "user"}
 
 
 class _ExtraSink:

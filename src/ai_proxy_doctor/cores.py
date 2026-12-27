@@ -37,7 +37,7 @@ from .determinism import (decode_b64_strict, is_ascii_digits,
 from .domain_pattern_literal import domain_pattern_error
 from .regex_literal import regex_error
 from .checks import (Finding, Severity, _clean, _dicts, _enrich,
-                     _scalar_str, is_server_config)
+                     _scalar_str, is_server_config, redacted_value)
 from .mihomo_fields import (CHECK_DEFS, LISTENER_TYPES, PROXY_TYPES,
                             RULE_TYPES, SPECS, SS_CIPHERS,
                             SS_STREAM_CIPHERS, SSR_CIPHERS, TOP_LEVEL_KEYS)
@@ -1709,6 +1709,17 @@ _DEDICATED_FMT_FIELDS = frozenset({
 })
 
 
+_CREDENTIAL_FIELD_PARTS = ("password", "secret", "private", "uuid",
+                           "token", "psk", "preshared", "pre-shared",
+                           "passphrase", "public-key", "short-id",
+                           "authentication")
+
+
+def _is_credential_field(field: str) -> bool:
+    lowered = field.lower()
+    return any(part in lowered for part in _CREDENTIAL_FIELD_PARTS)
+
+
 def _check_spec(sink: _Sink, spec: Any, obj: dict, path: str) -> None:
     field = spec.field
     if field not in obj or obj.get(field) is None:
@@ -1749,8 +1760,11 @@ def _check_spec(sink: _Sink, spec: Any, obj: dict, path: str) -> None:
         else:
             allowed = {str(v).lower() for v in spec.enum}
             if str(value).lower() not in allowed:
+                shown = (redacted_value(value)
+                         if _is_credential_field(field)
+                         else repr(value))
                 _add(sink, spec.code("unknown"), path,
-                     f"Current value: {value!r}.")
+                     f"Current value: {shown}.")
     if spec.rng is not None and isinstance(value, int) \
             and not isinstance(value, bool):
         lo, hi = spec.rng
@@ -1764,8 +1778,11 @@ def _check_spec(sink: _Sink, spec: Any, obj: dict, path: str) -> None:
             if _is_anchor_ref(item):
                 continue
             if not _format_ok(spec.fmt, item):
+                shown = (redacted_value(item)
+                         if _is_credential_field(field)
+                         else repr(str(item)[:60]))
                 _add(sink, spec.code("invalid"), path,
-                     f"Current value: {str(item)[:60]!r}.")
+                     f"Current value: {shown}.")
                 break
 
 
@@ -2802,7 +2819,7 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                         or not re.fullmatch(r"[0-9A-Fa-f]+", sid):
                     _add(sink, "mihomo/proxy-reality-short-id-malformed",
                          f"{path}.reality-opts.short-id",
-                         f"{label} short-id {sid!r}.")
+                         f"{label} short-id {redacted_value(sid)}.")
             if proxy.get("tls") is not True:
                 _add(sink, "mihomo/proxy-reality-without-tls",
                      f"{path}.reality-opts", f"{label}.")
@@ -4741,7 +4758,8 @@ def _tuic_server(sink: _Sink, cfg: dict) -> None:
         for uuid_value, password in users.items():
             if not _valid_uuid(uuid_value):
                 sink.add(Severity.ERROR, "tuic/uuid-malformed",
-                         f"User key '{uuid_value}' is not a valid UUID.",
+                         f"User key {redacted_value(uuid_value)} "
+                         "is not a valid UUID.",
                          "users", "User keys must be UUIDs.")
             if _weak_secret(password):
                 sink.add(Severity.WARN, "tuic/password-weak",

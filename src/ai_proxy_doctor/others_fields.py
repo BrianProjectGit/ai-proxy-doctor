@@ -1223,7 +1223,13 @@ def _tuic_server_extra(e: _Emit, cfg: dict, idle: float | None) -> None:
         e("tuic/cert-key-same-path", "certificate")
     for label, val in (("certificate", cert), ("private_key", key)):
         if val and isinstance(val, str) and not val.startswith("/"):
-            e("tuic/cert-path-relative", label, f"{label}={val!r}.")
+            # Echo only path-shaped values; a PEM block or bare
+            # secret pasted here must not land in finding text.
+            shown = (repr(val) if ("/" in val or "." in val)
+                     and not any(c in val for c in " \t\r\n")
+                     and len(val) <= 200
+                     else f"<redacted, {len(val)} chars>")
+            e("tuic/cert-path-relative", label, f"{label}={shown}.")
     restful = cfg.get("restful_server") or _dict(cfg.get("restful")).get("listen") \
         or _dict(cfg.get("restful")).get("server")
     if restful:

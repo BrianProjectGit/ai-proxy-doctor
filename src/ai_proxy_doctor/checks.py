@@ -48,9 +48,23 @@ _CONTROL_RE = re.compile(
 _URL_CRED_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@ \t\n\r\f\v'\"]+@")
 _URL_QUERY_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^ \t\n\r\f\v'\"]*?)\?[^ \t\n\r\f\v'\"]*")
 _SECRET_KV_RE = re.compile(
-    r"(?i)\b(password|passwd|secret|token|private[_-]?key|"
-    r"preshared[_-]?key|uuid)([ \t\n\r\f\v]*[:=][ \t\n\r\f\v]*)[^ \t\n\r\f\v,;'\"]+")
+    r"(?i)([\"']?\b(?:password|passwd|secret|token|private[_-]?key|"
+    r"public[_-]?key|preshared[_-]?key|pre-shared-key|short[_-]?id|"
+    r"pubkey|shortid|uuid|psk)[\"']?[ \t\n\r\f\v]*[:=]"
+    r"[ \t\n\r\f\v]*[\"']?)[^ \t\n\r\f\v,;'\"]+")
+_PEM_RE = re.compile(
+    r"-----BEGIN [A-Z ]*-----(?s:.*?)(?:-----END [A-Z ]*-----|$)")
 _LONG_B64_RE = re.compile(r"\b[A-Za-z0-9+/_-]{43,}={0,2}\b")
+
+
+def redacted_value(value: Any) -> str:
+    """Placeholder for a credential-typed value in finding text.
+
+    The value itself never echoes -- an invalid-shaped credential
+    field is exactly where a swapped-field paste puts a real
+    secret -- but its length still helps the user spot truncation.
+    """
+    return f"<redacted, {len(str(value))} chars>"
 
 
 def sanitize_text(text: Any, *, limit: int = 1500,
@@ -68,11 +82,14 @@ def sanitize_text(text: Any, *, limit: int = 1500,
         if "://" in out:
             out = _URL_CRED_RE.sub(r"\1<redacted>@", out)
             out = _URL_QUERY_RE.sub(r"\1?<query redacted>", out)
+        if "-----BEGIN" in out:
+            out = _PEM_RE.sub("<PEM block redacted>", out)
         lowered = out.lower()
         if any(k in lowered for k in ("password", "passwd", "secret",
-                                       "token", "private", "preshared",
-                                       "uuid")):
-            out = _SECRET_KV_RE.sub(r"\1\2<redacted>", out)
+                                       "token", "private", "public",
+                                       "preshared", "pre-shared",
+                                       "short", "pubkey", "uuid", "psk")):
+            out = _SECRET_KV_RE.sub(r"\1<redacted>", out)
         if len(out) >= 43:
             out = _LONG_B64_RE.sub("<long value redacted>", out)
     if len(out) > limit:
@@ -3438,7 +3455,8 @@ def _deep_tls(ctx, tls, p, is_server, S):
             if not re.fullmatch(r"[0-9a-fA-F]{0,16}", str(sid)) \
                     or len(str(sid)) % 2:
                 _deep_add(ctx, "tls/reality-short-id-malformed",
-                          f"{p}.reality.short_id", value=sid)
+                          f"{p}.reality.short_id",
+                          value=redacted_value(sid))
         mtd = reality.get("max_time_difference")
         if mtd is not None and (_dur(mtd) is None or _dur(mtd) < 0):
             _deep_add(ctx, "tls/reality-max-time-difference-invalid",

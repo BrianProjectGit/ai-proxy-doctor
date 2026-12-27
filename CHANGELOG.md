@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.94.0] - 2026-12-27
+
+### Fixed: credential values no longer echo into finding text
+### (found by a 140-config canary sweep, F-24)
+
+- A canary sweep (140 configs x 2 canaries x 14 surfaces, plus
+  MCP) found invalid-shaped credential values echoed verbatim
+  into finding text -- exactly where a swapped-field paste puts
+  a real secret, and findings land in CI logs and agent
+  transcripts: mihomo vless/vmess/tuic `uuid`, WireGuard
+  `private-key`/`public-key` and reality `short-id`, sing-box
+  reality `short_id` (outbound and inbound, including the zh
+  rendering via params), Xray reality `publicKey`/`shortId`,
+  TUIC server user UUID keys, and TUIC `certificate`/
+  `private_key` given a PEM block or bare secret (echoed whole
+  as a "relative path"). All now render as
+  `<redacted, N chars>`; the length still exposes truncation.
+- `--fix` dry-run diff context lines leaked a quoted JSON
+  `"secret": "..."` (the key=value redactor required an
+  unquoted key) and Quantumult X `reality-base64-pubkey=` /
+  `reality-hex-shortid=` values. The central sanitizer now
+  handles quoted keys/values, public-key/short-id/pubkey/
+  shortid/psk keywords, and PEM blocks.
+- Redaction stays credential-scoped: non-credential typos
+  (cipher/method names, SNI, tags) are still quoted so the
+  user sees the mistake. Registry unchanged (3,484 codes);
+  no check code or severity changed. Regression tests:
+  `tests/test_canary_redaction.py` (8 tests, failed before).
+
 ## [0.93.0] - 2026-12-26
 
 ### Fixed: audit findings (helium xhigh 2026-12-26 + 2026-12-25 three-way audit)
