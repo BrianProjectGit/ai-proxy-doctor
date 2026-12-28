@@ -2798,17 +2798,20 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
             pub = reality.get("public-key")
             # Kernel-measured (mihomo 1.19.35, v0.73.0): raw
             # 43-char key in either alphabet; padding, mixed
-            # alphabets and surrounding whitespace refuse load.
+            # alphabets and surrounding whitespace refuse load
+            # ("invalid REALITY public key"), hence error
+            # severity since v0.95.0; same for short-id below
+            # ("invalid REALITY short id").
             from .key32_literal import parse_key32
             if isinstance(pub, str) and pub and not parse_key32(
                     pub, "raw-any"):
-                _add(sink, "mihomo/proxy-reality-public-key-malformed",
+                _add(sink, "mihomo/proxy-reality-public-key-invalid",
                      f"{path}.reality-opts.public-key", f"{label}.")
             short_id = reality.get("short-id")
             if isinstance(short_id, float):
                 # Unquoted hex like 12e34 parsed as a number; the
                 # original short-id text is lost. Quote it.
-                _add(sink, "mihomo/proxy-reality-short-id-malformed",
+                _add(sink, "mihomo/proxy-reality-short-id-invalid",
                      f"{path}.reality-opts.short-id",
                      f"{label} short-id parsed as a number; "
                      f"quote it in YAML.")
@@ -2817,7 +2820,7 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                 sid = str(short_id)
                 if len(sid) > 16 or len(sid) % 2 \
                         or not re.fullmatch(r"[0-9A-Fa-f]+", sid):
-                    _add(sink, "mihomo/proxy-reality-short-id-malformed",
+                    _add(sink, "mihomo/proxy-reality-short-id-invalid",
                          f"{path}.reality-opts.short-id",
                          f"{label} short-id {redacted_value(sid)}.")
             if proxy.get("tls") is not True:

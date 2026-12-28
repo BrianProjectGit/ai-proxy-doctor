@@ -80,7 +80,7 @@ class MihomoRealConfigRegressionTest(unittest.TestCase):
             "port": 443, "tls": True,
             "reality-opts": {"public-key": "A" * 43,
                              "short-id": 1.2e35}}]})
-        self.assertIn("mihomo/proxy-reality-short-id-malformed",
+        self.assertIn("mihomo/proxy-reality-short-id-invalid",
                       [f.code for f in findings])
 
     def test_nameserver_policy_and_sniff_keys_not_unknown(self):

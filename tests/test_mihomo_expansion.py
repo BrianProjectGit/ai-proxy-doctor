@@ -502,10 +502,10 @@ EXPLICIT_CASES = {
           **{"ws-opts": {"path": "no-slash"}})]),
     "mihomo/proxy-grpc-service-missing": cfg(proxies=[
         P(ptype="vless", uuid=UUID, network="grpc")]),
-    "mihomo/proxy-reality-public-key-malformed": cfg(proxies=[
+    "mihomo/proxy-reality-public-key-invalid": cfg(proxies=[
         P(ptype="vless", uuid=UUID, tls=True,
           **{"reality-opts": {"public-key": "short"}})]),
-    "mihomo/proxy-reality-short-id-malformed": cfg(proxies=[
+    "mihomo/proxy-reality-short-id-invalid": cfg(proxies=[
         P(ptype="vless", uuid=UUID, tls=True,
           **{"reality-opts": {"public-key": "A" * 43,
                               "short-id": "xyz"}})]),

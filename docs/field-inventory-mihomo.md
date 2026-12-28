@@ -1201,8 +1201,10 @@ warn instead of erroring (forward compatibility).
 | `mihomo/proxy-ws-opts-missing` | info | WebSocket transport without ws-opts |
 | `mihomo/proxy-ws-path-invalid` | warn | WebSocket path does not start with / |
 | `mihomo/proxy-grpc-service-missing` | warn | gRPC transport without service name |
-| `mihomo/proxy-reality-public-key-malformed` | warn | REALITY public-key looks malformed |
-| `mihomo/proxy-reality-short-id-malformed` | warn | REALITY short-id looks malformed |
+| `mihomo/proxy-reality-public-key-invalid` | error | REALITY public-key is invalid (mihomo rejects the config at load) |
+| `mihomo/proxy-reality-short-id-invalid` | error | REALITY short-id is invalid (mihomo rejects the config at load) |
+| `mihomo/proxy-reality-public-key-malformed` | warn | REALITY public-key looks malformed (deprecated, see mihomo/proxy-reality-public-key-invalid) |
+| `mihomo/proxy-reality-short-id-malformed` | warn | REALITY short-id looks malformed (deprecated, see mihomo/proxy-reality-short-id-invalid) |
 | `mihomo/proxy-reality-without-tls` | info | REALITY without tls: true |
 | `mihomo/proxy-ss-cipher-unknown` | warn | Unknown Shadowsocks cipher |
 | `mihomo/proxy-ss-cipher-none` | error | Shadowsocks cipher is none (no encryption) |

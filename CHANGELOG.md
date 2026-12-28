@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.95.0] - 2026-12-28
+
+### Fixed: malformed mihomo REALITY public-key / short-id is an
+### error (mihomo rejects the config at load, kernel-measured)
+
+- Kernel-measured with mihomo 1.19.35: a vless proxy whose
+  `reality-opts.public-key` is not the raw 43-character base64 /
+  base64url encoding of a 32-byte key (padded 44-char, 42-char
+  and 44-char shapes measured) fails to load with "invalid
+  REALITY public key"; a malformed `reality-opts.short-id`
+  (non-hex, odd length, more than 16 hex characters, or an
+  unquoted YAML float such as `12e34`) fails to load with
+  "invalid REALITY short id". Legal and silent: empty short-id,
+  uppercase hex, unquoted integer short-id, and a raw
+  43-character public key in either alphabet.
+- The doctor previously emitted only the warn codes
+  `mihomo/proxy-reality-public-key-malformed` and
+  `mihomo/proxy-reality-short-id-malformed`, so convert/generate
+  to mihomo could emit a config the kernel rejects while
+  reporting errors=0. The live checks now emit the new error
+  codes `mihomo/proxy-reality-public-key-invalid` and
+  `mihomo/proxy-reality-short-id-invalid` (same detection
+  predicates, which already matched kernel behaviour; values
+  are never echoed), so convert/generate to mihomo refuse such
+  nodes. This matches the existing sing-box / Xray severity.
+- The old warn codes are deprecated and no longer emitted.
+  Per docs/STABILITY.md, changing a published code's severity
+  is a major-version breaking change, so they are retained in
+  the registry at their published severity, marked deprecated
+  pointing at the new codes, and removed at the next major
+  version. Registry 3,484 -> 3,486 codes (additions only).
+  Regression tests: `tests/test_reality_mihomo_error.py`
+  (8 tests, failed before).
+
 ## [0.94.0] - 2026-12-27
 
 ### Fixed: credential values no longer echo into finding text

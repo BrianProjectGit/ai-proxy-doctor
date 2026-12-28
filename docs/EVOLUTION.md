@@ -1,7 +1,13 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-27 v0.94.0 更新）：
-> 实际版本 v0.94.0，1,442 测试，注册表 3,484。v0.94.0 做
+> 状态（2026-12-28 v0.95.0 更新）：
+> 实际版本 v0.95.0，1,450 测试，注册表 3,486。v0.95.0 做
+> mihomo REALITY public-key/short-id 形状不合法改 error：
+> mihomo 1.19.35 内核实测两种形状都让 mihomo 加载时拒绝
+> 整个配置，新增 error 码 proxy-reality-public-key-invalid /
+> proxy-reality-short-id-invalid 取代旧 warn 码（旧码弃用、
+> 按稳定性冻结保留 severity、major 时移除），convert/
+> generate 到 mihomo 拒绝这类节点。v0.94.0 做
 > canary 凭据回显修复（F-24）：140 配置 x 14 输出面扫描发现
 > 形状不合法的凭据值（mihomo uuid/WG 密钥/reality short-id、
 > sing-box reality short_id、Xray reality publicKey/shortId、
@@ -9,8 +15,7 @@
 > --fix diff 漏带引号 JSON secret 与 QX reality 字段；全部改
 > `<redacted, N chars>`，非凭据拼写（cipher 等）仍引用。
 > 扫描另发现 convert/generate 向 mihomo 透传形状不合法的
-> reality public-key/short-id（mihomo 侧无 public-key 格式
-> error、short-id 仅 warn）——记为下一候选。v0.93.0 为审计修复版
+> reality public-key/short-id——已由 v0.95.0 闭合（见上）。v0.93.0 为审计修复版
 > （helium xhigh + 2026-12-25 三方审计仍成立项）：trust 诚实包、
 > ci_formats bug 簇、self_validated_only、allow-breaking major 门。
 > v0.92.0 做

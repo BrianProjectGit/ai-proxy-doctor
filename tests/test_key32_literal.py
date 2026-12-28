@@ -232,11 +232,11 @@ class MihomoAuditTest(unittest.TestCase):
     def test_reality_key_raw_any_no_strip(self):
         for pub in (RAW_URL, RAW_STD):
             found = audit_mihomo(mh_reality(pub))
-            self.assertNotIn("mihomo/proxy-reality-public-key-malformed",
+            self.assertNotIn("mihomo/proxy-reality-public-key-invalid",
                              codes(found), pub)
         for pub in (PAD_URL, " " + RAW_URL):
             found = audit_mihomo(mh_reality(pub))
-            self.assertIn("mihomo/proxy-reality-public-key-malformed",
+            self.assertIn("mihomo/proxy-reality-public-key-invalid",
                           codes(found), pub)
 
     def test_wg_key_std_padded_no_strip(self):

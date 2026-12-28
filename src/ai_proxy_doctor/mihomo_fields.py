@@ -1861,18 +1861,22 @@ EXPLICIT_CHECKS += [
      "Add grpc-opts with grpc-service-name from your provider.",
      "{detail} network: grpc 需要 grpc-opts.grpc-service-name，和服务器一致。",
      "加上 grpc-opts，grpc-service-name 填服务商给你的。", "network: grpc\ngrpc-opts:\n  grpc-service-name: GunService"),
-    ("mihomo/proxy-reality-public-key-malformed", "warn", "REALITY public-key looks malformed",
-     "REALITY public-key 格式不对",
-     "{detail} A REALITY public key is 43 characters of base64url. A wrong key means the handshake always fails.",
-     "Copy public-key exactly from the server config.",
-     "{detail} REALITY 公钥是 43 字符的 base64url。钥匙不对握手永远失败。",
-     "从服务器配置原样复制 public-key。", ""),
-    ("mihomo/proxy-reality-short-id-malformed", "warn", "REALITY short-id looks malformed",
-     "REALITY short-id 格式不对",
-     "{detail} short-id is hex, even length, at most 16 characters (may be empty). Unquoted, a hex value like 12e34 parses as a YAML number and the text is lost.",
+    ("mihomo/proxy-reality-public-key-invalid", "error",
+     "REALITY public-key is invalid (mihomo rejects the config at load)",
+     "REALITY public-key 无效（mihomo 加载时拒绝该配置）",
+     "{detail} A REALITY public key is the raw 43-character base64 or base64url encoding of a 32-byte key, with no padding. Any other shape (padded 44 characters, wrong length, mixed alphabets, surrounding whitespace) makes mihomo reject the whole config at load with \"invalid REALITY public key\" (kernel-measured on mihomo 1.19.35); it is not merely a handshake failure.",
+     "Copy public-key exactly from the server config: 43 characters, no trailing = padding and no surrounding whitespace.",
+     "{detail} REALITY 公钥是 32 字节密钥的原始 43 字符 base64 或 base64url 编码，不带填充。其他任何形状（带填充的 44 字符、长度不对、两种字母表混用、首尾有空格）都会让 mihomo 在加载时以 \"invalid REALITY public key\" 拒绝整个配置（mihomo 1.19.35 内核实测），不只是握手失败。",
+     "从服务器配置原样复制 public-key：43 字符，不要带末尾的 = 填充，也不要带首尾空格。",
+     "reality-opts:\n  public-key: \"<43-char raw base64url key>\""),
+    ("mihomo/proxy-reality-short-id-invalid", "error",
+     "REALITY short-id is invalid (mihomo rejects the config at load)",
+     "REALITY short-id 无效（mihomo 加载时拒绝该配置）",
+     "{detail} short-id is hex, even length, at most 16 characters (may be empty). A non-hex value, odd length, more than 16 characters, or an unquoted value YAML parses as a number (like 12e34) makes mihomo reject the whole config at load with \"invalid REALITY short id\" (kernel-measured on mihomo 1.19.35); it is not merely a handshake failure.",
      "Copy short-id exactly from the server config, quoted: short-id: \"12e34\".",
-     "{detail} short-id 是十六进制、偶数长度、最多 16 字符（可以为空）。不加引号时，12e34 这类十六进制值会被 YAML 解析成数字，原文就丢了。",
-     "从服务器配置原样复制 short-id，并加引号：short-id: \"12e34\"。", ""),
+     "{detail} short-id 是十六进制、偶数长度、最多 16 字符（可以为空）。非十六进制、奇数长度、超过 16 字符，或不加引号被 YAML 解析成数字的值（如 12e34），都会让 mihomo 在加载时以 \"invalid REALITY short id\" 拒绝整个配置（mihomo 1.19.35 内核实测），不只是握手失败。",
+     "从服务器配置原样复制 short-id，并加引号：short-id: \"12e34\"。",
+     "reality-opts:\n  short-id: \"abcd1234\""),
     ("mihomo/proxy-sni-not-hostname", "warn",
      "Proxy SNI is not a hostname",
      "节点 SNI 不是主机名",
@@ -2790,6 +2794,60 @@ EXPLICIT_CHECKS += [
 ]
 
 
+# Deprecated codes (v0.95.0): retained in the registry at their
+# published severity per docs/STABILITY.md (changing a published
+# code's severity is a major-version breaking change), but no
+# longer emitted.  Kernel measurement (mihomo 1.19.35) showed the
+# malformed REALITY public-key / short-id shapes make mihomo
+# reject the whole config at load, so the live checks emit the
+# new error codes mihomo/proxy-reality-public-key-invalid and
+# mihomo/proxy-reality-short-id-invalid instead.  These entries
+# are removed at the next major version.  They live outside
+# EXPLICIT_CHECKS because that list is the set of live checks
+# each required to have a firing test case.
+DEPRECATED_CHECKS = [
+    ("mihomo/proxy-reality-public-key-malformed", "warn",
+     "REALITY public-key looks malformed (deprecated, see "
+     "mihomo/proxy-reality-public-key-invalid)",
+     "REALITY public-key 格式不对（已弃用，见 "
+     "mihomo/proxy-reality-public-key-invalid）",
+     "{detail} Deprecated since v0.95.0 and no longer emitted: "
+     "use mihomo/proxy-reality-public-key-invalid. A REALITY "
+     "public key is 43 characters of base64url; mihomo rejects "
+     "the whole config at load when it is not. This code is "
+     "retained at its published severity and removed at the "
+     "next major version.",
+     "Copy public-key exactly from the server config.",
+     "{detail} 自 v0.95.0 起已弃用、不再发出：请改用 "
+     "mihomo/proxy-reality-public-key-invalid。REALITY 公钥是 "
+     "43 字符的 base64url；不符合时 mihomo 在加载时拒绝整个"
+     "配置。本代码按已发布 severity 保留，下一个 major 版本"
+     "移除。",
+     "从服务器配置原样复制 public-key。", ""),
+    ("mihomo/proxy-reality-short-id-malformed", "warn",
+     "REALITY short-id looks malformed (deprecated, see "
+     "mihomo/proxy-reality-short-id-invalid)",
+     "REALITY short-id 格式不对（已弃用，见 "
+     "mihomo/proxy-reality-short-id-invalid）",
+     "{detail} Deprecated since v0.95.0 and no longer emitted: "
+     "use mihomo/proxy-reality-short-id-invalid. short-id is "
+     "hex, even length, at most 16 characters (may be empty); "
+     "mihomo rejects the whole config at load when it is not. "
+     "This code is retained at its published severity and "
+     "removed at the next major version.",
+     "Copy short-id exactly from the server config, quoted: "
+     "short-id: \"12e34\".",
+     "{detail} 自 v0.95.0 起已弃用、不再发出：请改用 "
+     "mihomo/proxy-reality-short-id-invalid。short-id 是十六"
+     "进制、偶数长度、最多 16 字符（可以为空）；不符合时 "
+     "mihomo 在加载时拒绝整个配置。本代码按已发布 severity "
+     "保留，下一个 major 版本移除。",
+     "从服务器配置原样复制 short-id，并加引号："
+     "short-id: \"12e34\"。",
+     ""),
+]
+
+
 def _build_registry() -> dict[str, dict]:
     defs: dict[str, dict] = {}
     for spec in SPECS:
@@ -2870,7 +2928,8 @@ def _build_registry() -> dict[str, dict]:
                 "example": example,
             }
     for (code, severity, title_en, title_zh, problem_en, fix_en,
-         problem_zh, fix_zh, example) in EXPLICIT_CHECKS:
+         problem_zh, fix_zh, example) in (
+            EXPLICIT_CHECKS + DEPRECATED_CHECKS):
         defs[code] = {
             "severity": severity,
             "title_en": title_en,

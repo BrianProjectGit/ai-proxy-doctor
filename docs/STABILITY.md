@@ -103,6 +103,17 @@ python3 scripts/update_registry_snapshot.py --check   # 只校验，不写文件
   major 版本（新冻结基线）；普通新增更新保留原
   `frozen_at_version`（记录冻结起始版本）。
 
+## 已知弃用（待 major 版本移除）
+
+- v0.95.0 起弃用、不再发出：
+  `mihomo/proxy-reality-public-key-malformed`（warn）与
+  `mihomo/proxy-reality-short-id-malformed`（warn）。
+  mihomo 1.19.35 内核实测两种形状都让 mihomo 加载时拒绝
+  整个配置，实时检查改发新 error 码
+  `mihomo/proxy-reality-public-key-invalid` 与
+  `mihomo/proxy-reality-short-id-invalid`；旧码按冻结政策
+  以已发布 severity 保留，下一个 major 版本移除。
+
 ## 已知破坏性变更
 
 - v0.16.0/v0.17.0：命令与包更名为 ai-proxy-doctor /
