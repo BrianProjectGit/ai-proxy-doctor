@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "tool": "ai-proxy-doctor",
-  "version": "0.95.0",
+  "version": "0.96.0",
   "purpose": "Deterministic verifier for AI-generated proxy core configs. The agent writes configs; this tool checks them and reports findings with stable codes.",
   "runtime_dependencies": [],
   "python": ">=3.10, standard library only",
@@ -137,8 +137,8 @@
     ],
     "dynamic_import_rule": "No other importlib/__import__ call site may exist; the test enumerates call sites by AST and fails on any addition.",
     "urllib": "Only urllib.parse (pure string parsing) in community_checks.py/generate.py/live.py; urllib.request is never imported. Network I/O in generate.py/live.py uses http.client/socket/ssl directly and is declared per entrypoint above.",
-    "os_module": "os is used for path/environment reads; os.system/os.popen are banned by test. Environment reads: NO_COLOR/colour opt-out and LC_ALL/LANG for --lang auto in cli.py, PATH/HOME pass-through and the AI_PROXY_DOCTOR_ALLOW_LIVE opt-in in live.py.",
-    "write_call_sites": "All persistent filesystem mutation goes through atomic_write.py (temp file + fsync + os.replace, .bak kept). The only other write-shaped calls are os.open(os.devnull, os.O_WRONLY) in cli.py and, in generate.py, a NamedTemporaryFile for the explicit --official-check opt-in, unlinked in a finally block. Callers of the atomic writer: fix.py (--fix=apply), generate.py (-o / --guide-output), clients.py (guide -o). check without --fix=apply never calls it.",
+    "os_module": "os is used for path/environment reads; os.system/os.popen are banned by test. Environment reads: NO_COLOR/colour opt-out and LC_ALL/LANG (OS locale name fallback) for --lang auto in cli.py, PATH/HOME/SystemRoot/TEMP/TMP/USERPROFILE pass-through to the core-binary subprocess and the AI_PROXY_DOCTOR_ALLOW_LIVE opt-in in live.py.",
+    "write_call_sites": "All persistent filesystem mutation goes through atomic_write.py (temp file + fsync + os.replace, .bak kept). The only other write-shaped calls are os.open(os.devnull, os.O_WRONLY) in cli.py and, in generate.py, an mkstemp temp file for the explicit --official-check opt-in, unlinked in a finally block. Callers of the atomic writer: fix.py (--fix=apply), generate.py (-o / --guide-output), clients.py (guide -o). check without --fix=apply never calls it.",
     "check_import_closure": "Importing ai_proxy_doctor.cli (the check entry) loads none of socket/ssl/http.client/urllib.request/subprocess and neither generate nor live; proven in a fresh interpreter by the test named in verification."
   },
   "sandbox_first_run": {

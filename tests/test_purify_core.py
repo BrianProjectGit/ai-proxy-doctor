@@ -70,7 +70,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
 
     def test_expected_match_writes(self):
         target = self.root / "config.json"
-        target.write_text("old\n")
+        target.write_bytes(b"old\n")  # write_text would add CRLF on Windows
         backup = atomic_write_bytes(target, b"new\n", expected=b"old\n")
         self.assertEqual(target.read_text(), "new\n")
         self.assertEqual(backup.read_text(), "old\n")
@@ -192,6 +192,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
         self.assertEqual((backup.stat().st_uid, backup.stat().st_gid),
                          (before.st_uid, before.st_gid))
 
+    @unittest.skipUnless(POSIX, "directory fsync is POSIX")
     def test_directory_fsynced_after_rename(self):
         target = self.root / "config.json"
         target.write_text("old\n")
@@ -228,7 +229,7 @@ class ApplyFixRaceTest(unittest.TestCase):
         self.assertTrue(result.changed)
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text(bad + "\n")  # changed since read
+            target.write_bytes((bad + "\n").encode())  # changed since read
             with self.assertRaises(OSError):
                 apply_fix(target, result)
             self.assertEqual(target.read_text(), bad + "\n")

@@ -217,6 +217,12 @@ class StaticScanTest(unittest.TestCase):
                 else:
                     continue
                 for name in names:
+                    # Sole exception: cli.resolve_lang reads the OS
+                    # locale name for --lang auto presentation
+                    # language only (Windows sets no LANG); no
+                    # verdict depends on it.  See DETERMINISM.md.
+                    if path.name == "cli.py" and name == "locale":
+                        continue
                     self.assertNotIn(
                         name, {"locale", "datetime", "calendar"},
                         f"{path.name} imports {name}: verdicts must "

@@ -581,8 +581,10 @@ class CliFixTest(unittest.TestCase):
         self.assertEqual(code, 0, out)  # all errors fixed
         backup = Path(str(path) + ".bak")
         self.assertEqual(backup.read_text(), SINGBOX_BAD)
-        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+        if os.name == "posix":  # no mode bits on Windows
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        if os.name == "posix":  # no mode bits on Windows
+            self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
         self.assertIn('"final": "proxy"', path.read_text())
         # Second apply: nothing to do, no new backup, exit 0.
         code, out, _ = run("check", "--fix=apply", str(path))
@@ -607,7 +609,10 @@ class CliFixTest(unittest.TestCase):
     def test_apply_through_symlink_keeps_symlink(self):
         target = self.write("real.json", SINGBOX_BAD)
         link = self.dir / "link.json"
-        link.symlink_to(target)
+        try:
+            link.symlink_to(target)
+        except OSError:
+            self.skipTest("symlink creation not permitted here")
         code, _out, _ = run("check", "--fix=apply", str(link))
         self.assertEqual(code, 0)
         self.assertTrue(link.is_symlink())

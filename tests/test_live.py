@@ -29,6 +29,17 @@ from ai_proxy_doctor.live import (
     redact_output, run_live,
 )
 
+# A drive-relative "/usr/bin/..." is not absolute on Windows, so
+# the binary trust check (correctly) refuses it there; fixtures
+# must hand it a platform-shaped absolute path.
+BIN_DIR = (r"C:\Program Files\ai-proxy-doctor-test"
+           if os.name == "nt" else "/usr/bin")
+
+
+def bin_path(name):
+    return BIN_DIR + os.sep + name
+
+
 SINGBOX = {
     "dns": {"servers": [
         {"tag": "remote", "type": "https", "server": "1.1.1.1",
@@ -280,11 +291,11 @@ class BinaryCheckTest(unittest.TestCase):
             with self.subTest(core=core):
                 report, fake = self.run_binary(
                     core=core, config=cfg,
-                    which=lambda name, a=argv: "/usr/bin/" + a[0]
+                    which=lambda name, a=argv: bin_path(a[0])
                     if name == a[0] else None)
                 self.assertIn("live/binary-ok", codes(report, "binary"))
                 run_argv = list(fake.called("run")[0][1])
-                self.assertEqual(run_argv[0], "/usr/bin/" + argv[0])
+                self.assertEqual(run_argv[0], bin_path(argv[0]))
                 self.assertEqual(run_argv[1:], argv[1:])
 
     def test_invalid_redacts_secrets(self):
@@ -294,7 +305,7 @@ class BinaryCheckTest(unittest.TestCase):
                 stderr="bad uuid 00000000-0000-4000-8000-000000000000 "
                        "password=hunter2secret")
         report, _ = self.run_binary(
-            which=lambda name: "/usr/bin/sing-box", run=bad_run)
+            which=lambda name: bin_path("sing-box"), run=bad_run)
         self.assertIn("live/binary-invalid", codes(report, "binary"))
         blob = json.dumps(report.to_dict())
         self.assertNotIn("hunter2secret", blob)
@@ -304,7 +315,7 @@ class BinaryCheckTest(unittest.TestCase):
     def test_timeout_is_finding(self):
         def slow(argv, **kwargs):
             raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
-        report, _ = self.run_binary(which=lambda n: "/usr/bin/sing-box",
+        report, _ = self.run_binary(which=lambda n: bin_path("sing-box"),
                                     run=slow)
         self.assertIn("live/binary-timeout", codes(report, "binary"))
 
@@ -315,13 +326,13 @@ class BinaryCheckTest(unittest.TestCase):
                                            "server_port": 8388})):
             with self.subTest(core=core):
                 report, fake = self.run_binary(
-                    core=core, config=cfg, which=lambda n: "/usr/bin/" + n)
+                    core=core, config=cfg, which=lambda n: bin_path(n))
                 self.assertIn("live/binary-unsupported",
                               codes(report, "binary"))
                 self.assertEqual(fake.called("run"), [])
 
     def test_stdin_skips_binary(self):
-        fake = FakeDeps(which=lambda n: "/usr/bin/sing-box")
+        fake = FakeDeps(which=lambda n: bin_path("sing-box"))
         plan = build_plan(SINGBOX, "sing-box", "-", None, LiveOptions(),
                           fake.deps)
         report = run_live(plan, fake.deps)
@@ -335,14 +346,18 @@ class BinaryCheckTest(unittest.TestCase):
                 stderr="")
         report, _ = self.run_binary(
             core="wireguard", config={"Peer": []},
-            which=lambda n: "/usr/bin/wg-quick", run=wg_run)
+            which=lambda n: bin_path("wg-quick"), run=wg_run)
         self.assertNotIn("SECRETKEY", json.dumps(report.to_dict()))
 
     def test_real_fake_script_present_and_timeout(self):
         with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "sing-box"
-            script.write_text("#!/bin/sh\necho ok\nexit 0\n")
-            script.chmod(0o755)
+            if os.name == "nt":
+                script = Path(tmp) / "sing-box.bat"
+                script.write_text("@echo ok\r\n@exit /b 0\r\n")
+            else:
+                script = Path(tmp) / "sing-box"
+                script.write_text("#!/bin/sh\necho ok\nexit 0\n")
+                script.chmod(0o755)
             cfg = Path(tmp) / "config.json"
             cfg.write_text(json.dumps(SINGBOX))
             out, err = io.StringIO(), io.StringIO()
@@ -355,8 +370,12 @@ class BinaryCheckTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("live/binary-ok", out.getvalue())
 
-            script.write_text("#!/bin/sh\nsleep 5\n")
-            script.chmod(0o755)
+            if os.name == "nt":
+                script.write_text(
+                    "@ping -n 6 127.0.0.1 >nul\r\n")
+            else:
+                script.write_text("#!/bin/sh\nsleep 5\n")
+                script.chmod(0o755)
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
                 code = live_main(

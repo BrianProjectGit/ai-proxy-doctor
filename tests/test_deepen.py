@@ -304,8 +304,9 @@ class ConvertCliTest(unittest.TestCase):
                 ["convert", source, "--to", "mihomo", "-o", target])
             self.assertEqual(code, 0)
             self.assertEqual(out, "")
-            self.assertEqual(stat.S_IMODE(os.stat(target).st_mode),
-                             0o600)
+            if os.name == "posix":  # mode bits do not exist on Windows
+                self.assertEqual(stat.S_IMODE(os.stat(target).st_mode),
+                                 0o600)
 
     def test_convert_cli_failures(self):
         hy2 = {"outbounds": [{

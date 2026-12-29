@@ -270,7 +270,7 @@ class SeverityConsistencyTest(unittest.TestCase):
         from ai_proxy_doctor.present import SEVERITIES
         found = {}
         for path in (ROOT / "src" / "ai_proxy_doctor").glob("*.py"):
-            tree = ast.parse(path.read_text())
+            tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
                     continue

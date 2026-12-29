@@ -51,7 +51,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from .atomic_write import atomic_write_text, write_guide_text
+from .atomic_write import (atomic_write_text, same_path,
+                           write_guide_text)
 from .checks import Finding, Severity, audit_config, score_findings
 from .determinism import (decode_b64_tolerant, is_ascii_digits,
                           loads_strict_json)
@@ -4076,8 +4077,7 @@ def generate_server_main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
     if args.client_output and args.output and \
-            Path(args.client_output).resolve() == \
-            Path(args.output).resolve():
+            same_path(args.client_output, args.output):
         print("ai-proxy-doctor generate-server: --client-output and -o "
               "must be different files", file=sys.stderr)
         return 2
@@ -4300,6 +4300,28 @@ def _write_output(path: str, text: str) -> str | None:
     return str(backup) if backup is not None else None
 
 
+def _write_official_check_temp(text: str) -> str:
+    """Write generated config to a temp file for official checks.
+
+    Bytes, not text mode: locale encoding/CRLF translation on
+    Windows would make the core validate different bytes than
+    were generated (and a write failure must not leak the
+    secret-bearing temp file).
+    """
+    import tempfile
+    fd, tmp_path = tempfile.mkstemp(suffix=".conf")
+    try:
+        with os.fdopen(fd, "wb") as tmp:
+            tmp.write(text.encode("utf-8"))
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    return tmp_path
+
+
 def generate_main(argv: list[str] | None = None) -> int:
     args = build_generate_parser().parse_args(argv)
     flag_mode = (args.intent_use is not None
@@ -4340,7 +4362,7 @@ def generate_main(argv: list[str] | None = None) -> int:
             if doc_mode:
                 if args.intent_file:
                     raw = Path(args.intent_file).read_text(
-                        encoding="utf-8")
+                        encoding="utf-8-sig")
                 else:
                     raw = args.intent_json
                 explicit = loads_strict_json(raw)
@@ -4496,12 +4518,8 @@ def generate_main(argv: list[str] | None = None) -> int:
         summary += f" backup={backup}"
     print(summary, file=sys.stderr)
     if args.official_check:
-        import tempfile
         from .live import official_binary_validation
-        with tempfile.NamedTemporaryFile(
-                "w", suffix=".conf", delete=False) as tmp:
-            tmp.write(text)
-            tmp_path = tmp.name
+        tmp_path = _write_official_check_temp(text)
         try:
             status, detail = official_binary_validation(
                 args.core, tmp_path, binary=args.core_binary)

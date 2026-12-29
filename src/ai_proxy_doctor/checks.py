@@ -25,8 +25,9 @@ from enum import Enum
 from typing import Any, Iterable
 
 from .cidr_literal import is_mapped, parse_prefix_literal
-from .determinism import (is_ascii_digits, is_link_local_ip,
-                          is_loopback_ip,
+from .determinism import (is_absolute_path as _is_absolute_path,
+                          is_ascii_digits, is_link_local_ip,
+                          is_loopback_ip, is_temp_path,
                           is_private_ip, is_private_net,
                           is_reserved_net, is_loopback_net)
 from .duration_literal import parse_duration_literal
@@ -1574,7 +1575,7 @@ def _check_experimental_log(ctx, cfg) -> None:
     experimental = cfg.get("experimental") if isinstance(cfg.get("experimental"), dict) else {}
     cache = experimental.get("cache_file") if isinstance(experimental.get("cache_file"), dict) else {}
     cache_path = str(cache.get("path", ""))
-    if cache_path.startswith(("/tmp/", "/var/tmp/")):
+    if is_temp_path(cache_path):
         ctx.add(Severity.WARN, "platform/cache-in-temp",
                 f"cache_file path '{cache_path}' is in a temp directory; "
                 "FakeIP mappings vanish on reboot/cleanup.",
@@ -4310,8 +4311,7 @@ def _deep_route_rule(ctx, rule, p, S, depth):
     for key in ("process_path", "process_path_regex"):
         for entry in _as_list(rule.get(key)):
             text = str(entry)
-            if key == "process_path" and not (
-                    text.startswith("/") or re.match(r"^[A-Za-z]:\\", text)):
+            if key == "process_path" and not _is_absolute_path(text):
                 _deep_add(ctx, "route/process-path-not-absolute",
                           f"{p}.{key}", value=entry)
     if rule.get("package_name"):
@@ -5215,7 +5215,7 @@ def _deep_experimental(ctx, cfg, dns_servers, S):
             "fatal", "panic"):
         _deep_add(ctx, "log/level-unknown", "log.level", value=level)
     output = _scalar_str(log.get("output"))
-    if output and (output.startswith("/tmp/") or output.startswith("/var/tmp/")):
+    if output and is_temp_path(output):
         _deep_add(ctx, "log/output-in-temp", "log.output", value=output)
     ntp = cfg.get("ntp") if isinstance(cfg.get("ntp"), dict) else {}
     if ntp.get("enabled") is True:

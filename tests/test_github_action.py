@@ -54,12 +54,16 @@ def run_action(cwd, **inputs):
         "GITHUB_OUTPUT": os.path.join(cwd, "github-output.txt"),
     })
     env.update(inputs)
-    proc = subprocess.run(["bash", SCRIPT], cwd=cwd, env=env,
+    # Git Bash on Windows wants forward slashes in argv/env paths.
+    env["ACTION_PATH"] = REPO.replace("\\", "/")
+    script = SCRIPT.replace("\\", "/")
+    proc = subprocess.run(["bash", script], cwd=cwd, env=env,
                           capture_output=True, text=True, timeout=120)
     outputs = {}
     out_file = env["GITHUB_OUTPUT"]
     if os.path.exists(out_file):
-        lines = open(out_file, encoding="utf-8").read().splitlines()
+        with open(out_file, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
         i = 0
         while i < len(lines):
             if "<<" in lines[i]:

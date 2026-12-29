@@ -22,11 +22,11 @@ import ipaddress
 import re
 from typing import Any
 
-from .determinism import (decode_b64_strict, is_ascii_digits,
-                          is_link_local_ip,
+from .determinism import (decode_b64_strict, is_absolute_path,
+                          is_ascii_digits, is_link_local_ip,
                           is_loopback_ip,
                           is_loopback_net, is_multicast_net,
-                          is_private_ip)
+                          is_private_ip, normalize_path_key)
 from .duration_literal import parse_duration_literal
 
 # --------------------------------------------------------------------------- #
@@ -677,7 +677,7 @@ def _hy2_server_extra(e: _Emit, cfg: dict) -> None:
         cmd = auth.get("command")
         if not cmd:
             e("hysteria2/auth-command-missing", "auth.command")
-        elif isinstance(cmd, str) and not cmd.startswith("/"):
+        elif isinstance(cmd, str) and not is_absolute_path(cmd):
             e("hysteria2/auth-command-relative", "auth.command", f"command={cmd!r}.")
     if atype == "http":
         url = str(_dict(auth.get("http")).get("url", ""))
@@ -1219,10 +1219,10 @@ def _tuic_server_extra(e: _Emit, cfg: dict, idle: float | None) -> None:
         or _dict(cfg.get("tls")).get("certificate")
     key = cfg.get("private_key") or cfg.get("private-key") or cfg.get("key") \
         or _dict(cfg.get("tls")).get("private_key")
-    if cert and key and str(cert) == str(key):
+    if cert and key and normalize_path_key(str(cert)) == normalize_path_key(str(key)):
         e("tuic/cert-key-same-path", "certificate")
     for label, val in (("certificate", cert), ("private_key", key)):
-        if val and isinstance(val, str) and not val.startswith("/"):
+        if val and isinstance(val, str) and not is_absolute_path(val):
             # Echo only path-shaped values; a PEM block or bare
             # secret pasted here must not land in finding text.
             shown = (repr(val) if ("/" in val or "." in val)

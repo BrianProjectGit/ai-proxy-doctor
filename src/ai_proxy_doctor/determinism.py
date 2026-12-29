@@ -282,3 +282,43 @@ def is_ascii_digits(text, max_len: int = 18) -> bool:
     """
     return isinstance(text, str) and 0 < len(text) <= max_len \
         and text.isascii() and text.isdigit()
+
+
+# --------------------------------------------------------------------------- #
+# Config-content path grammar (POSIX + Windows forms, host-independent)
+# --------------------------------------------------------------------------- #
+# A config written for Windows is audited on any host, so path
+# classification must not depend on the auditor's OS: ``C:/...``,
+# ``C:\...``, UNC and root-relative forms are absolute; drive-
+# relative ``C:foo`` is not (it depends on the drive's cwd).
+
+_ABS_PATH_RE = re.compile(
+    r"^(?:/|\\)"                      # POSIX / root-relative
+    r"|^[A-Za-z]:[\\/]"               # drive-absolute, either slash
+    r"|^\\\\[^\\]+\\[^\\]+")          # UNC server/share form
+
+
+def is_absolute_path(text) -> bool:
+    """True for POSIX-absolute and Windows-absolute path strings."""
+    return isinstance(text, str) and bool(_ABS_PATH_RE.match(text))
+
+
+def normalize_path_key(text) -> str:
+    """Comparison key: slash- and case-insensitive for Windows
+    forms, exact for POSIX forms."""
+    if not isinstance(text, str):
+        return ""
+    if re.match(r"^[A-Za-z]:", text) or "\\" in text:
+        return text.replace("\\", "/").lower()
+    return text
+
+
+def is_temp_path(text) -> bool:
+    """True for paths inside a POSIX or Windows temp directory."""
+    if not isinstance(text, str):
+        return False
+    if text.startswith(("/tmp/", "/var/tmp/")):
+        return True
+    lowered = text.replace("\\", "/").lower()
+    return "/appdata/local/temp/" in lowered or \
+        lowered.startswith(("c:/windows/temp/", "/windows/temp/"))

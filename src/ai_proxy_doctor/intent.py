@@ -1162,7 +1162,7 @@ def intent_main(argv: list[str] | None = None) -> int:
         explicit = {}
         if args.intent_file or args.intent_json:
             raw = (Path(args.intent_file).read_text(
-                encoding="utf-8") if args.intent_file
+                encoding="utf-8-sig") if args.intent_file
                 else args.intent_json)
             explicit = loads_strict_json(raw)
             if not isinstance(explicit, dict):

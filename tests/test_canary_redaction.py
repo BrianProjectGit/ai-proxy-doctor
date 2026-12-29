@@ -34,7 +34,7 @@ def _run(args, files):
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
         r = subprocess.run(
             [sys.executable, "-m", "ai_proxy_doctor"] + argv,
-            capture_output=True, text=True, env=env, cwd=ROOT)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         return r.stdout + r.stderr
 
 

@@ -147,7 +147,8 @@ class AtomicWriteTest(unittest.TestCase):
             backup = atomic_write_text(target, "new\n")
             self.assertIsNone(backup)
             self.assertEqual(target.read_text(), "new\n")
-            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            if os.name == "posix":  # no mode bits on Windows
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
             self.assertEqual(list(Path(tmp).iterdir()), [target])
 
     def test_overwrite_keeps_bak_and_never_clobbers(self):
@@ -219,7 +220,10 @@ class AtomicWriteTest(unittest.TestCase):
             real = Path(tmp) / "real.json"
             real.write_text("old\n")
             link = Path(tmp) / "link.json"
-            link.symlink_to(real)
+            try:
+                link.symlink_to(real)
+            except OSError:
+                self.skipTest("symlink creation not permitted here")
             atomic_write_text(link, "new\n")
             self.assertTrue(link.is_symlink())
             self.assertEqual(real.read_text(), "new\n")
@@ -240,7 +244,8 @@ class AtomicWriteTest(unittest.TestCase):
             config = json.loads(target.read_text())
             self.assertEqual(errors(audit_config(config,
                                                  core="sing-box")), [])
-            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            if os.name == "posix":  # no mode bits on Windows
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
 
     def test_fix_apply_failure_leaves_original(self):
         examples = Path(__file__).resolve().parent.parent / "examples"
@@ -250,7 +255,7 @@ class AtomicWriteTest(unittest.TestCase):
             self.skipTest("example produced no fixes")
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text(text)
+            target.write_bytes(text.encode())
             with mock.patch.object(atomic_write.os, "replace",
                                    side_effect=OSError("boom")):
                 with self.assertRaises(OSError):
@@ -580,7 +585,8 @@ class ServerGenerateTest(unittest.TestCase):
             self.assertIn("store it safely", err)
             self.assertEqual((Path(tmp) / "server.json.bak")
                              .read_text(), "previous\n")
-            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            if os.name == "posix":  # no mode bits on Windows
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
             self.assertEqual(errors(audit_config(config,
                                                  core="sing-box")), [])
 
@@ -603,7 +609,8 @@ class ServerGenerateTest(unittest.TestCase):
             self.assertNotIn(password, err)
             link = client.read_text().strip()
             self.assertTrue(link.startswith("hysteria2://"))
-            self.assertEqual(stat.S_IMODE(client.stat().st_mode), 0o600)
+            if os.name == "posix":  # no mode bits on Windows
+                self.assertEqual(stat.S_IMODE(client.stat().st_mode), 0o600)
 
     def test_cli_client_link_guards(self):
         code, _, _ = run_cli("generate-server", "--client-link")

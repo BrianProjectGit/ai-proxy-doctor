@@ -1,0 +1,8 @@
+# Pin LF checkout on every platform: CRLF would break the bash
+# GitHub Action script and the sha256 trust-hash binding.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary

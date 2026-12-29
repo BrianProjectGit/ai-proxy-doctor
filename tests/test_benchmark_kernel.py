@@ -25,6 +25,13 @@ _spec.loader.exec_module(rb)
 
 
 def fake_kernel(directory, name, exit_code, output=""):
+    # Windows CreateProcess has no shebang: use a .bat there.
+    if os.name == "nt":
+        path = Path(directory) / (name + ".bat")
+        path.write_text(
+            (f"@echo {output}\r\n" if output else "")
+            + f"@exit /b {exit_code}\r\n", encoding="utf-8")
+        return str(path)
     path = Path(directory) / name
     path.write_text(
         "#!/bin/sh\n"
@@ -69,9 +76,14 @@ class KernelScoreTest(unittest.TestCase):
         self.assertEqual(result["kernel"], "unavailable")
 
     def test_timeout_is_not_a_pass(self):
-        slow = Path(self.tmp.name) / "slow"
-        slow.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8")
-        slow.chmod(slow.stat().st_mode | stat.S_IEXEC)
+        if os.name == "nt":
+            slow = Path(self.tmp.name) / "slow.bat"
+            slow.write_text("@ping -n 6 127.0.0.1 >nul\r\n",
+                            encoding="utf-8")
+        else:
+            slow = Path(self.tmp.name) / "slow"
+            slow.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8")
+            slow.chmod(slow.stat().st_mode | stat.S_IEXEC)
         result = rb.score_kernel(self.cfg, "sing-box",
                                  {"sing-box": str(slow)}, timeout=1)
         self.assertEqual(result["kernel"], "timeout")

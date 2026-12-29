@@ -5,6 +5,56 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.0] - 2026-12-28
+
+### Fixed: Windows compatibility (first three-OS CI matrix run)
+
+- The first Ubuntu/Windows/macOS CI matrix run failed all four
+  Windows jobs (47 failed / 1400 passed / 8 skipped).  Root
+  causes, fixed at the source:
+  - `atomic_write`: `os.utime(fd, ...)` raises `TypeError` on
+    Windows (only `OSError` was caught) and `os.fchmod` does not
+    exist there, so every backup-keeping write crashed.  Backup
+    timestamps now fall back to the path form, and mode
+    application degrades to the read-only bit Windows honours.
+  - `live`: the core-binary trust check compared the current
+    directory case-sensitively; on Windows a binary resolved
+    from the same directory with different casing would have
+    been executed.  The comparison is now case-insensitive
+    there, and the binary subprocess environment passes
+    SystemRoot/TEMP/USERPROFILE so Windows binaries can start.
+  - GitHub Action script: backslash `ACTION_PATH`/`GITHUB_OUTPUT`
+    values are normalized to forward slashes for bash, and the
+    interpreter falls back to `python` when `python3` is absent.
+  - `.gitattributes` pins LF checkout (`eol=lf`): a CRLF checkout
+    breaks the bash action script and the sha256 trust-hash
+    binding.
+  - Output encoding: stdout/stderr (and the MCP stdio stream)
+    are pinned to UTF-8 with LF newlines.  Redirected output on
+    Windows previously used the locale encoding (cp1252/cp936)
+    and CRLF translation, corrupting SARIF/JSON into invalid
+    UTF-8 and non-ASCII text into literal escapes.  Core-binary
+    subprocess output is decoded as UTF-8 explicitly, and the
+    official-check temp config is written as exact bytes (a
+    write failure no longer leaks the secret-bearing temp file).
+  - Config-content path grammar is host-independent: `C:/...`,
+    UNC and root-relative forms count as absolute (process_path,
+    hysteria2 auth command, TUIC certificate/key), TUIC
+    cert==key comparison ignores slash/case for Windows forms,
+    and Windows temp paths (AppData\\Local\\Temp) are flagged
+    like `/tmp/`.  Intent files with a UTF-8 BOM (Notepad
+    default) are accepted; `--lang auto` falls back to the OS
+    locale where LANG is unset; same-file guards compare
+    case-insensitively on Windows; GitHub annotation `file=`
+    values are no longer double percent-encoded, and SARIF
+    automation ids are separator-stable across OSes.
+- The test suite's POSIX assumptions are guarded per platform
+  (mode-bit assertions, FIFO, directory fsync, symlink
+  privilege, shebang fake kernels, drive-relative fixture
+  paths, locale encoding), with Windows behaviour simulated in
+  `tests/test_windows_compat.py` (18 tests, failed before).
+  Registry unchanged at 3,486 codes.
+
 ## [0.95.0] - 2026-12-28
 
 ### Fixed: malformed mihomo REALITY public-key / short-id is an

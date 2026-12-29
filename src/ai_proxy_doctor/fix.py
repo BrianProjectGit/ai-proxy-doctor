@@ -112,7 +112,10 @@ class FixResult:
         original = getattr(self, "_original", self.text)
         if original == self.text:
             return ""
-        label = source.lstrip("/") or "config"
+        label = source.replace("\\", "/")
+        if len(label) > 2 and label[1] == ":" and label[2] == "/":
+            label = label[3:]
+        label = label.lstrip("/") or "config"
         old = original.lstrip("﻿").splitlines(keepends=True)
         new = self.text.lstrip("﻿").splitlines(keepends=True)
         # splitlines(keepends=True) keeps \r\n; difflib handles it, but

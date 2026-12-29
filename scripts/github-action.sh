@@ -18,6 +18,13 @@ fail_input() {
 }
 
 ACTION_PATH="${ACTION_PATH:-$(cd "$(dirname "$0")/.." && pwd)}"
+# Windows: the composite step hands us backslash paths; bash and
+# PYTHONPATH both accept forward slashes there, backslashes do not
+# survive bash word parsing.
+ACTION_PATH="${ACTION_PATH//\\//}"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  GITHUB_OUTPUT="${GITHUB_OUTPUT//\\//}"
+fi
 FORMAT="${INPUT_FORMAT:-github}"
 FAIL_ON="${INPUT_FAIL_ON:-error}"
 SARIF_FILE="${INPUT_SARIF_FILE:-ai-proxy-doctor.sarif}"
@@ -52,10 +59,18 @@ case "$MIN_SEVERITY" in
   *) fail_input "min-severity must be error, warn or info (got: $MIN_SEVERITY)" ;;
 esac
 
-command -v python3 >/dev/null 2>&1 \
+# Windows runners may provide `python` without a `python3` alias.
+PYTHON_BIN=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1; then
+    PYTHON_BIN="$candidate"
+    break
+  fi
+done
+[ -n "$PYTHON_BIN" ] \
   || fail_input "python3 not found on this runner; ai-proxy-doctor needs Python 3.10+"
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
-  || fail_input "ai-proxy-doctor needs Python 3.10+ (runner has $(python3 --version 2>&1))"
+"$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
+  || fail_input "ai-proxy-doctor needs Python 3.10+ (runner has $("$PYTHON_BIN" --version 2>&1))"
 
 # paths: newline-separated, whitespace/CR trimmed, blanks skipped.
 PATHS=()
@@ -93,12 +108,12 @@ for path in "${PATHS[@]}"; do
         *) out="$SARIF_FILE-$index" ;;
       esac
     fi
-    PYTHONPATH="$ACTION_PATH/src" python3 -m ai_proxy_doctor \
+    PYTHONPATH="$ACTION_PATH/src" "$PYTHON_BIN" -m ai_proxy_doctor \
       "${ARGS[@]}" -- "$path" > "$out"
     code=$?
     sarif_files+=("$out")
   else
-    PYTHONPATH="$ACTION_PATH/src" python3 -m ai_proxy_doctor \
+    PYTHONPATH="$ACTION_PATH/src" "$PYTHON_BIN" -m ai_proxy_doctor \
       "${ARGS[@]}" -- "$path"
     code=$?
   fi

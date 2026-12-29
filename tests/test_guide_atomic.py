@@ -50,7 +50,10 @@ class GuideAtomicTest(unittest.TestCase):
 
     def test_guide_refuses_symlink(self):
         link = self.root / "guide.md"
-        os.symlink(self.config, link)
+        try:
+            os.symlink(self.config, link)
+        except OSError:
+            self.skipTest("symlink creation not permitted here")
         before = self.config.read_bytes()
         code, _, _ = self.run_quiet(
             guide_main, [str(self.config), "-o", str(link)])

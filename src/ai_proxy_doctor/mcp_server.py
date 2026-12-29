@@ -1114,6 +1114,13 @@ def serve(in_stream: Any = None, out_stream: Any = None) -> int:
         in_stream = getattr(sys.stdin, "buffer", sys.stdin)
     if out_stream is None:
         out_stream = sys.stdout
+        # NDJSON must be UTF-8/LF even when stdout is redirected
+        # on a locale-encoded Windows console.
+        try:
+            out_stream.reconfigure(encoding="utf-8", newline="\n",
+                                   errors="backslashreplace")
+        except (AttributeError, ValueError, OSError):
+            pass
     while True:
         try:
             line = in_stream.readline(_MAX_LINE + 1)

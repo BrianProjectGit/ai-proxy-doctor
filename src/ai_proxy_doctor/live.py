@@ -57,6 +57,7 @@ import argparse
 import ipaddress
 import json
 import os
+import ntpath
 import re
 import secrets
 import shutil
@@ -1033,11 +1034,8 @@ def official_binary_validation(core: str, config_path: str,
         return "skipped", ("official binary not found on PATH "
                            f"({' / '.join(candidates)}); "
                            "official validation NOT run")
-    if binary is None and chosen and not os.path.isabs(chosen):
-        return "fail", ("official binary resolved to a relative "
-                        "PATH entry; refusing to execute it")
-    if binary is None and chosen and os.path.dirname(
-            os.path.abspath(chosen)) == os.getcwd():
+    if binary is None and chosen and _binary_in_cwd(
+            chosen, os.getcwd()):
         return "fail", ("official binary resolved inside the "
                         "current directory via PATH; refusing to "
                         "execute a possibly planted binary (use "
@@ -1046,10 +1044,10 @@ def official_binary_validation(core: str, config_path: str,
     runner = run or subprocess.run
     try:
         proc = runner(argv, capture_output=True, text=True,
-                      errors="replace", timeout=timeout, check=False,
+                      encoding="utf-8", errors="replace",
+                      timeout=timeout, check=False,
                       stdin=subprocess.DEVNULL,
-                      env={"PATH": os.environ.get("PATH", ""),
-                           "HOME": os.environ.get("HOME", "")})
+                      env=_binary_env())
     except subprocess.TimeoutExpired:
         return "fail", f"{' '.join(argv)} timed out after {timeout:g}s"
     except OSError as exc:
@@ -1377,6 +1375,41 @@ def _status_of(findings: list[Finding], default: str = "pass") -> str:
     return default
 
 
+def _binary_env() -> dict:
+    """Minimal environment for a core binary subprocess.
+
+    Windows binaries commonly refuse to start without SystemRoot
+    (and need TEMP/USERPROFILE for scratch/profile paths); POSIX
+    needs only PATH/HOME.  Nothing else leaks into the child.
+    """
+    return {k: os.environ[k] for k in
+            ("PATH", "HOME", "SystemRoot", "TEMP", "TMP",
+             "USERPROFILE") if k in os.environ}
+
+def _binary_in_cwd(binary: str, cwd: str,
+                   windows: bool | None = None) -> bool:
+    """True when a PATH-resolved binary sits in the current directory.
+
+    A relative resolution is untrusted by construction.  On Windows
+    the comparison must be case-insensitive and separator-tolerant:
+    ``C:/Repo/sing-box.exe`` resolved from ``c:/repo`` is the
+    same planted-executable risk, and an exact string compare would
+    wave it through.
+    """
+    if windows is None:
+        windows = os.name == "nt"
+    if windows:
+        if not ntpath.isabs(binary):
+            return True
+        return (ntpath.normcase(ntpath.dirname(
+                    ntpath.abspath(binary)))
+                == ntpath.normcase(ntpath.abspath(cwd)))
+    if not os.path.isabs(binary):
+        return True
+    return (os.path.dirname(os.path.abspath(binary))
+            == os.path.abspath(cwd))
+
+
 def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
     lang, o = plan.options.lang, plan.options
     spec = _BINARY_SPECS.get(plan.core, ([], None))
@@ -1434,10 +1467,8 @@ def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
                     "include this check.",
             hint_zh="安装核心或用 --core-binary PATH 指定路径以包含此检查。")],
             {"reason": "absent", "candidates": candidates})
-    if not o.core_binary and binary and (
-            not os.path.isabs(binary)
-            or os.path.dirname(os.path.abspath(binary))
-            == os.getcwd()):
+    if not o.core_binary and binary and _binary_in_cwd(
+            binary, os.getcwd()):
         return LiveCheck("binary", "warn", [_finding(
             lang, Severity.WARN, "live/binary-untrusted-path",
             "Core binary resolved inside the current directory; "
@@ -1457,10 +1488,10 @@ def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:
     started = time.monotonic()
     try:
         proc = deps.run(argv, capture_output=True, text=True,
-                        errors="replace", timeout=o.timeout,
+                        encoding="utf-8", errors="replace",
+                        timeout=o.timeout,
                         check=False, stdin=subprocess.DEVNULL,
-                        env={"PATH": os.environ.get("PATH", ""),
-                             "HOME": os.environ.get("HOME", "")})
+                        env=_binary_env())
     except subprocess.TimeoutExpired:
         return LiveCheck("binary", "fail", [_finding(
             lang, Severity.ERROR, "live/binary-timeout",

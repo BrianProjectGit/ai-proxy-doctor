@@ -35,7 +35,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from . import __version__
 from .checks import Finding, Severity, sanitize_text
@@ -59,6 +59,13 @@ def _artifact_uri(source: str) -> str:
     if source == "-":
         return "stdin-config"
     path = source.replace("\\", "/")
+    # Windows forms a POSIX host cannot parse (and drive-relative
+    # or parent-relative paths anywhere): keep only the final
+    # component rather than leaking a machine-specific path.
+    if re.match(r"^[A-Za-z]:", path) or path.startswith("//"):
+        if os.name != "nt" or not os.path.isabs(source):
+            path = re.sub(r"^[A-Za-z]:", "", path)
+            path = path.rstrip("/").rsplit("/", 1)[-1]
     if os.path.isabs(source):
         try:
             rel = os.path.relpath(source).replace("\\", "/")
@@ -69,6 +76,8 @@ def _artifact_uri(source: str) -> str:
             os.path.basename(source)
     while path.startswith("./"):
         path = path[2:]
+    if path.startswith("../") or path == "..":
+        path = path.rstrip("/").rsplit("/", 1)[-1]
     path = path or "config"
     return quote(path, safe="/:@!$&'()*+,;=-._~")
 
@@ -432,7 +441,8 @@ def sarif_payload(source: str, findings: list[Finding],
             "automationDetails": {
                 "id": "ai-proxy-doctor/" + uri + "#" +
                       hashlib.sha256(
-                          source.encode("utf-8")).hexdigest()[:8]},
+                          source.replace("\\", "/")
+                          .encode("utf-8")).hexdigest()[:8]},
             "invocations": [invocation],
             "results": results,
         }],
@@ -466,7 +476,7 @@ def github_annotations(source: str, findings: list[Finding],
     if error is not None:
         props = "title=ai-proxy-doctor"
         if uri:
-            props = f"file={_escape_property(uri)},line=1,{props}"
+            props = f"file={_escape_property(unquote(uri))},line=1,{props}"
         lines.append(f"::error {props}::"
                      f"{_escape_data(sanitize_text(error))}")
         return "\n".join(lines)
@@ -482,7 +492,7 @@ def github_annotations(source: str, findings: list[Finding],
         props = (f"title={_escape_property(finding.code + ' ' + title)}")
         if uri:
             line = _locate(line_map, finding.path)
-            props = (f"file={_escape_property(uri)},"
+            props = (f"file={_escape_property(unquote(uri))},"
                      f"line={line},{props}")
         lines.append(
             f"::{_ANNOTATION[finding.severity]} {props}::"

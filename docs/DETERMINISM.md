@@ -167,10 +167,12 @@ joins over sets are sorted first.
 
 ## Not used (AST-enforced where practical)
 
-No `locale`, `datetime` or `calendar` import anywhere: verdicts
-do not depend on locale, timezone or the current date. Language
-selection reads `LANG`/`LC_ALL` only under `--lang auto`, by
-explicit prefix match. `os.path`/`pathlib` are file-IO only;
+No `datetime` or `calendar` import anywhere, and `locale` only
+in `cli.resolve_lang`: verdicts do not depend on locale,
+timezone or the current date. Language selection reads
+`LANG`/`LC_ALL` only under `--lang auto`, by explicit prefix
+match, falling back to the OS locale name where LANG is unset
+(Windows) -- presentation language only, never a verdict. `os.path`/`pathlib` are file-IO only;
 the one directory glob (trust hashes) is sorted. Recursion
 limits differ by version, but deep nesting is caught
 (`RecursionError` → clean error) at the JSON entry points and

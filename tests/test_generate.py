@@ -511,7 +511,8 @@ class GenerateCliTest(unittest.TestCase):
                 "-o", str(target))
             self.assertEqual(code, 0)
             self.assertEqual(out, "")
-            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            if os.name == "posix":  # no mode bits on Windows
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
             parsed = parse_yaml_subset(target.read_text())
             self.assertEqual(errors(audit_config(parsed, core="mihomo")),
                              [])

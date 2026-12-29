@@ -552,14 +552,20 @@ def _sub_scores(findings):
 
 
 def resolve_lang(choice: str) -> str:
-    """Resolve --lang: explicit en/zh wins; auto reads LANG/LC_ALL."""
+    """Resolve --lang: explicit en/zh wins; auto reads LANG/LC_ALL,
+    then the OS locale (Windows installs set no LANG)."""
     if choice in ("en", "zh"):
         return choice
     for var in ("LC_ALL", "LANG"):
         value = os.environ.get(var, "").strip().lower()
         if value:
             return "zh" if value.startswith("zh") else "en"
-    return "en"
+    try:
+        import locale
+        name = (locale.getlocale()[0] or "").lower()
+    except Exception:
+        name = ""
+    return "zh" if name.startswith(("zh", "chinese")) else "en"
 
 
 def _use_color(choice: str, no_color: bool) -> bool:
@@ -628,14 +634,27 @@ def _print_text(source: str, findings: list[Finding], quiet: bool,
     print(_paint(summary, score_color, color, bold=True))
 
 
-def main(argv: list[str] | None = None) -> int:
-    # Config-derived text may contain lone surrogates; never let output
-    # encoding crash the audit.
-    for stream in (sys.stdout, sys.stderr):
+def _configure_streams(*streams) -> None:
+    """Pin output to UTF-8 with LF newlines on every platform.
+
+    Redirected output on Windows otherwise uses the locale
+    encoding (cp1252/cp936) and CRLF translation, which corrupts
+    SARIF/JSON (invalid UTF-8) and turns non-ASCII text into
+    literal \\uXXXX escapes.  backslashreplace keeps lone
+    surrogates from config text from crashing the audit.
+    """
+    for stream in streams:
+        if stream is None:
+            continue
         try:
-            stream.reconfigure(errors="backslashreplace")  # type: ignore[union-attr]
+            stream.reconfigure(encoding="utf-8", newline="\n",
+                               errors="backslashreplace")
         except (AttributeError, ValueError, OSError):
             pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    _configure_streams(sys.stdout, sys.stderr)
     result: int | None = None
     try:
         result = _main(argv)
@@ -911,7 +930,8 @@ def _main(argv: list[str] | None = None) -> int:
         from .intent import IntentError, audit_intent_drift, \
             parse_intent
         try:
-            raw = (Path(args.intent_file).read_text(encoding="utf-8")
+            raw = (Path(args.intent_file).read_text(
+                encoding="utf-8-sig")
                    if args.intent_file else args.intent_json)
             declared = parse_intent(loads_strict_json(raw))
         except (IntentError, ValueError, OSError) as exc:

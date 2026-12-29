@@ -163,6 +163,21 @@ def _unlink_name(parent: Path, name: str, dir_fd: int | None,
         pass
 
 
+def _apply_mode(fd: int, path: Path, mode: int) -> None:
+    """Apply permission bits; Windows has no fchmod and its chmod
+    only honours the read-only bit, so there we ensure the file is
+    not read-only (mode 0600/0644 both need owner-write) and the
+    POSIX bits simply do not exist to enforce."""
+    fchmod = getattr(os, "fchmod", None)
+    if fchmod is not None:
+        fchmod(fd, mode)
+        return
+    try:
+        os.chmod(path, mode | 0o200)
+    except OSError:
+        pass
+
+
 def _try_preserve_owner(fd: int, st: os.stat_result | None) -> None:
     """Best-effort ownership preservation (see module docstring)."""
     if st is None or not hasattr(os, "fchown"):
@@ -201,13 +216,21 @@ def _make_backup(parent: Path, name: str, original: bytes,
             counter += 1
     try:
         _try_preserve_owner(fd, orig_stat)
-        os.fchmod(fd, mode)
+        _apply_mode(fd, parent / backup_name, mode)
         _write_all(fd, original)
         try:
             os.utime(fd, ns=(orig_stat.st_atime_ns,
                              orig_stat.st_mtime_ns))
-        except OSError:
-            pass  # timestamps are preservation, not correctness
+        except (OSError, TypeError, NotImplementedError):
+            # Windows rejects an fd here with TypeError; the path
+            # form works.  Timestamps are preservation, not
+            # correctness, so failure stays best-effort.
+            try:
+                os.utime(parent / backup_name,
+                         ns=(orig_stat.st_atime_ns,
+                             orig_stat.st_mtime_ns))
+            except (OSError, TypeError, NotImplementedError):
+                pass
         os.fsync(fd)
         ino = os.fstat(fd).st_ino
         os.close(fd)
@@ -344,7 +367,7 @@ def atomic_write_bytes(path: str | Path, data: bytes, *,
         try:
             tmp_ino = os.fstat(fd).st_ino
             _try_preserve_owner(fd, orig_stat)
-            os.fchmod(fd, effective_mode)
+            _apply_mode(fd, parent / tmp_name, effective_mode)
             _write_all(fd, data)
             os.fsync(fd)
         finally:
@@ -405,6 +428,20 @@ def atomic_write_text(path: str | Path, text: str, *,
                               expected=expected)
 
 
+def _resolved_equal(a: str | Path, b: str | Path,
+                    windows: bool | None = None) -> bool:
+    """Resolved-path equality; case-insensitive on Windows, where
+    ``Out.json`` and ``out.json`` are the same file even before
+    either exists (resolve() preserves the given case)."""
+    if windows is None:
+        windows = os.name == "nt"
+    ra, rb = str(Path(a).resolve()), str(Path(b).resolve())
+    if windows:
+        import ntpath
+        return ntpath.normcase(ra) == ntpath.normcase(rb)
+    return ra == rb
+
+
 def same_path(a: str | Path, b: str | Path) -> bool:
     """True when two paths name the same file (symlink/hardlink aware)."""
     pa, pb = Path(a), Path(b)
@@ -413,7 +450,7 @@ def same_path(a: str | Path, b: str | Path) -> bool:
             return True
     except OSError:
         pass
-    return pa.resolve() == pb.resolve()
+    return _resolved_equal(pa, pb)
 
 
 def guide_target_error(path: str | Path,

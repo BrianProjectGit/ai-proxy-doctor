@@ -45,6 +45,7 @@ class ExitAndLimitsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cli.read_config_bytes(str(p))
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no mkfifo on Windows")
     def test_fifo_refused(self):
         with tempfile.TemporaryDirectory() as d:
             fifo = Path(d) / "fifo"

@@ -1,7 +1,14 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-28 v0.95.0 更新）：
-> 实际版本 v0.95.0，1,450 测试，注册表 3,486。v0.95.0 做
+> 状态（2026-12-28 v0.96.0 更新）：
+> 实际版本 v0.96.0，1,468 测试，注册表 3,486。v0.96.0 做
+> Windows 兼容修复（三系统 CI 矩阵首跑 Windows 47 失败）：
+> atomic_write 的 utime(fd)/fchmod 跨平台守卫、live 二进制
+> 信任检查大小写不敏感、Action 脚本反斜杠路径与 python 回退、
+> .gitattributes 锁定 LF；输出锁定 UTF-8/LF（重定向 SARIF
+> 不再被区域编码损坏）、Windows 路径语法不再误报、intent
+> BOM 兼容；测试套件 POSIX 假设逐项守卫。
+> v0.95.0 做
 > mihomo REALITY public-key/short-id 形状不合法改 error：
 > mihomo 1.19.35 内核实测两种形状都让 mihomo 加载时拒绝
 > 整个配置，新增 error 码 proxy-reality-public-key-invalid /
