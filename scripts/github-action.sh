@@ -59,18 +59,19 @@ case "$MIN_SEVERITY" in
   *) fail_input "min-severity must be error, warn or info (got: $MIN_SEVERITY)" ;;
 esac
 
-# Windows runners may provide `python` without a `python3` alias.
+# Windows runners may provide `python` without a `python3` alias,
+# and a `python3` on PATH may be a store stub that cannot run
+# code at all.  Probe each candidate; existence is not enough.
 PYTHON_BIN=""
 for candidate in python3 python; do
-  if command -v "$candidate" >/dev/null 2>&1; then
+  if command -v "$candidate" >/dev/null 2>&1 \
+      && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
     PYTHON_BIN="$candidate"
     break
   fi
 done
 [ -n "$PYTHON_BIN" ] \
-  || fail_input "python3 not found on this runner; ai-proxy-doctor needs Python 3.10+"
-"$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
-  || fail_input "ai-proxy-doctor needs Python 3.10+ (runner has $("$PYTHON_BIN" --version 2>&1))"
+  || fail_input "no working Python 3.10+ (python3/python) on this runner; ai-proxy-doctor needs Python 3.10+"
 
 # paths: newline-separated, whitespace/CR trimmed, blanks skipped.
 PATHS=()

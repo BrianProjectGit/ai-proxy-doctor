@@ -19,7 +19,7 @@ class ExitAndLimitsTest(unittest.TestCase):
     def _run(self, cfg_text, *extra):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "c.json"
-            p.write_text(cfg_text)
+            p.write_text(cfg_text, encoding="utf-8", newline="\n")
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
                 rc = cli.main([str(p), *extra])

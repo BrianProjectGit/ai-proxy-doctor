@@ -146,7 +146,7 @@ class AtomicWriteTest(unittest.TestCase):
             target = Path(tmp) / "config.json"
             backup = atomic_write_text(target, "new\n")
             self.assertIsNone(backup)
-            self.assertEqual(target.read_text(), "new\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "new\n")
             if os.name == "posix":  # no mode bits on Windows
                 self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
             self.assertEqual(list(Path(tmp).iterdir()), [target])
@@ -154,25 +154,25 @@ class AtomicWriteTest(unittest.TestCase):
     def test_overwrite_keeps_bak_and_never_clobbers(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text("v1\n")
+            target.write_text("v1\n", encoding="utf-8", newline="\n")
             backup = atomic_write_text(target, "v2\n")
             self.assertEqual(backup.name, "config.json.bak")
-            self.assertEqual(backup.read_text(), "v1\n")
-            self.assertEqual(target.read_text(), "v2\n")
+            self.assertEqual(backup.read_text(encoding="utf-8"), "v1\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "v2\n")
             backup2 = atomic_write_text(target, "v3\n")
             self.assertEqual(backup2.name, "config.json.bak.1")
-            self.assertEqual(backup.read_text(), "v1\n")  # untouched
-            self.assertEqual(backup2.read_text(), "v2\n")
+            self.assertEqual(backup.read_text(encoding="utf-8"), "v1\n")  # untouched
+            self.assertEqual(backup2.read_text(encoding="utf-8"), "v2\n")
 
     def test_replace_failure_leaves_original_and_no_temp(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text("original\n")
+            target.write_text("original\n", encoding="utf-8", newline="\n")
             with mock.patch.object(atomic_write.os, "replace",
                                    side_effect=OSError("boom")):
                 with self.assertRaises(OSError):
                     atomic_write_text(target, "partial")
-            self.assertEqual(target.read_text(), "original\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
             # No temp, no backup: directory exactly as before.
             self.assertEqual([p.name for p in Path(tmp).iterdir()],
                              ["config.json"])
@@ -180,19 +180,19 @@ class AtomicWriteTest(unittest.TestCase):
     def test_fsync_failure_leaves_original(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text("original\n")
+            target.write_text("original\n", encoding="utf-8", newline="\n")
             with mock.patch.object(atomic_write.os, "fsync",
                                    side_effect=OSError("boom")):
                 with self.assertRaises(OSError):
                     atomic_write_text(target, "new")
-            self.assertEqual(target.read_text(), "original\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
             self.assertEqual([p.name for p in Path(tmp).iterdir()],
                              ["config.json"])
 
     def test_write_failure_never_partial(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text("original\n")
+            target.write_text("original\n", encoding="utf-8", newline="\n")
 
             def partial(fd, data):
                 os.write(fd, data[:3])
@@ -201,7 +201,7 @@ class AtomicWriteTest(unittest.TestCase):
             with mock.patch.object(atomic_write, "_write_all", partial):
                 with self.assertRaises(OSError):
                     atomic_write_text(target, "new content here")
-            self.assertEqual(target.read_text(), "original\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
             self.assertEqual([p.name for p in Path(tmp).iterdir()],
                              ["config.json"])
 
@@ -218,7 +218,7 @@ class AtomicWriteTest(unittest.TestCase):
     def test_symlink_written_through(self):
         with tempfile.TemporaryDirectory() as tmp:
             real = Path(tmp) / "real.json"
-            real.write_text("old\n")
+            real.write_text("old\n", encoding="utf-8", newline="\n")
             link = Path(tmp) / "link.json"
             try:
                 link.symlink_to(real)
@@ -226,22 +226,22 @@ class AtomicWriteTest(unittest.TestCase):
                 self.skipTest("symlink creation not permitted here")
             atomic_write_text(link, "new\n")
             self.assertTrue(link.is_symlink())
-            self.assertEqual(real.read_text(), "new\n")
-            self.assertEqual((Path(tmp) / "real.json.bak").read_text(),
+            self.assertEqual(real.read_text(encoding="utf-8"), "new\n")
+            self.assertEqual((Path(tmp) / "real.json.bak").read_text(encoding="utf-8"),
                              "old\n")
 
     def test_generate_cli_overwrite_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "config.json"
-            target.write_text("previous\n")
+            target.write_text("previous\n", encoding="utf-8", newline="\n")
             code, out, err = run_cli(
                 "generate", "--from", VLESS, "--profile", "acl4ssr",
                 "-o", str(target))
             self.assertEqual(code, 0, err)
             self.assertEqual((Path(tmp) / "config.json.bak")
-                             .read_text(), "previous\n")
+                             .read_text(encoding="utf-8"), "previous\n")
             self.assertIn("backup=", err)
-            config = json.loads(target.read_text())
+            config = json.loads(target.read_text(encoding="utf-8"))
             self.assertEqual(errors(audit_config(config,
                                                  core="sing-box")), [])
             if os.name == "posix":  # no mode bits on Windows
@@ -249,7 +249,7 @@ class AtomicWriteTest(unittest.TestCase):
 
     def test_fix_apply_failure_leaves_original(self):
         examples = Path(__file__).resolve().parent.parent / "examples"
-        text = (examples / "bad-config.json").read_text()
+        text = (examples / "bad-config.json").read_text(encoding="utf-8")
         result = fix_text(text)
         if not result.changed:
             self.skipTest("example produced no fixes")
@@ -260,7 +260,7 @@ class AtomicWriteTest(unittest.TestCase):
                                    side_effect=OSError("boom")):
                 with self.assertRaises(OSError):
                     apply_fix(target, result)
-            self.assertEqual(target.read_text(), text)
+            self.assertEqual(target.read_text(encoding="utf-8"), text)
             self.assertEqual([p.name for p in Path(tmp).iterdir()],
                              ["config.json"])
 
@@ -571,20 +571,20 @@ class ServerGenerateTest(unittest.TestCase):
     def test_cli_server_atomic_backup_and_no_secret_in_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "server.json"
-            target.write_text("previous\n")
+            target.write_text("previous\n", encoding="utf-8", newline="\n")
             code, out, err = run_cli(
                 "generate-server", "--core", "sing-box",
                 "--server-address", "server.example.com",
                 "--client-link", "-o", str(target))
             self.assertEqual(code, 0, err)
-            config = json.loads(target.read_text())
+            config = json.loads(target.read_text(encoding="utf-8"))
             private = config["inbounds"][0]["tls"]["reality"][
                 "private_key"]
             self.assertNotIn(private, out + err)
             self.assertTrue(out.startswith("vless://"))
             self.assertIn("store it safely", err)
             self.assertEqual((Path(tmp) / "server.json.bak")
-                             .read_text(), "previous\n")
+                             .read_text(encoding="utf-8"), "previous\n")
             if os.name == "posix":  # no mode bits on Windows
                 self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
             self.assertEqual(errors(audit_config(config,
@@ -602,12 +602,12 @@ class ServerGenerateTest(unittest.TestCase):
                 "--client-output", str(client), "-o", str(target))
             self.assertEqual(code, 0, err)
             self.assertEqual(out, "")
-            parsed = parse_yaml_subset(target.read_text())
+            parsed = parse_yaml_subset(target.read_text(encoding="utf-8"))
             self.assertEqual(errors(audit_config(parsed,
                                                  core="hysteria2")), [])
             password = parsed["auth"]["password"]
             self.assertNotIn(password, err)
-            link = client.read_text().strip()
+            link = client.read_text(encoding="utf-8").strip()
             self.assertTrue(link.startswith("hysteria2://"))
             if os.name == "posix":  # no mode bits on Windows
                 self.assertEqual(stat.S_IMODE(client.stat().st_mode), 0o600)

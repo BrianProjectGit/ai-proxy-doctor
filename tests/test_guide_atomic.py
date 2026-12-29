@@ -28,7 +28,7 @@ class GuideAtomicTest(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.dir.name)
         self.config = self.root / "config.json"
-        self.config.write_text(json.dumps(CONFIG))
+        self.config.write_text(json.dumps(CONFIG), encoding="utf-8", newline="\n")
 
     def tearDown(self):
         self.dir.cleanup()
@@ -62,13 +62,13 @@ class GuideAtomicTest(unittest.TestCase):
 
     def test_guide_atomic_write_keeps_backup(self):
         target = self.root / "guide.md"
-        target.write_text("old guide\n")
+        target.write_text("old guide\n", encoding="utf-8", newline="\n")
         code, _, _ = self.run_quiet(
             guide_main, ["--platform", "ios", "--client", "sing-box-mt",
                          str(self.config), "-o", str(target)])
         self.assertEqual(code, 0)
-        self.assertIn("sing-box", target.read_text())
-        self.assertEqual((self.root / "guide.md.bak").read_text(),
+        self.assertIn("sing-box", target.read_text(encoding="utf-8"))
+        self.assertEqual((self.root / "guide.md.bak").read_text(encoding="utf-8"),
                          "old guide\n")
 
     def test_generate_guide_same_as_output_refused_before_write(self):
@@ -97,7 +97,7 @@ class GuideAtomicTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(target.exists())
         self.assertTrue(guide.exists())
-        self.assertGreater(len(guide.read_text()), 200)
+        self.assertGreater(len(guide.read_text(encoding="utf-8")), 200)
 
     def test_generate_server_guide_same_as_output_refused(self):
         target = self.root / "server.json"

@@ -35,7 +35,7 @@ class PresentTest(unittest.TestCase):
             self.assertLessEqual(len(snippet.splitlines()), 6)
 
     def test_findings_enriched(self):
-        cfg = json.loads((EXAMPLES_DIR / "bad-config.json").read_text())
+        cfg = json.loads((EXAMPLES_DIR / "bad-config.json").read_text(encoding="utf-8"))
         findings = audit_config(cfg)
         self.assertTrue(all(f.title for f in findings))
         self.assertTrue(any(f.example for f in findings))

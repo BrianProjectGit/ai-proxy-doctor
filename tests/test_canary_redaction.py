@@ -28,7 +28,7 @@ def _run(args, files):
         paths = {}
         for name, text in files.items():
             p = Path(td) / name
-            p.write_text(text, encoding="utf-8")
+            p.write_text(text, encoding="utf-8", newline="\n")
             paths[name] = str(p)
         argv = [paths.get(a, a) for a in args]
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))

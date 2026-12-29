@@ -418,7 +418,7 @@ class SubscriptionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sub.txt"
             path.write_text(base64.b64encode(
-                "\n".join(ALL_LINKS).encode()).decode())
+                "\n".join(ALL_LINKS).encode()).decode(), encoding="utf-8", newline="\n")
             self.assertEqual(len(load_nodes(str(path))), len(ALL_LINKS))
         nodes = load_nodes("-", stdin_text="\n".join(ALL_LINKS))
         self.assertEqual(len(nodes), len(ALL_LINKS))
@@ -513,14 +513,14 @@ class GenerateCliTest(unittest.TestCase):
             self.assertEqual(out, "")
             if os.name == "posix":  # no mode bits on Windows
                 self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
-            parsed = parse_yaml_subset(target.read_text())
+            parsed = parse_yaml_subset(target.read_text(encoding="utf-8"))
             self.assertEqual(errors(audit_config(parsed, core="mihomo")),
                              [])
 
     def test_generate_from_subscription_file_and_stdin(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "clash.yaml"
-            path.write_text(CLASH_YAML)
+            path.write_text(CLASH_YAML, encoding="utf-8", newline="\n")
             code, out, _ = run_cli("generate", "--from", str(path),
                                    "--core", "sing-box")
             self.assertEqual(code, 0)

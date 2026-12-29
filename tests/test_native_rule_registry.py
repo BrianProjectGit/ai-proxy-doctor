@@ -183,7 +183,7 @@ class TestExamplesStillClean(unittest.TestCase):
                             ("shadowrocket", "conf"),
                             ("stash", "yaml"), ("egern", "yaml")):
             text = (ROOT / f"examples/{client}-good.{ext}") \
-                .read_text()
+                .read_text(encoding="utf-8")
             cfg, err, core = load_config(text, client, "x")
             self.assertIsNone(err, client)
             bad = [f.code for f in audit_config(cfg, core=core)

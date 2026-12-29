@@ -146,7 +146,7 @@ class JsonTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "c.json"
             path.write_text('{"outbounds": [], "x": NaN}',
-                            encoding="utf-8")
+                            encoding="utf-8", newline="\n")
             config, error, _core = _load_config(str(path), "auto")
         self.assertIsNone(config)
         self.assertIn("non-standard JSON constant", error)

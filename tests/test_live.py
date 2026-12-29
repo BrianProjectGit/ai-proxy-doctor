@@ -353,13 +353,13 @@ class BinaryCheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             if os.name == "nt":
                 script = Path(tmp) / "sing-box.bat"
-                script.write_text("@echo ok\r\n@exit /b 0\r\n")
+                script.write_text("@echo ok\r\n@exit /b 0\r\n", encoding="utf-8", newline="\n")
             else:
                 script = Path(tmp) / "sing-box"
-                script.write_text("#!/bin/sh\necho ok\nexit 0\n")
+                script.write_text("#!/bin/sh\necho ok\nexit 0\n", encoding="utf-8", newline="\n")
                 script.chmod(0o755)
             cfg = Path(tmp) / "config.json"
-            cfg.write_text(json.dumps(SINGBOX))
+            cfg.write_text(json.dumps(SINGBOX), encoding="utf-8", newline="\n")
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
                 code = live_main(
@@ -372,9 +372,9 @@ class BinaryCheckTest(unittest.TestCase):
 
             if os.name == "nt":
                 script.write_text(
-                    "@ping -n 6 127.0.0.1 >nul\r\n")
+                    "@ping -n 6 127.0.0.1 >nul\r\n", encoding="utf-8", newline="\n")
             else:
-                script.write_text("#!/bin/sh\nsleep 5\n")
+                script.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8", newline="\n")
                 script.chmod(0o755)
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
@@ -625,7 +625,7 @@ class ConsentAndCliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.cfg = Path(self.tmp.name) / "config.json"
-        self.cfg.write_text(json.dumps(SINGBOX))
+        self.cfg.write_text(json.dumps(SINGBOX), encoding="utf-8", newline="\n")
 
     def tearDown(self):
         self.tmp.cleanup()

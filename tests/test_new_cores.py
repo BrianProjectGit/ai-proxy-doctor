@@ -302,7 +302,7 @@ class NewParserFuzzTest(unittest.TestCase):
 
     def test_hy2_yaml_mutations_never_crash(self):
         rng = random.Random(20261215)
-        base = (EXAMPLES / "hysteria2-config.yaml").read_text()
+        base = (EXAMPLES / "hysteria2-config.yaml").read_text(encoding="utf-8")
         alphabet = ":#\n -abcXYZ0123.\"'"
         for _ in range(400):
             text = list(base)

@@ -30,13 +30,13 @@ def fake_kernel(directory, name, exit_code, output=""):
         path = Path(directory) / (name + ".bat")
         path.write_text(
             (f"@echo {output}\r\n" if output else "")
-            + f"@exit /b {exit_code}\r\n", encoding="utf-8")
+            + f"@exit /b {exit_code}\r\n", encoding="utf-8", newline="\n")
         return str(path)
     path = Path(directory) / name
     path.write_text(
         "#!/bin/sh\n"
         + (f"echo '{output}'\n" if output else "")
-        + f"exit {exit_code}\n", encoding="utf-8")
+        + f"exit {exit_code}\n", encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
     return str(path)
 
@@ -46,7 +46,7 @@ class KernelScoreTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.cfg = Path(self.tmp.name) / "cfg.json"
-        self.cfg.write_text("{}", encoding="utf-8")
+        self.cfg.write_text("{}", encoding="utf-8", newline="\n")
 
     def test_pass_and_fail(self):
         ok = fake_kernel(self.tmp.name, "ok", 0)
@@ -79,10 +79,10 @@ class KernelScoreTest(unittest.TestCase):
         if os.name == "nt":
             slow = Path(self.tmp.name) / "slow.bat"
             slow.write_text("@ping -n 6 127.0.0.1 >nul\r\n",
-                            encoding="utf-8")
+                            encoding="utf-8", newline="\n")
         else:
             slow = Path(self.tmp.name) / "slow"
-            slow.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8")
+            slow.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8", newline="\n")
             slow.chmod(slow.stat().st_mode | stat.S_IEXEC)
         result = rb.score_kernel(self.cfg, "sing-box",
                                  {"sing-box": str(slow)}, timeout=1)
@@ -94,8 +94,8 @@ class KernelAggregateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             arm = Path(tmp) / "arm"
             arm.mkdir()
-            (arm / "a.json").write_text("{}", encoding="utf-8")
-            (arm / "b.conf").write_text("x", encoding="utf-8")
+            (arm / "a.json").write_text("{}", encoding="utf-8", newline="\n")
+            (arm / "b.conf").write_text("x", encoding="utf-8", newline="\n")
             ok = fake_kernel(tmp, "ok", 0)
             tasks = [{"id": "a", "core": "sing-box", "ext": "json"},
                      {"id": "b", "core": "quantumultx",
@@ -113,7 +113,7 @@ class KernelAggregateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             arm = Path(tmp) / "arm"
             arm.mkdir()
-            (arm / "a.json").write_text("{}", encoding="utf-8")
+            (arm / "a.json").write_text("{}", encoding="utf-8", newline="\n")
             tasks = [{"id": "a", "core": "sing-box", "ext": "json"}]
             result = rb.score_arm("arm", arm, tasks)
             self.assertEqual(result["kernel_scored"], 0)

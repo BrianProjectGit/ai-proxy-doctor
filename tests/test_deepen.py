@@ -484,10 +484,10 @@ class DiffTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a = os.path.join(tmp, "a.json")
             b = os.path.join(tmp, "b.json")
-            Path(a).write_text(json.dumps(self.base()))
+            Path(a).write_text(json.dumps(self.base()), encoding="utf-8", newline="\n")
             changed = self.base()
             changed["route"]["final"] = "direct"
-            Path(b).write_text(json.dumps(changed))
+            Path(b).write_text(json.dumps(changed), encoding="utf-8", newline="\n")
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(main(["diff", a, a]), 0)

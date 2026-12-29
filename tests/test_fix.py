@@ -469,12 +469,12 @@ class OtherCoresFixTest(FixInvariant, unittest.TestCase):
         for path in sorted(EXAMPLES.rglob("*")):
             if path.suffix not in (".json", ".yaml", ".yml", ".conf"):
                 continue
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             with self.subTest(path=str(path)):
                 self.assert_fix_invariants(fix_text(text), text)
 
     def test_bad_example_errors_drop(self):
-        text = (EXAMPLES / "bad-config.json").read_text()
+        text = (EXAMPLES / "bad-config.json").read_text(encoding="utf-8")
         result = fix_text(text)
         self.assert_fix_invariants(result, text)
         self.assertLess(sum(errors(result.after).values()),
@@ -524,7 +524,7 @@ class OtherCoresFixTest(FixInvariant, unittest.TestCase):
     def test_mutated_examples_never_crash_or_add_errors(self):
         import random
         rng = random.Random(20261214)
-        texts = [path.read_text() for path in EXAMPLES.rglob("*")
+        texts = [path.read_text(encoding="utf-8") for path in EXAMPLES.rglob("*")
                  if path.suffix in (".json", ".yaml", ".conf")]
         for _ in range(200):
             chars = list(rng.choice(texts))
@@ -557,7 +557,7 @@ class CliFixTest(unittest.TestCase):
 
     def write(self, name, text, mode=None):
         path = self.dir / name
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8", newline="\n")
         if mode is not None:
             os.chmod(path, mode)
         return path
@@ -572,7 +572,7 @@ class CliFixTest(unittest.TestCase):
             self.assertEqual(code, 1, argv)  # diff pending
             self.assertIn("--- a/", out)
             self.assertIn("rewrite_ttl", out)
-            self.assertEqual(path.read_text(), SINGBOX_BAD)
+            self.assertEqual(path.read_text(encoding="utf-8"), SINGBOX_BAD)
             self.assertFalse(Path(str(path) + ".bak").exists())
 
     def test_apply_writes_backup_and_preserves_mode(self):
@@ -580,12 +580,12 @@ class CliFixTest(unittest.TestCase):
         code, out, _ = run("check", "--fix=apply", str(path))
         self.assertEqual(code, 0, out)  # all errors fixed
         backup = Path(str(path) + ".bak")
-        self.assertEqual(backup.read_text(), SINGBOX_BAD)
+        self.assertEqual(backup.read_text(encoding="utf-8"), SINGBOX_BAD)
         if os.name == "posix":  # no mode bits on Windows
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         if os.name == "posix":  # no mode bits on Windows
             self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
-        self.assertIn('"final": "proxy"', path.read_text())
+        self.assertIn('"final": "proxy"', path.read_text(encoding="utf-8"))
         # Second apply: nothing to do, no new backup, exit 0.
         code, out, _ = run("check", "--fix=apply", str(path))
         self.assertEqual(code, 0, out)
@@ -594,17 +594,17 @@ class CliFixTest(unittest.TestCase):
 
     def test_apply_aliases_and_existing_backup_not_clobbered(self):
         path = self.write("mihomo.yaml", MIHOMO_BAD)
-        Path(str(path) + ".bak").write_text("old backup")
+        Path(str(path) + ".bak").write_text("old backup", encoding="utf-8", newline="\n")
         code, out, _ = run("check", "--fix", "apply", str(path))
         self.assertEqual(code, 0, out)
-        self.assertEqual(Path(str(path) + ".bak").read_text(),
+        self.assertEqual(Path(str(path) + ".bak").read_text(encoding="utf-8"),
                          "old backup")
-        self.assertEqual(Path(str(path) + ".bak.1").read_text(),
+        self.assertEqual(Path(str(path) + ".bak.1").read_text(encoding="utf-8"),
                          MIHOMO_BAD)
-        self.assertIn("- MATCH,PROXY", path.read_text())
+        self.assertIn("- MATCH,PROXY", path.read_text(encoding="utf-8"))
         path2 = self.write("wg.conf", WIREGUARD_BAD)
         code, _out, _ = run("--fix", "--write", str(path2))
-        self.assertIn("::/0", path2.read_text())
+        self.assertIn("::/0", path2.read_text(encoding="utf-8"))
 
     def test_apply_through_symlink_keeps_symlink(self):
         target = self.write("real.json", SINGBOX_BAD)
@@ -616,7 +616,7 @@ class CliFixTest(unittest.TestCase):
         code, _out, _ = run("check", "--fix=apply", str(link))
         self.assertEqual(code, 0)
         self.assertTrue(link.is_symlink())
-        self.assertIn('"final": "proxy"', target.read_text())
+        self.assertIn('"final": "proxy"', target.read_text(encoding="utf-8"))
         self.assertTrue(Path(str(target) + ".bak").exists())
 
     def test_stdin_dry_run_and_apply_refused(self):
@@ -679,8 +679,8 @@ class CliFixTest(unittest.TestCase):
 
     def test_apply_refuses_if_file_changed_since_read(self):
         path = self.write("sb.json", SINGBOX_BAD)
-        result = fix_text(path.read_text())
-        path.write_text(SINGBOX_BAD + "\n")
+        result = fix_text(path.read_text(encoding="utf-8"))
+        path.write_text(SINGBOX_BAD + "\n", encoding="utf-8", newline="\n")
         with self.assertRaises(OSError):
             apply_fix(path, result)
         self.assertFalse(Path(str(path) + ".bak").exists())

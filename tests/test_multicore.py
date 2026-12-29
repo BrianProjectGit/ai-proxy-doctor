@@ -36,7 +36,7 @@ class RenameCompatTest(unittest.TestCase):
 
         import ai_proxy_doctor
         pyproject = (pathlib.Path(__file__).resolve().parent.parent
-                     / "pyproject.toml").read_text()
+                     / "pyproject.toml").read_text(encoding="utf-8")
         declared = re.search(r'^version = "([^"]+)"', pyproject,
                              re.M).group(1)
         self.assertEqual(ai_proxy_doctor.__version__, declared)
@@ -126,7 +126,7 @@ class XrayTest(unittest.TestCase):
         self.assertIn("xray/duplicate-tag", found)
 
     def test_example_clean(self):
-        cfg = json.loads((EXAMPLES / "xray-config.json").read_text())
+        cfg = json.loads((EXAMPLES / "xray-config.json").read_text(encoding="utf-8"))
         self.assertEqual(audit_config(cfg), [])
 
 
@@ -183,7 +183,7 @@ class MihomoTest(unittest.TestCase):
 
     def test_yaml_parser_never_crashes(self):
         rng = random.Random(20261214)
-        base = (EXAMPLES / "mihomo-config.yaml").read_text()
+        base = (EXAMPLES / "mihomo-config.yaml").read_text(encoding="utf-8")
         alphabet = "abcxyz:-\n #[]{}'\"0123456789.,|>"
         for _ in range(600):
             text = list(base)

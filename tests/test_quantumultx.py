@@ -33,7 +33,7 @@ class TestDetectParse(unittest.TestCase):
             "[Proxy]\nNode = ss, example.com, 8388\n[Rule]\nFINAL,DIRECT\n"))
 
     def test_cli_parse_auto(self):
-        text = (ROOT / "examples/quantumultx-good.conf").read_text()
+        text = (ROOT / "examples/quantumultx-good.conf").read_text(encoding="utf-8")
         config, error, core = parse_config_text(text, "auto")
         self.assertIsNone(error)
         self.assertEqual(core, "quantumultx")
@@ -44,13 +44,13 @@ class TestDetectParse(unittest.TestCase):
 
 class TestLeakChecks(unittest.TestCase):
     def test_good_example_zero_error_zero_warn(self):
-        text = (ROOT / "examples/quantumultx-good.conf").read_text()
+        text = (ROOT / "examples/quantumultx-good.conf").read_text(encoding="utf-8")
         findings = audit_quantumultx(parse_quantumultx(text))
         self.assertFalse([f for f in findings
                           if f.severity.value in ("error", "warn")])
 
     def test_bad_example_triggers(self):
-        text = (ROOT / "examples/quantumultx-bad.conf").read_text()
+        text = (ROOT / "examples/quantumultx-bad.conf").read_text(encoding="utf-8")
         got = codes(text)
         for code in ("qx/geosite-unsupported", "qx/geoip-dns-leak",
                      "qx/filter-region-dns-leak", "qx/remote-ip-rules",

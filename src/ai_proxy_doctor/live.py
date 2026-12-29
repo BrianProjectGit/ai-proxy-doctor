@@ -58,6 +58,7 @@ import ipaddress
 import json
 import os
 import ntpath
+import posixpath
 import re
 import secrets
 import shutil
@@ -1404,10 +1405,13 @@ def _binary_in_cwd(binary: str, cwd: str,
         return (ntpath.normcase(ntpath.dirname(
                     ntpath.abspath(binary)))
                 == ntpath.normcase(ntpath.abspath(cwd)))
-    if not os.path.isabs(binary):
+    # posixpath explicitly: os.path is ntpath on a Windows host,
+    # where rooted POSIX forms gain the current drive and the
+    # comparison stops meaning what it says.
+    if not posixpath.isabs(binary):
         return True
-    return (os.path.dirname(os.path.abspath(binary))
-            == os.path.abspath(cwd))
+    return (posixpath.dirname(posixpath.normpath(binary))
+            == posixpath.normpath(cwd))
 
 
 def _check_binary(plan: LivePlan, deps: LiveDeps) -> LiveCheck:

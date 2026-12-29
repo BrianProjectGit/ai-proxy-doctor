@@ -102,7 +102,7 @@ class NetworkListFalsePositiveTest(unittest.TestCase):
 class NewSamplesTest(unittest.TestCase):
     def test_new_samples_zero_errors_and_warnings(self):
         from ai_proxy_doctor.cli import _load_config
-        readme = (SAMPLES / "README.md").read_text()
+        readme = (SAMPLES / "README.md").read_text(encoding="utf-8")
         for name in NEW_SAMPLES:
             with self.subTest(sample=name):
                 config, error, core = _load_config(

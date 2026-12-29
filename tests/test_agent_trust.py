@@ -113,9 +113,17 @@ def test_check_path_loads_no_network_or_subprocess_modules():
         " if m in sys.modules]\n"
         "print(bad)\n"
         "raise SystemExit(1 if bad else 0)\n")
+    # Minimal env, but host-shaped: a POSIX PATH and no SystemRoot
+    # cannot start Python on Windows at all.
+    import os
+    env = {"PYTHONPATH": str(ROOT / "src"),
+           "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    for var in ("SystemRoot", "TEMP", "TMP", "USERPROFILE"):
+        if var in os.environ:
+            env[var] = os.environ[var]
     proc = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True,
-        env={"PYTHONPATH": str(ROOT / "src"), "PATH": "/usr/bin:/bin"})
+        encoding="utf-8", errors="replace", env=env)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 

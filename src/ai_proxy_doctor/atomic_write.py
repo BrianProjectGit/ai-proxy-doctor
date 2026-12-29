@@ -80,6 +80,11 @@ from pathlib import Path
 # same refusal rules).
 _USE_DIR_FD = os.name == "posix" and hasattr(os, "O_NOFOLLOW")
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+# Windows os.open without O_BINARY is text mode: writes translate
+# LF to CRLF and reads translate CRLF back, so written bytes differ
+# from the verified bytes and the ``expected`` comparison against
+# the caller's binary read spuriously aborts as a concurrent edit.
+_BINARY = getattr(os, "O_BINARY", 0)
 
 
 def _fsync_dir(directory: Path | int) -> None:
@@ -142,6 +147,7 @@ def _stat_name(parent: Path, name: str,
 
 def _open_name(parent: Path, name: str, flags: int, mode: int,
                dir_fd: int | None) -> int:
+    flags |= _BINARY
     if dir_fd is not None:
         return os.open(name, flags, mode, dir_fd=dir_fd)
     return os.open(parent / name, flags, mode)

@@ -162,7 +162,7 @@ def test_allow_breaking_applies_and_refreezes(tmp_path):
 
 def test_invalid_snapshot_or_registry_is_rejected(tmp_path):
     path = tmp_path / "registry-snapshot.json"
-    path.write_text("{not json", encoding="utf-8")
+    path.write_text("{not json", encoding="utf-8", newline="\n")
     with pytest.raises(snap.SnapshotError):
         snap.update_snapshot(path, dict(BASE), "0.87.0",
                              allow_breaking=True)

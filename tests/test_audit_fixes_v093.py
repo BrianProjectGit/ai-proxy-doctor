@@ -157,7 +157,7 @@ def test_allow_breaking_refused_without_major_bump(tmp_path):
     snap = tmp_path / "registry-snapshot.json"
     snap.write_text(json.dumps({
         "schema": 1, "frozen_at_version": "0.86.0",
-        "codes": {"a/b": "warn"}}), encoding="utf-8")
+        "codes": {"a/b": "warn"}}), encoding="utf-8", newline="\n")
     # removing a code at same major (0.x -> 0.y) must refuse
     # even with allow_breaking
     try:
@@ -168,7 +168,7 @@ def test_allow_breaking_refused_without_major_bump(tmp_path):
     else:
         raise AssertionError("breaking change allowed without major bump")
     # snapshot untouched
-    assert json.loads(snap.read_text())["codes"] == {"a/b": "warn"}
+    assert json.loads(snap.read_text(encoding="utf-8"))["codes"] == {"a/b": "warn"}
 
 
 def test_allow_breaking_allowed_with_major_bump(tmp_path):
@@ -176,6 +176,6 @@ def test_allow_breaking_allowed_with_major_bump(tmp_path):
     snap = tmp_path / "registry-snapshot.json"
     snap.write_text(json.dumps({
         "schema": 1, "frozen_at_version": "0.86.0",
-        "codes": {"a/b": "warn"}}), encoding="utf-8")
+        "codes": {"a/b": "warn"}}), encoding="utf-8", newline="\n")
     script.update_snapshot(snap, {}, "1.0.0", allow_breaking=True)
-    assert json.loads(snap.read_text())["codes"] == {}
+    assert json.loads(snap.read_text(encoding="utf-8"))["codes"] == {}

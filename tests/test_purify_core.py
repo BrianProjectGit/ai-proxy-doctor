@@ -36,15 +36,15 @@ class AtomicWriteHardeningTest(unittest.TestCase):
     @unittest.skipUnless(POSIX, "hard links are a POSIX concept here")
     def test_hardlinked_target_refused_and_untouched(self):
         target = self.root / "config.json"
-        target.write_text("secret\n")
+        target.write_text("secret\n", encoding="utf-8", newline="\n")
         alias = self.root / "alias.json"
         os.link(target, alias)
         with self.assertRaises(OSError) as caught:
             atomic_write_text(target, "new\n")
         self.assertIn("hard link", str(caught.exception))
         # Neither name changed, no backup/temp left behind.
-        self.assertEqual(target.read_text(), "secret\n")
-        self.assertEqual(alias.read_text(), "secret\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "secret\n")
+        self.assertEqual(alias.read_text(encoding="utf-8"), "secret\n")
         self.assertEqual(sorted(p.name for p in self.root.iterdir()),
                          ["alias.json", "config.json"])
 
@@ -59,12 +59,12 @@ class AtomicWriteHardeningTest(unittest.TestCase):
 
     def test_expected_mismatch_refused_no_backup(self):
         target = self.root / "config.json"
-        target.write_text("current\n")
+        target.write_text("current\n", encoding="utf-8", newline="\n")
         with self.assertRaises(OSError) as caught:
             atomic_write_bytes(target, b"new\n", expected=b"stale\n")
         self.assertIn("changed since it was read",
                       str(caught.exception))
-        self.assertEqual(target.read_text(), "current\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "current\n")
         self.assertEqual([p.name for p in self.root.iterdir()],
                          ["config.json"])
 
@@ -72,8 +72,8 @@ class AtomicWriteHardeningTest(unittest.TestCase):
         target = self.root / "config.json"
         target.write_bytes(b"old\n")  # write_text would add CRLF on Windows
         backup = atomic_write_bytes(target, b"new\n", expected=b"old\n")
-        self.assertEqual(target.read_text(), "new\n")
-        self.assertEqual(backup.read_text(), "old\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "new\n")
+        self.assertEqual(backup.read_text(encoding="utf-8"), "old\n")
 
     def test_expected_but_file_vanished_refused(self):
         target = self.root / "config.json"
@@ -87,7 +87,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
         # the pre-rename identity check to abort, keeping the
         # concurrent edit and removing backup+temp.
         target = self.root / "config.json"
-        target.write_text("original\n")
+        target.write_text("original\n", encoding="utf-8", newline="\n")
         real_write_all = atomic_write._write_all
         calls = []
 
@@ -95,13 +95,13 @@ class AtomicWriteHardeningTest(unittest.TestCase):
             calls.append(data)
             real_write_all(fd, data)
             if len(calls) == 2:  # backup done, temp written
-                target.write_text("concurrent edit\n")
+                target.write_text("concurrent edit\n", encoding="utf-8", newline="\n")
 
         with mock.patch.object(atomic_write, "_write_all", racing):
             with self.assertRaises(OSError) as caught:
                 atomic_write_text(target, "new\n")
         self.assertIn("changed during the write", str(caught.exception))
-        self.assertEqual(target.read_text(), "concurrent edit\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "concurrent edit\n")
         self.assertEqual([p.name for p in self.root.iterdir()],
                          ["config.json"])
 
@@ -111,19 +111,19 @@ class AtomicWriteHardeningTest(unittest.TestCase):
 
         def racing(fd, data):
             real_write_all(fd, data)
-            target.write_text("someone else\n")
+            target.write_text("someone else\n", encoding="utf-8", newline="\n")
 
         with mock.patch.object(atomic_write, "_write_all", racing):
             with self.assertRaises(OSError):
                 atomic_write_text(target, "new\n")
-        self.assertEqual(target.read_text(), "someone else\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "someone else\n")
 
     @unittest.skipUnless(POSIX, "symlink swap test is POSIX")
     def test_symlink_swapped_during_write_aborts(self):
         real = self.root / "real.json"
-        real.write_text("old\n")
+        real.write_text("old\n", encoding="utf-8", newline="\n")
         other = self.root / "other.json"
-        other.write_text("victim\n")
+        other.write_text("victim\n", encoding="utf-8", newline="\n")
         link = self.root / "link.json"
         link.symlink_to(real)
         real_write_all = atomic_write._write_all
@@ -140,14 +140,14 @@ class AtomicWriteHardeningTest(unittest.TestCase):
             with self.assertRaises(OSError) as caught:
                 atomic_write_text(link, "new\n")
         self.assertIn("symlink", str(caught.exception))
-        self.assertEqual(real.read_text(), "old\n")
-        self.assertEqual(other.read_text(), "victim\n")
+        self.assertEqual(real.read_text(encoding="utf-8"), "old\n")
+        self.assertEqual(other.read_text(encoding="utf-8"), "victim\n")
         self.assertFalse((self.root / "real.json.bak").exists())
 
     @unittest.skipUnless(POSIX, "mode bits are POSIX")
     def test_preserve_mode_and_backup_timestamps(self):
         target = self.root / "config.json"
-        target.write_text("old\n")
+        target.write_text("old\n", encoding="utf-8", newline="\n")
         os.chmod(target, 0o640)
         os.utime(target, ns=(1_600_000_000_000_000_000,
                              1_600_000_100_000_000_000))
@@ -165,7 +165,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
     @unittest.skipUnless(POSIX, "mode bits are POSIX")
     def test_backup_never_wider_than_original_or_requested(self):
         target = self.root / "guide.md"
-        target.write_text("old\n")
+        target.write_text("old\n", encoding="utf-8", newline="\n")
         os.chmod(target, 0o600)
         backup = atomic_write_text(target, "new\n", mode=0o644)
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o644)
@@ -174,7 +174,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
     @unittest.skipUnless(POSIX, "mode bits are POSIX")
     def test_special_mode_bits_stripped(self):
         target = self.root / "config.json"
-        target.write_text("old\n")
+        target.write_text("old\n", encoding="utf-8", newline="\n")
         os.chmod(target, 0o4755)  # setuid; may be cleared by fs, ok
         atomic_write_text(target, "new\n", preserve_mode=True)
         mode = stat.S_IMODE(target.stat().st_mode)
@@ -184,7 +184,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
     @unittest.skipUnless(POSIX, "ownership is POSIX")
     def test_ownership_preserved_when_permitted(self):
         target = self.root / "config.json"
-        target.write_text("old\n")
+        target.write_text("old\n", encoding="utf-8", newline="\n")
         before = target.stat()
         backup = atomic_write_text(target, "new\n", preserve_mode=True)
         self.assertEqual((target.stat().st_uid, target.stat().st_gid),
@@ -195,7 +195,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
     @unittest.skipUnless(POSIX, "directory fsync is POSIX")
     def test_directory_fsynced_after_rename(self):
         target = self.root / "config.json"
-        target.write_text("old\n")
+        target.write_text("old\n", encoding="utf-8", newline="\n")
         fsynced = []
         real_fsync = os.fsync
 
@@ -213,7 +213,7 @@ class AtomicWriteHardeningTest(unittest.TestCase):
     @unittest.skipUnless(POSIX, "hard links are POSIX")
     def test_guide_target_error_refuses_hardlink(self):
         guide = self.root / "guide.md"
-        guide.write_text("old\n")
+        guide.write_text("old\n", encoding="utf-8", newline="\n")
         os.link(guide, self.root / "alias.md")
         error = guide_target_error(guide, [])
         self.assertIsNotNone(error)
@@ -232,7 +232,7 @@ class ApplyFixRaceTest(unittest.TestCase):
             target.write_bytes((bad + "\n").encode())  # changed since read
             with self.assertRaises(OSError):
                 apply_fix(target, result)
-            self.assertEqual(target.read_text(), bad + "\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), bad + "\n")
             self.assertEqual([p.name for p in Path(tmp).iterdir()],
                              ["config.json"])
 

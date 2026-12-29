@@ -708,7 +708,7 @@ class SamplesTest(unittest.TestCase):
         self.assertGreaterEqual(len(files), 4)
         for path in files:
             with self.subTest(sample=path.name):
-                cfg = json.loads(path.read_text())
+                cfg = json.loads(path.read_text(encoding="utf-8"))
                 findings = audit_config(cfg, core="xray")
                 errors = [f for f in findings
                           if f.severity is Severity.ERROR]
@@ -752,7 +752,7 @@ class SamplesTest(unittest.TestCase):
     def test_mutations_never_crash(self):
         rng = random.Random(20261214)
         base = json.loads(
-            (SAMPLES / "xray-client-split-routing.json").read_text())
+            (SAMPLES / "xray-client-split-routing.json").read_text(encoding="utf-8"))
 
         def mutate(node):
             if isinstance(node, dict) and node:

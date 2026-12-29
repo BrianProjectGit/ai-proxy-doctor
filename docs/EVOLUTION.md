@@ -1,7 +1,14 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-28 v0.96.0 更新）：
-> 实际版本 v0.96.0，1,468 测试，注册表 3,486。v0.96.0 做
+> 状态（2026-12-29 v0.96.1 更新）：
+> 实际版本 v0.96.1，1,474 测试，注册表 3,486。v0.96.1 修
+> 三系统 CI 矩阵首跑（run #13）失败：atomic_write 二进制模式
+> 打开（Windows 文本模式 LF/CRLF 翻译损坏字节、--fix=apply
+> 误判并发修改）、--fix diff 头改稳定相对 a/<文件名>（macOS
+> 长临时路径被凭据遮蔽误伤）、live 二进制信任检查改明确
+> POSIX 路径语义；测试脚手架 POSIX 假设（WSL bash 桩、区域
+> 编码、POSIX 环境）诚实守卫。CI 矩阵待推送后重跑，未宣称
+> 全绿。v0.96.0 做
 > Windows 兼容修复（三系统 CI 矩阵首跑 Windows 47 失败）：
 > atomic_write 的 utime(fd)/fchmod 跨平台守卫、live 二进制
 > 信任检查大小写不敏感、Action 脚本反斜杠路径与 python 回退、

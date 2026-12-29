@@ -38,6 +38,51 @@ WARN_ONLY = {"log": {"level": "debug"},
              "route": {"final": "direct"}}
 
 
+def _find_real_bash():
+    """A bash that can actually run the action script.
+
+    On Windows, ``bash`` on PATH is usually the WSL launcher stub
+    (System32\\bash.exe): with no distro installed it exits with an
+    error instead of running anything, which is a harness fact,
+    not an action failure.  Prefer Git Bash when present, reject
+    the WSL stub locations, and probe the candidate before use.
+    Returns None when no real bash exists (behaviour tests skip).
+    """
+    candidates = []
+    for var in ("ProgramFiles", "ProgramFiles(x86)"):
+        base = os.environ.get(var)
+        if base:
+            candidates.append(os.path.join(
+                base, "Git", "bin", "bash.exe"))
+            candidates.append(os.path.join(
+                base, "Git", "usr", "bin", "bash.exe"))
+    found = shutil.which("bash")
+    if found:
+        candidates.append(found)
+    seen = set()
+    for cand in candidates:
+        if not cand or cand in seen or not os.path.isfile(cand):
+            continue
+        seen.add(cand)
+        lowered = cand.replace("/", "\\").lower()
+        if "\\windows\\system32\\" in lowered \
+                or "\\windowsapps\\" in lowered:
+            continue  # WSL launcher stub, not a shell
+        try:
+            probe = subprocess.run(
+                [cand, "-c", "printf ok"], capture_output=True,
+                text=True, encoding="utf-8", errors="replace",
+                timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if probe.returncode == 0 and probe.stdout == "ok":
+            return cand
+    return None
+
+
+BASH = _find_real_bash()
+
+
 def run_action(cwd, **inputs):
     env = dict(os.environ)
     env.update({
@@ -57,8 +102,10 @@ def run_action(cwd, **inputs):
     # Git Bash on Windows wants forward slashes in argv/env paths.
     env["ACTION_PATH"] = REPO.replace("\\", "/")
     script = SCRIPT.replace("\\", "/")
-    proc = subprocess.run(["bash", script], cwd=cwd, env=env,
-                          capture_output=True, text=True, timeout=120)
+    proc = subprocess.run([BASH, script], cwd=cwd, env=env,
+                          capture_output=True, text=True,
+                          encoding="utf-8", errors="replace",
+                          timeout=120)
     outputs = {}
     out_file = env["GITHUB_OUTPUT"]
     if os.path.exists(out_file):
@@ -118,6 +165,10 @@ class ActionYmlStructure(unittest.TestCase):
             self.assertIn(f"${{{{ inputs.{name} }}}}", self.text)
 
 
+@unittest.skipUnless(
+    BASH, "no real bash on this host (only the WSL launcher stub); "
+          "action script behaviour is covered on POSIX CI and by "
+          "the action-self-test job")
 class ActionBehaviour(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

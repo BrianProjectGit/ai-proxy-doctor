@@ -178,7 +178,7 @@ class CliWiring(unittest.TestCase):
 
     def _config(self, text):
         fd, path = tempfile.mkstemp(suffix=".json")
-        with os.fdopen(fd, "w") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         self.addCleanup(os.unlink, path)
         return path

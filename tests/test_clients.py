@@ -87,7 +87,7 @@ class AuditClientTest(unittest.TestCase):
 
 class GuideTest(unittest.TestCase):
     def test_guide_zh_ios(self):
-        cfg = json.loads((EXAMPLES / "good-config.json").read_text())
+        cfg = json.loads((EXAMPLES / "good-config.json").read_text(encoding="utf-8"))
         text = render_guide(cfg, "sing-box", "ios", "sing-box-mt", "zh")
         for needle in ("配置配套设置指南", "强制路由", "APNs",
                        "验证", "症状", "live"):

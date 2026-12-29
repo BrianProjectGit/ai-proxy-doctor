@@ -28,18 +28,18 @@ def codes(findings):
 class TestDetection(unittest.TestCase):
     def test_ini_discrimination(self):
         for client in ("surge", "loon", "shadowrocket"):
-            text = (ROOT / f"examples/{client}-good.conf").read_text()
+            text = (ROOT / f"examples/{client}-good.conf").read_text(encoding="utf-8")
             self.assertEqual(looks_like_ini_client(text), client)
             _cfg, err, core = load_config(text, "auto", "x")
             self.assertIsNone(err)
             self.assertEqual(core, client)
 
     def test_egern_detection_and_stash_forced(self):
-        text = (ROOT / "examples/egern-good.yaml").read_text()
+        text = (ROOT / "examples/egern-good.yaml").read_text(encoding="utf-8")
         self.assertTrue(looks_like_egern(parse_yaml_subset(text)))
         _cfg, err, core = load_config(text, "auto", "x")
         self.assertEqual((err, core), (None, "egern"))
-        stash = (ROOT / "examples/stash-good.yaml").read_text()
+        stash = (ROOT / "examples/stash-good.yaml").read_text(encoding="utf-8")
         _cfg, err, core = load_config(stash, "stash", "x")
         self.assertEqual((err, core), (None, "stash"))
 
@@ -49,7 +49,7 @@ class TestExamples(unittest.TestCase):
         for client, ext in (("surge", "conf"), ("loon", "conf"),
                             ("shadowrocket", "conf"),
                             ("stash", "yaml"), ("egern", "yaml")):
-            text = (ROOT / f"examples/{client}-good.{ext}").read_text()
+            text = (ROOT / f"examples/{client}-good.{ext}").read_text(encoding="utf-8")
             cfg, err, core = load_config(text, client, "x")
             self.assertIsNone(err, client)
             findings = audit_config(cfg, core=core)
@@ -88,7 +88,7 @@ class TestExamples(unittest.TestCase):
         }
         for client, want in expected.items():
             ext = "yaml" if client in ("stash", "egern") else "conf"
-            text = (ROOT / f"examples/{client}-bad.{ext}").read_text()
+            text = (ROOT / f"examples/{client}-bad.{ext}").read_text(encoding="utf-8")
             cfg, err, core = load_config(text, client, "x")
             self.assertIsNone(err, client)
             self.assertTrue(want <= codes(audit_config(cfg, core=core)),

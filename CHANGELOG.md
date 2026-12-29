@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.1] - 2026-12-29
+
+### Fixed: three-OS CI matrix failures (run #13)
+
+- CI run #13 (the first full Ubuntu/Windows/macOS matrix) passed
+  Ubuntu and the action self-test, failed each macOS job on one
+  test, and failed 19-23 tests per Windows job.  Product bugs,
+  fixed at the source:
+  - `atomic_write`: files were opened without `O_BINARY`.  On
+    Windows that is text mode: writes translate LF to CRLF (the
+    bytes on disk differed from the verified bytes) and reads
+    translate CRLF back, so `--fix=apply` on a CRLF config
+    aborted as a phantom concurrent edit (exit 2).  All opens
+    now request binary mode.
+  - `--fix` dry-run diff: the header carried the absolute source
+    path.  A long macOS temp path (`/var/folders/...`) matches
+    the secret redactor's long-token pattern, so the header was
+    emitted as `--- <long value redacted>.json` instead of
+    `--- a/...`.  Absolute sources now collapse to the basename
+    (stable relative `a/<name>` / `b/<name>` form, no machine
+    directory layout in logs), relative sources are kept, and
+    header lines no longer pass through secret redaction.
+  - `live`: the core-binary current-directory trust check used
+    `os.path` for its POSIX branch, which is `ntpath` on a
+    Windows host.  It now uses `posixpath` explicitly, so the
+    semantics mean the same on every host.
+- Test-harness POSIX assumptions, guarded without weakening
+  assertions: the GitHub Action behaviour tests locate a real
+  bash (Git Bash preferred; the WSL launcher stub in System32
+  is rejected and the tests skip with a stated reason when no
+  real bash exists); test file reads/writes pin UTF-8 and LF
+  instead of the locale encoding (cp1252 `UnicodeDecodeError`)
+  and CRLF translation; subprocess output is decoded as UTF-8
+  explicitly; the no-network-modules probe keeps a host-shaped
+  environment (SystemRoot etc.) instead of a POSIX-only PATH;
+  the missing-`os.fchmod` regression test no longer assumes
+  `os.fchmod` exists to delete it.
+- No check codes, severities or registry entries changed
+  (registry stays 3,486).  The CI matrix still has to be
+  re-run after this release; this entry does not claim it is
+  green.
+
 ## [0.96.0] - 2026-12-28
 
 ### Fixed: Windows compatibility (first three-OS CI matrix run)

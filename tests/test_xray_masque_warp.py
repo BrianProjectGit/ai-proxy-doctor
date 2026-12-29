@@ -251,7 +251,7 @@ class SampleTest(unittest.TestCase):
     def test_masque_sample_zero_findings(self):
         path = (ROOT / "examples" / "samples"
                 / "xray-masque-warp.json")
-        cfg = json.loads(path.read_text())
+        cfg = json.loads(path.read_text(encoding="utf-8"))
         findings = audit_config(cfg, core="xray")
         self.assertEqual(
             [(f.severity, f.code) for f in findings], [])

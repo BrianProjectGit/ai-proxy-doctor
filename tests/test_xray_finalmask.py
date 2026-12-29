@@ -44,7 +44,7 @@ def codes(cfg):
 class FinalMaskSettingsTest(unittest.TestCase):
     def test_sample_all_masks_clean(self):
         cfg = json.loads((ROOT / "examples" / "samples" /
-                          "xray-finalmask.json").read_text())
+                          "xray-finalmask.json").read_text(encoding="utf-8"))
         self.assertEqual(audit_config(cfg, core="xray"), [])
 
     def test_official_shapes_clean(self):

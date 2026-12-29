@@ -44,13 +44,15 @@ class AtomicWriteWindowsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             target = pathlib.Path(d) / "config.json"
             target.write_bytes(b"old\n")
-            real_fchmod = os.fchmod
-            delattr(os, "fchmod")
+            real_fchmod = getattr(os, "fchmod", None)
+            if real_fchmod is not None:
+                delattr(os, "fchmod")
             try:
                 backup = atomic_write.atomic_write_bytes(
                     target, b"new\n")
             finally:
-                os.fchmod = real_fchmod
+                if real_fchmod is not None:
+                    os.fchmod = real_fchmod
             self.assertEqual(target.read_bytes(), b"new\n")
             self.assertEqual(backup.read_bytes(), b"old\n")
 
@@ -219,7 +221,7 @@ class IntentBomTest(unittest.TestCase):
                               "listen": "127.0.0.1",
                               "listen_port": 1080}],
                 "outbounds": [{"type": "direct", "tag": "direct"}],
-                "route": {"final": "direct"}}), encoding="utf-8")
+                "route": {"final": "direct"}}), encoding="utf-8", newline="\n")
             intent = pathlib.Path(d) / "intent.json"
             intent.write_bytes(b"\xef\xbb\xbf" + json_mod.dumps(
                 {"use": "general"}).encode("utf-8"))
@@ -238,8 +240,101 @@ class FixDiffLabelWindowsTest(unittest.TestCase):
             ' "outbounds": [{"type": "direct", "tag": "direct"}],'
             ' "route": {"final": "direct"}}')
         diff = result.diff(source=r"C:\repo\config.json")
-        self.assertIn("a/repo/config.json", diff)
+        self.assertIn("--- a/config.json", diff)
         self.assertNotIn("C:", diff)
+        self.assertNotIn("repo", diff.splitlines()[0])
+
+
+class AtomicWriteBinaryModeTest(unittest.TestCase):
+    """v0.96.1: Windows os.open without O_BINARY is text mode."""
+
+    def test_open_name_requests_binary_mode(self):
+        # Simulated: pretend the platform has an O_BINARY bit and
+        # verify _open_name ORs it into every open.  On a real
+        # Windows host _BINARY is os.O_BINARY itself.
+        self.assertEqual(atomic_write._BINARY,
+                         getattr(os, "O_BINARY", 0))
+        seen = {}
+
+        def fake_open(path, flags, mode, dir_fd=None):
+            seen["flags"] = flags
+            return 4242
+
+        with mock.patch.object(atomic_write, "_BINARY", 0x4000), \
+                mock.patch.object(os, "open", fake_open):
+            fd = atomic_write._open_name(
+                pathlib.Path("."), "config.json", os.O_RDONLY, 0,
+                None)
+        self.assertEqual(fd, 4242)
+        self.assertTrue(seen["flags"] & 0x4000)
+
+    def test_crlf_original_matches_expected_bytes(self):
+        # A config saved with CRLF (Notepad) must not abort the
+        # apply as a phantom concurrent edit, and the new content
+        # must land byte-exact (no LF->CRLF translation).
+        with tempfile.TemporaryDirectory() as d:
+            target = pathlib.Path(d) / "config.json"
+            target.write_bytes(b"old\r\n")
+            backup = atomic_write.atomic_write_bytes(
+                target, b"new\n", expected=b"old\r\n")
+            self.assertEqual(target.read_bytes(), b"new\n")
+            self.assertEqual(backup.read_bytes(), b"old\r\n")
+
+
+class FixDiffAbsoluteSourceTest(unittest.TestCase):
+    """v0.96.1: macOS temp paths mangled the dry-run diff header.
+
+    The header carried the absolute source path; a long
+    /var/folders/... path matches the secret redactor's long-token
+    pattern, so '--- a/...' became '--- <long value redacted>'.
+    """
+
+    def _result(self):
+        from ai_proxy_doctor.fix import fix_text
+        return fix_text(
+            '{"log": {"level": "debug"},'
+            ' "inbounds": [{"type": "mixed", "tag": "in",'
+            ' "listen": "127.0.0.1", "listen_port": 1080}],'
+            ' "outbounds": [{"type": "direct", "tag": "direct"}],'
+            ' "route": {"final": "direct"}}')
+
+    def test_absolute_posix_source_collapses_to_basename(self):
+        diff = self._result().diff(
+            source="/var/folders/ab/cdefghijklmnop/T/"
+                   "tmp12345678/sb.json")
+        self.assertIn("--- a/sb.json", diff)
+        self.assertIn("+++ b/sb.json", diff)
+        self.assertNotIn("/var/folders", diff)
+        self.assertNotIn("redacted", diff.splitlines()[0])
+
+    def test_symlinked_tmp_dir_source_header_stable(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = pathlib.Path(d) / "real"
+            real.mkdir()
+            link = pathlib.Path(d) / "link"
+            try:
+                link.symlink_to(real, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlink creation not permitted here")
+            diff = self._result().diff(
+                source=str(link / "sb.json"))
+            self.assertIn("--- a/sb.json", diff)
+
+    def test_relative_source_kept(self):
+        diff = self._result().diff(source="sub/config.json")
+        self.assertIn("--- a/sub/config.json", diff)
+
+
+class LiveBinaryCwdPosixSemanticsTest(unittest.TestCase):
+    def test_posix_forms_host_independent(self):
+        # windows=False must mean POSIX path semantics even when
+        # the host's os.path is ntpath.
+        self.assertTrue(live._binary_in_cwd(
+            "/home/ci/repo/sing-box", "/home/ci/repo/",
+            windows=False))
+        self.assertFalse(live._binary_in_cwd(
+            "/home/ci/other/sing-box", "/home/ci/repo",
+            windows=False))
 
 
 if __name__ == "__main__":

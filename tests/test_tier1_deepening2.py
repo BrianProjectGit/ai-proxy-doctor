@@ -246,7 +246,7 @@ class Tier1VerifiedRound2Test(unittest.TestCase):
                 self.assertIsNone(error, name)
                 self.assertEqual(errors(config, core), [], name)
                 self.assertIn(name,
-                              (SAMPLES / "README.md").read_text())
+                              (SAMPLES / "README.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

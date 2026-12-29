@@ -113,9 +113,18 @@ class FixResult:
         if original == self.text:
             return ""
         label = source.replace("\\", "/")
-        if len(label) > 2 and label[1] == ":" and label[2] == "/":
-            label = label[3:]
-        label = label.lstrip("/") or "config"
+        # Absolute paths (POSIX, drive-letter, UNC) collapse to the
+        # basename: the header must be a stable relative a/<name>
+        # form, never the machine's directory layout (a long temp
+        # path also trips the secret redactor below and mangles
+        # the header).  Relative paths are kept as given.
+        if label.startswith("/") or (
+                len(label) > 2 and label[1] == ":"
+                and label[2] == "/"):
+            label = label.rstrip("/").rsplit("/", 1)[-1]
+        while label.startswith("./"):
+            label = label[2:]
+        label = re.sub(r"[\x00-\x1f\x7f]", "", label) or "config"
         old = original.lstrip("﻿").splitlines(keepends=True)
         new = self.text.lstrip("﻿").splitlines(keepends=True)
         # splitlines(keepends=True) keeps \r\n; difflib handles it, but
@@ -128,7 +137,9 @@ class FixResult:
         # agent logs; redact secret-typed values, keep the structure.
         from .checks import sanitize_text
         return "\n".join(
-            sanitize_text(line, limit=500) if line[:1] in "+- " else line
+            line if line.startswith(("--- ", "+++ "))
+            else sanitize_text(line, limit=500)
+            if line[:1] in "+- " else line
             for line in diff.split("\n"))
 
 

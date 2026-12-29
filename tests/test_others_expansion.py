@@ -477,7 +477,7 @@ class CountsTest(unittest.TestCase):
             self.assertGreaterEqual(n, target, f"{core}: {n} < {target}")
 
     def test_inventory_doc_counts_match(self):
-        doc = (ROOT / "docs" / "field-inventory-others.md").read_text()
+        doc = (ROOT / "docs" / "field-inventory-others.md").read_text(encoding="utf-8")
         for core in INVENTORIES:
             self.assertIn(f"| {core} | {len(INVENTORIES[core])} |", doc)
 
@@ -520,7 +520,7 @@ class SamplesGateTest(unittest.TestCase):
                 self.assertEqual(data["summary"]["errors"], 0, name)
 
     def test_samples_attribution_readme(self):
-        readme = (SAMPLES / "README.md").read_text()
+        readme = (SAMPLES / "README.md").read_text(encoding="utf-8")
         for name in ("hysteria2-server-acme.yaml", "tuic-server.json",
                      "wireguard-server.conf"):
             self.assertIn(name, readme)
