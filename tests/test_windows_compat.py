@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ai_proxy_doctor import atomic_write, live
+from ai_proxy_doctor import atomic_write, ci_formats, live
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -55,6 +55,90 @@ class AtomicWriteWindowsTest(unittest.TestCase):
                     os.fchmod = real_fchmod
             self.assertEqual(target.read_bytes(), b"new\n")
             self.assertEqual(backup.read_bytes(), b"old\n")
+
+
+
+    def test_apply_mode_never_uses_fchmod_on_windows(self):
+        # Python 3.13 added os.fchmod on Windows; applying a
+        # read-only backup mode (0o400) through it before the
+        # bytes are written can make the write itself fail.
+        # The Windows path must stay chmod(path, mode|write).
+        with tempfile.TemporaryDirectory() as d:
+            target = pathlib.Path(d) / "config.json.bak"
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                         0o600)
+            try:
+                with mock.patch.object(os, "name", "nt"), \
+                        mock.patch.object(
+                            os, "fchmod",
+                            side_effect=AssertionError("fchmod used"),
+                            create=True):
+                    atomic_write._apply_mode(fd, target, 0o400)
+                os.write(fd, b"old\n")
+            finally:
+                os.close(fd)
+            self.assertEqual(target.read_bytes(), b"old\n")
+
+
+class IdentityWindowsTest(unittest.TestCase):
+    """Windows 3.12+ stat: st_ctime_ns is deprecated there and its
+    value depends on the query path (creation time via path,
+    metadata-change time via handle), and uid/gid are always 0.
+    A file this module just replaced therefore failed its own
+    identity re-check on the next write (CI run 52442134312,
+    windows 3.12/3.13) even though nothing had changed."""
+
+    def _st(self, **kw):
+        # SimpleNamespace, not os.stat_result: a hand-built
+        # stat_result has st_*_ns = None, hiding the fields
+        # under test.
+        import types
+        base = dict(st_mode=0o100666, st_ino=42, st_dev=7,
+                    st_nlink=1, st_uid=0, st_gid=0, st_size=3,
+                    st_mtime_ns=2000, st_ctime_ns=3000)
+        for k, v in kw.items():
+            base["st_" + k + ("_ns" if k in ("mtime", "ctime")
+                              else "")] = v
+        return types.SimpleNamespace(**base)
+
+    def test_windows_identity_ignores_ctime_and_owner(self):
+        a = self._st()
+        b = self._st(ctime=9999, uid=5, gid=6)
+        self.assertEqual(atomic_write._identity(a, windows=True),
+                         atomic_write._identity(b, windows=True))
+
+    def test_windows_identity_still_detects_real_change(self):
+        a = self._st()
+        for kw in ({"ino": 43}, {"dev": 8}, {"nlink": 2},
+                   {"size": 4}, {"mtime": 2001}, {"mode": 0o100444}):
+            self.assertNotEqual(
+                atomic_write._identity(a, windows=True),
+                atomic_write._identity(self._st(**kw), windows=True),
+                kw)
+
+    def test_posix_identity_keeps_ctime_and_owner(self):
+        a = self._st()
+        self.assertNotEqual(
+            atomic_write._identity(a, windows=False),
+            atomic_write._identity(self._st(ctime=9999), windows=False))
+        self.assertNotEqual(
+            atomic_write._identity(a, windows=False),
+            atomic_write._identity(self._st(uid=5), windows=False))
+
+
+class ArtifactUriRootRelativeTest(unittest.TestCase):
+    """Python 3.13 ntpath.isabs('/elsewhere/x') is False (rooted
+    but drive-relative), so the cross-drive fallback never ran
+    and the machine path leaked into the SARIF URI (CI run
+    52442134312, windows 3.13)."""
+
+    def test_root_relative_falls_back_to_basename(self):
+        with mock.patch("os.path.isabs", return_value=False), \
+                mock.patch("os.path.relpath",
+                           side_effect=ValueError("different drive")):
+            self.assertEqual(
+                ci_formats._artifact_uri("/elsewhere/config.json"),
+                "config.json")
 
 
 class LiveBinaryTrustWindowsTest(unittest.TestCase):

@@ -1,7 +1,15 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-29 v0.96.1 更新）：
-> 实际版本 v0.96.1，1,474 测试，注册表 3,486。v0.96.1 修
+> 状态（2026-12-30 v0.96.2 更新）：
+> 实际版本 v0.96.2，1,479 测试，注册表 3,486。v0.96.2 修
+> CI run 52442134312 的 Windows 3.12/3.13 失败（11/13 绿，
+> macOS 全绿）：atomic_write 身份复检在 Windows 不再依赖
+> 已弃用且随查询路径变化的 st_ctime_ns（刚替换的文件下次
+> 写入误报变更）、模式应用永不用 3.13 Windows 新增的
+> os.fchmod（只读备份模式经 fd 应用可破坏写入）、SARIF
+> URI 中 rooted drive-relative 路径回退末级文件名（3.13
+> ntpath.isabs 判非绝对曾泄漏机器路径）。CI 待重跑，未宣称
+> 全绿；tag/PyPI 仍 hold。v0.96.1 修
 > 三系统 CI 矩阵首跑（run #13）失败：atomic_write 二进制模式
 > 打开（Windows 文本模式 LF/CRLF 翻译损坏字节、--fix=apply
 > 误判并发修改）、--fix diff 头改稳定相对 a/<文件名>（macOS

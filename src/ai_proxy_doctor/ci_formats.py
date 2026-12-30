@@ -66,14 +66,18 @@ def _artifact_uri(source: str) -> str:
         if os.name != "nt" or not os.path.isabs(source):
             path = re.sub(r"^[A-Za-z]:", "", path)
             path = path.rstrip("/").rsplit("/", 1)[-1]
-    if os.path.isabs(source):
+    # Rooted forms count as absolute-like even where the host
+    # says otherwise: Python 3.13 ntpath.isabs("/elsewhere/x")
+    # is False (rooted but drive-relative), which skipped this
+    # fallback and leaked the machine path into the URI.
+    if os.path.isabs(source) or path.startswith("/"):
         try:
             rel = os.path.relpath(source).replace("\\", "/")
         except ValueError:
             # Windows: source on a different drive than cwd.
             rel = "../"
         path = rel if not rel.startswith("../") else \
-            os.path.basename(source)
+            path.rstrip("/").rsplit("/", 1)[-1]
     while path.startswith("./"):
         path = path[2:]
     if path.startswith("../") or path == "..":

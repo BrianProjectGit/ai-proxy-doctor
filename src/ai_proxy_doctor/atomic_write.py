@@ -128,8 +128,24 @@ def _read_all(fd: int) -> bytes:
         chunks.append(chunk)
 
 
-def _identity(st: os.stat_result) -> tuple:
-    """Everything that must not change between check and rename."""
+def _identity(st: os.stat_result,
+              windows: bool | None = None) -> tuple:
+    """Everything that must not change between check and rename.
+
+    On Windows ``st_ctime_ns`` is deprecated (3.12+) and its value
+    depends on the query path -- creation time via a path stat,
+    metadata-change time via a handle -- so a file this module
+    just replaced failed its own re-check on the next write even
+    though nothing had changed; uid/gid are always 0 there.
+    Windows identity therefore rests on device/inode, link count,
+    mode, size and mtime, which still catch a concurrent edit or
+    a swapped file.  POSIX keeps ctime and ownership.
+    """
+    if windows is None:
+        windows = os.name == "nt"
+    if windows:
+        return (st.st_dev, st.st_ino, st.st_nlink,
+                stat.S_IMODE(st.st_mode), st.st_size, st.st_mtime_ns)
     return (st.st_dev, st.st_ino, st.st_nlink, stat.S_IMODE(st.st_mode),
             st.st_uid, st.st_gid, st.st_size, st.st_mtime_ns,
             st.st_ctime_ns)
@@ -170,12 +186,15 @@ def _unlink_name(parent: Path, name: str, dir_fd: int | None,
 
 
 def _apply_mode(fd: int, path: Path, mode: int) -> None:
-    """Apply permission bits; Windows has no fchmod and its chmod
-    only honours the read-only bit, so there we ensure the file is
-    not read-only (mode 0600/0644 both need owner-write) and the
-    POSIX bits simply do not exist to enforce."""
+    """Apply permission bits; Windows chmod only honours the
+    read-only bit, so there we ensure the file is not read-only
+    (mode 0600/0644 both need owner-write) and the POSIX bits
+    simply do not exist to enforce.  Never fchmod on Windows
+    even though 3.13 added it: applying a read-only backup mode
+    (0o400) through the fd before the bytes are written can
+    make the write itself fail."""
     fchmod = getattr(os, "fchmod", None)
-    if fchmod is not None:
+    if fchmod is not None and os.name != "nt":
         fchmod(fd, mode)
         return
     try:

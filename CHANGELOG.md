@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.2] - 2026-12-30
+
+### Fixed: Windows Python 3.12/3.13 CI failures (run 52442134312)
+
+- CI run 52442134312 (v0.96.1) passed 11 of 13 jobs -- all
+  Ubuntu, all macOS, Windows 3.10/3.11 and the action
+  self-test -- and failed only Windows 3.12 and 3.13.
+  Root causes, fixed at the source:
+  - `atomic_write` identity re-check: on Windows
+    `st_ctime_ns` is deprecated (3.12+) and its value depends
+    on the query path (creation time via a path stat,
+    metadata-change time via a handle), and uid/gid are
+    always 0.  A file the module had just replaced therefore
+    failed its own "changed while it was being checked"
+    re-check on the next write, even though nothing had
+    changed.  Windows identity now rests on device/inode,
+    link count, mode, size and mtime, which still catch a
+    concurrent edit or a swapped file; POSIX keeps ctime and
+    ownership.
+  - `atomic_write` mode application: Python 3.13 added
+    `os.fchmod` on Windows, and the code used it whenever it
+    existed.  Applying a read-only backup mode (0o400)
+    through the fd before the bytes are written can make
+    the write itself fail, so the Windows path now always
+    stays `chmod(path, mode | owner-write)`.
+  - SARIF/GitHub annotation URI: Python 3.13
+    `ntpath.isabs("/elsewhere/config.json")` is False
+    (rooted but drive-relative), so the cross-drive fallback
+    never ran and the machine-specific path leaked into the
+    artifact URI.  Rooted forms now count as absolute-like
+    on every host and fall back to the final component.
+- Each fix has a regression test that simulates the Windows
+  behaviour on POSIX and failed before the fix.  No check
+  codes, severities or registry entries changed (registry
+  stays 3,486).  The CI matrix still has to be re-run after
+  this release; this entry does not claim it is green.
+
 ## [0.96.1] - 2026-12-29
 
 ### Fixed: three-OS CI matrix failures (run #13)
