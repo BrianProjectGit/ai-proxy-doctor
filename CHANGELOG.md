@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.3] - 2026-12-30
+
+### Fixed: last Windows CI failure was in the regression test itself
+
+- CI run 52671100235 (v0.96.2) failed all four Windows jobs
+  with exactly one failing test each (1 failed, 1468 passed):
+  `test_apply_mode_never_uses_fchmod_on_windows` opened its
+  file without `O_BINARY`, so Windows text mode translated
+  the written `b"old\n"` to CRLF and the byte assertion
+  failed. The production code was not at fault; the test now
+  opens with `O_BINARY` like the code it guards.
+
 ## [0.96.2] - 2026-12-30
 
 ### Fixed: Windows Python 3.12/3.13 CI failures (run 52442134312)

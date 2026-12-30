@@ -65,8 +65,8 @@ class AtomicWriteWindowsTest(unittest.TestCase):
         # The Windows path must stay chmod(path, mode|write).
         with tempfile.TemporaryDirectory() as d:
             target = pathlib.Path(d) / "config.json.bak"
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                         0o600)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                         | getattr(os, "O_BINARY", 0), 0o600)
             try:
                 with mock.patch.object(os, "name", "nt"), \
                         mock.patch.object(
