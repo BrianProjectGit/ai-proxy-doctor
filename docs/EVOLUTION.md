@@ -1,7 +1,18 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-30 v0.96.3 更新）：
-> 实际版本 v0.96.3，1,479 测试，注册表 3,486。v0.96.2 修
+> 状态（2026-12-31 v0.97.0 更新）：
+> 实际版本 v0.97.0，1,489 测试，注册表 3,490。v0.97.0 做
+> transport/DoH path 百分号转义文法：sing-box 1.14.10 内核
+> 实测拒绝加载带无效转义（/ws%zz）的 ws/http/httpupgrade
+> transport path 与 https DNS path，此前 doctor 静默放行，
+> 现为新 error transport/path-escape-invalid +
+> dns/https-path-escape-invalid；mihomo 1.19.35 与 Xray
+> 26.11.9 照样加载同值，新 warn
+> mihomo/proxy-path-escape-invalid +
+> xray/path-escape-invalid。合法转义与 query string 静默。
+> v0.96.3 修 Windows CI 最后一个失败（测试自身 O_BINARY），
+> CI 12/13 绿、macOS 3.10 两次被取消，tag/PyPI 仍 hold。
+> v0.96.2 修
 > CI run 52442134312 的 Windows 3.12/3.13 失败（11/13 绿，
 > macOS 全绿）：atomic_write 身份复检在 Windows 不再依赖
 > 已弃用且随查询路径变化的 st_ctime_ns（刚替换的文件下次

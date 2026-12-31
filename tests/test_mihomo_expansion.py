@@ -900,6 +900,9 @@ EXPLICIT_CASES = {
         P(ptype="vless", network="ws",
           **{"ws-opts": {"path": "/ws", "headers": {
               "Host": "https://example.com/path"}}})]),
+    "mihomo/proxy-path-escape-invalid": cfg(proxies=[
+        P(ptype="vless", network="ws",
+          **{"ws-opts": {"path": "/ws%zz"}})]),
 }
 
 

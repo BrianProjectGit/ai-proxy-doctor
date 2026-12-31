@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.97.0] - 2026-12-31
+
+### Added: percent-escape grammar for transport and DoH paths
+
+- Kernel-measured 2026-12-31: sing-box 1.14.10 refuses to
+  load a ws/http/httpupgrade transport path or an https
+  DNS path containing an invalid percent escape
+  (`/ws%zz`, `/ws%2` -- "invalid URL escape"), but the
+  doctor passed both silently.  New errors
+  `transport/path-escape-invalid` and
+  `dns/https-path-escape-invalid`.
+- mihomo 1.19.35 (ws/xhttp/http/h2 path) and Xray 26.11.9
+  (ws/xhttp/httpupgrade path) load the same value, so new
+  warnings `mihomo/proxy-path-escape-invalid` and
+  `xray/path-escape-invalid`: the literal reaches the
+  server and cannot match a normally configured path.
+- Valid escapes (`%20`, `%2F`), query strings
+  (`?ed=2048`) and percent-free paths stay silent.
+  Registry 3,486 -> 3,490.
+
 ## [0.96.3] - 2026-12-30
 
 ### Fixed: last Windows CI failure was in the regression test itself

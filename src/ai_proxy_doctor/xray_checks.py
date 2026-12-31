@@ -2856,6 +2856,14 @@ CROSS_CATALOG += [
      "传输层 host（或 Host 头）不是主机名。Xray 会照样加载，并把它当 HTTP Host 头使用；粘贴进来的网址、路径、通配符或空格永远对不上服务器的虚拟主机路由。",
      "把 host 改成服务器期望的普通主机名（可以带端口），不要带协议或路径。",
      '"wsSettings": { "path": "/ws", "host": "example.com" }'),
+    ("path-escape-invalid", W,
+     "Transport path has an invalid percent escape",
+     "传输 path 有无效的百分号转义",
+     "The transport path contains a % that is not followed by two hex digits. Xray loads it, but the literal reaches the server and cannot match a normally configured path.",
+     "Fix the escape (like %20) or write a literal percent as %25, matching the server path exactly.",
+     "传输 path 里有 % 后面不是两个十六进制数字。Xray 能加载，但这个字面值会发到服务器，对不上正常配置的 path。",
+     "修正转义（如 %20），或把字面百分号写成 %25，并和服务器 path 完全一致。",
+     '"wsSettings": { "path": "/ws" }'),
     ("wg-key-shape", W,
      "WireGuard key is not 32 bytes", "WireGuard 密钥不是 32 字节",
      "Xray decodes outbound WireGuard keys leniently, so this value loads, but it is not a 32-byte key and cannot complete a handshake with the peer.",
@@ -5425,6 +5433,12 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
                 if isinstance(_item, str) and _item \
                         and not _is_host(_item):
                     sink.cross("host-not-hostname", _hp, _item)
+        # Percent-escape grammar, kernel-measured (v0.97.0, see
+        # path_literal.py): Xray loads a bad escape, so warn.
+        from .path_literal import has_bad_percent_escape as _bad_esc
+        if _bad_esc(_obj.get("path")):
+            sink.cross("path-escape-invalid",
+                       f"{spath}.{_block}.path", _obj.get("path"))
     if network == "kcp":
         kcp = stream.get("kcpSettings")
         # header/seed were removed from kcpSettings; FinalMask UDP

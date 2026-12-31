@@ -3512,6 +3512,14 @@ def _deep_transport(ctx, ob, p):
     path = tr.get("path")
     if path and not str(path).startswith("/"):
         _deep_add(ctx, "transport/path-invalid", f"{tp}.path", value=path)
+    # Percent-escape grammar, kernel-measured (v0.97.0, see
+    # path_literal.py): sing-box refuses to load ws/http/
+    # httpupgrade paths with an invalid URL escape.
+    from .path_literal import has_bad_percent_escape
+    if tt in ("ws", "http", "httpupgrade") \
+            and has_bad_percent_escape(path):
+        _deep_add(ctx, "transport/path-escape-invalid",
+                  f"{tp}.path", value=path)
     if tr.get("headers") is not None and _headers_bad(tr["headers"]):
         _deep_add(ctx, "transport/headers-invalid", f"{tp}.headers")
     # Host header grammar, kernel-measured (v0.87.0, see
@@ -3889,6 +3897,10 @@ def _deep_dns(ctx, cfg, dns, servers, rules, S):
             if path and not str(path).startswith("/"):
                 _deep_add(ctx, "dns/https-path-invalid", f"{p}.path",
                           value=path)
+            from .path_literal import has_bad_percent_escape
+            if has_bad_percent_escape(path):
+                _deep_add(ctx, "dns/https-path-escape-invalid",
+                          f"{p}.path", value=path)
             if srv.get("headers") is not None and _headers_bad(
                     srv["headers"]):
                 _deep_add(ctx, "dns/headers-invalid", f"{p}.headers")

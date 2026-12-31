@@ -420,6 +420,9 @@ CROSS_CASES = {
         stream={"network": "ws", "wsSettings": {
             "path": "/ws",
             "host": "https://example.com/path"}})]},
+    "path-escape-invalid": {"outbounds": [vless_out(
+        stream={"network": "ws", "wsSettings": {
+            "path": "/ws%zz"}})]},
     "reality-empty-short-id-allowed": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": dict(

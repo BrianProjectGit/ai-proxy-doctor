@@ -537,6 +537,9 @@ CASES.update({
         tls=TLS, transport={"type": "ws", "path": "/ws",
                             "headers": {
                                 "Host": "https://example.com/path"}}),
+    "transport/path-escape-invalid": O(
+        type="vmess", server="example.com", server_port=443, uuid=UUID,
+        tls=TLS, transport={"type": "ws", "path": "/ws%zz"}),
     "multiplex/protocol-unknown": OTLS(TLS, multiplex={
         "enabled": True, "protocol": "bogus"}),
     "multiplex/streams-invalid": OTLS(TLS, multiplex={
@@ -623,6 +626,8 @@ CASES.update({
         type="oom-killer", listen="127.0.0.1", listen_port=9090),
     "dns/https-path-invalid": SRV(type="https", server="1.1.1.1",
                                   path="dns-query"),
+    "dns/https-path-escape-invalid": SRV(
+        type="https", server="1.1.1.1", path="/dns%zz"),
     "dns/headers-invalid": SRV(type="https", server="1.1.1.1",
                                headers={"X": {"nested": 1}}),
     "dns/server-strategy-unknown": SRV(type="https", server="1.1.1.1",

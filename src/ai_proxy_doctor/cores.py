@@ -2765,6 +2765,18 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                     and not ws_path.startswith("/"):
                 _add(sink, "mihomo/proxy-ws-path-invalid",
                      f"{path}.ws-opts.path", f"{label} path {ws_path!r}.")
+        # Percent-escape grammar, kernel-measured (v0.97.0, see
+        # path_literal.py): mihomo loads a bad escape, so warn.
+        from .path_literal import has_bad_percent_escape as _bad_esc
+        for _opts_key in ("ws-opts", "xhttp-opts", "h2-opts",
+                          "http-opts"):
+            _opts = _dict_or_none(proxy.get(_opts_key)) or {}
+            _pv = _opts.get("path")
+            for _item in (_pv if isinstance(_pv, list) else [_pv]):
+                if _bad_esc(_item):
+                    _add(sink, "mihomo/proxy-path-escape-invalid",
+                         f"{path}.{_opts_key}.path",
+                         f"{label} path {_item!r}.")
         grpc = _dict_or_none(proxy.get("grpc-opts"))
         if grpc is not None:
             _run_specs(sink, "proxy-grpc-opts", grpc, f"{path}.grpc-opts.")

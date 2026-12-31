@@ -1264,6 +1264,13 @@ DEFS += [
     invalid("transport/path-invalid", "transport path",
             "a path starting with /", "以 / 开头的路径",
             '"transport": { "type": "ws", "path": "/ws" }'),
+    invalid("transport/path-escape-invalid", "transport path",
+            "a path whose % escapes are two hex digits each "
+            "(like %20); sing-box refuses to load an invalid "
+            "URL escape",
+            "路径里的 % 转义必须是两个十六进制数字（如 %20）；"
+            "无效 URL 转义会让 sing-box 拒绝加载",
+            '"transport": { "type": "ws", "path": "/ws" }'),
     invalid("transport/ws-early-data-invalid", "ws max_early_data",
             "a non-negative byte count", "非负的字节数",
             '"max_early_data": 2048'),
@@ -1489,6 +1496,13 @@ DEFS += [
         "server", "server（DNS 服务器地址）", '"server": "1.1.1.1"'),
     invalid("dns/https-path-invalid", "DoH path",
             "a path starting with /", "以 / 开头的路径", '"path": "/dns-query"'),
+    invalid("dns/https-path-escape-invalid", "DoH path",
+            "a path whose % escapes are two hex digits each "
+            "(like %20); sing-box refuses to load an invalid "
+            "URL escape",
+            "路径里的 % 转义必须是两个十六进制数字（如 %20）；"
+            "无效 URL 转义会让 sing-box 拒绝加载",
+            '"path": "/dns-query"'),
     invalid("dns/headers-invalid", "DNS server headers",
             "an object of string values", "值都是字符串的对象",
             '"headers": { "X-Custom": "value" }'),
