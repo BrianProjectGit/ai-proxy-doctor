@@ -1,7 +1,16 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2026-12-31 v0.97.0 更新）：
-> 实际版本 v0.97.0，1,489 测试，注册表 3,490。v0.97.0 做
+> 状态（2027-01-01 v0.98.0 更新）：
+> 实际版本 v0.98.0，1,500 测试，注册表 3,496。v0.98.0 做
+> HTTP header 名/值文法（三核心）：本机 ws 握手抓包实测
+> sing-box 1.14.10 / mihomo 1.19.35 / Xray 26.11.9 都会
+> 加载非 token 的 header 名（Bad Header）然后在握手里
+> 悄悄丢掉，值里的 CR/LF 被改成空格，其他控制字符原样
+> 发出；此前 doctor 静默放行，现为六个新 warn
+> （transport/mihomo/xray 各 header-name-invalid +
+> header-value-invalid，含 sing-box early_data_header_name）。
+> 合法 token 名、tab/非 ASCII 值静默；header 值不回显。
+> v0.97.0 做
 > transport/DoH path 百分号转义文法：sing-box 1.14.10 内核
 > 实测拒绝加载带无效转义（/ws%zz）的 ws/http/httpupgrade
 > transport path 与 https DNS path，此前 doctor 静默放行，

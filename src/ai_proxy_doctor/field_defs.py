@@ -1328,6 +1328,43 @@ DEFS += [
          "把 Host 改成服务器期望的普通主机名（可以带端口），"
          "不要带协议或路径。",
          '"headers": { "Host": "example.com" }', severity="warn"),
+    note("transport/header-name-invalid",
+         "Transport header name is not a valid HTTP field name",
+         "传输层 header 名不是合法的 HTTP 字段名",
+         "The header name '{value}' is not an HTTP field name "
+         "(letters, digits and - _ . style punctuation only, "
+         "no spaces or colons). sing-box loads it but silently "
+         "drops the header from the handshake request, so the "
+         "server never sees it.",
+         "header 名「{value}」不是合法的 HTTP 字段名（只能是"
+         "字母、数字和 - _ . 这类标点，不能有空格或冒号）。"
+         "sing-box 能加载，但会把这个 header 从握手请求里"
+         "悄悄丢掉，服务器根本看不到。",
+         "Rename the header to a plain field name like "
+         "X-Custom-Header, with no spaces or colon.",
+         "把 header 改成普通字段名，如 X-Custom-Header，"
+         "不要带空格或冒号。",
+         '"headers": { "X-Custom-Header": "value" }',
+         severity="warn"),
+    note("transport/header-value-invalid",
+         "Transport header value contains control characters",
+         "传输层 header 值含有控制字符",
+         "A transport header value contains control "
+         "characters (such as a line break). sing-box loads "
+         "it, but line breaks are rewritten to spaces before "
+         "sending and other control characters go out "
+         "verbatim, so the server never receives the value "
+         "as written and a strict server can reject the "
+         "request.",
+         "某个传输层 header 的值含有控制字符（比如换行）。"
+         "sing-box 能加载，但换行在发送前会被改成空格，"
+         "其他控制字符则原样发出，服务器收不到写下的值，"
+         "严格的服务器还可能拒绝整个请求。",
+         "Remove line breaks and control characters from "
+         "the header value; keep it on one line.",
+         "删掉 header 值里的换行和控制字符，让它保持一行。",
+         '"headers": { "X-Custom-Header": "value" }',
+         severity="warn"),
     enum("multiplex/protocol-unknown", "multiplex protocol",
          "smux, yamux or h2mux",
          '"multiplex": { "enabled": true, "protocol": "h2mux" }'),

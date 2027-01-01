@@ -423,6 +423,14 @@ CROSS_CASES = {
     "path-escape-invalid": {"outbounds": [vless_out(
         stream={"network": "ws", "wsSettings": {
             "path": "/ws%zz"}})]},
+    "header-name-invalid": {"outbounds": [vless_out(
+        stream={"network": "ws", "wsSettings": {
+            "path": "/ws",
+            "headers": {"Bad Header": "v"}}})]},
+    "header-value-invalid": {"outbounds": [vless_out(
+        stream={"network": "ws", "wsSettings": {
+            "path": "/ws",
+            "headers": {"X-Test": "a\nb"}}})]},
     "reality-empty-short-id-allowed": {"inbounds": [vless_in(
         streamSettings={"network": "tcp", "security": "reality",
                         "realitySettings": dict(

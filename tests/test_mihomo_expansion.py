@@ -903,6 +903,14 @@ EXPLICIT_CASES = {
     "mihomo/proxy-path-escape-invalid": cfg(proxies=[
         P(ptype="vless", network="ws",
           **{"ws-opts": {"path": "/ws%zz"}})]),
+    "mihomo/proxy-header-name-invalid": cfg(proxies=[
+        P(ptype="vless", network="ws",
+          **{"ws-opts": {"path": "/ws", "headers": {
+              "Bad Header": "v"}}})]),
+    "mihomo/proxy-header-value-invalid": cfg(proxies=[
+        P(ptype="vless", network="ws",
+          **{"ws-opts": {"path": "/ws", "headers": {
+              "X-Test": "a\nb"}}})]),
 }
 
 

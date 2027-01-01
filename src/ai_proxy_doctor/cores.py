@@ -2794,6 +2794,30 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
             if _opts_key == "xhttp-opts":
                 _host_candidates.append(
                     (_opts.get("host"), f"{path}.xhttp-opts.host"))
+        # Header name/value grammar, kernel-measured
+        # (v0.98.0, see header_literal.py): non-token names
+        # are silently dropped, CR/LF values are rewritten,
+        # other controls go out verbatim; mihomo loads all.
+        from .header_literal import (
+            is_valid_header_name as _valid_hname,
+            is_valid_header_value as _valid_hvalue)
+        for _opts_key in ("ws-opts", "http-opts", "xhttp-opts"):
+            _opts = _dict_or_none(proxy.get(_opts_key)) or {}
+            _hdrs = _dict_or_none(_opts.get("headers")) or {}
+            for _hk, _hv in _hdrs.items():
+                if not _valid_hname(_hk):
+                    _add(sink, "mihomo/proxy-header-name-invalid",
+                         f"{path}.{_opts_key}.headers",
+                         f"{label} header name {_hk!r}.")
+                for _item in (_hv if isinstance(_hv, list)
+                              else [_hv]):
+                    if isinstance(_item, str) \
+                            and not _valid_hvalue(_item):
+                        _add(sink,
+                             "mihomo/proxy-header-value-invalid",
+                             f"{path}.{_opts_key}.headers.{_hk}",
+                             f"{label} header {_hk!r} value "
+                             "contains control characters.")
         _h2 = _dict_or_none(proxy.get("h2-opts")) or {}
         _host_candidates.append((_h2.get("host"),
                                  f"{path}.h2-opts.host"))

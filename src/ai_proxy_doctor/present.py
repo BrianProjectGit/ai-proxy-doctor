@@ -4874,6 +4874,8 @@ SEVERITIES: dict[str, str] = {
     "tls/utls-fingerprint-unknown": "error",
     "tls/utls-fingerprint-without-enabled": "info",
     "tls/version-range-inverted": "error",
+    "transport/header-name-invalid": "warn",
+    "transport/header-value-invalid": "warn",
     "transport/headers-invalid": "error",
     "transport/host-not-hostname": "warn",
     "transport/incompatible-outbound": "warn",

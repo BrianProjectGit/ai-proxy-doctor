@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.98.0] - 2027-01-01
+
+### Added: HTTP header name/value grammar across sing-box, mihomo, Xray
+
+- Kernel-measured 2027-01-01 with placeholder configs and a
+  local TCP capture of the ws handshake on all three cores
+  (sing-box 1.14.10, mihomo 1.19.35, Xray 26.11.9): every
+  core loads a header whose name is not an RFC 9110 token
+  (`Bad Header`, `Bad:Header`) and then silently drops it
+  from the handshake request; a value containing CR/LF is
+  sent with the line breaks rewritten to spaces; other
+  control characters (0x01) are sent verbatim, so the
+  request on the wire is malformed.  The doctor passed all
+  of these silently.
+- New warnings: `transport/header-name-invalid` and
+  `transport/header-value-invalid` (sing-box, including
+  `early_data_header_name`), `mihomo/proxy-header-name-invalid`
+  and `mihomo/proxy-header-value-invalid` (ws/http/xhttp
+  opts), `xray/header-name-invalid` and
+  `xray/header-value-invalid` (ws/http/httpupgrade/xhttp
+  settings).  Header values themselves are never echoed in
+  the finding text.
+- Legal shapes stay silent: token names with `_`/`.`/digits,
+  values with tab, spaces, punctuation and non-ASCII text.
+  Registry 3,490 -> 3,496.
+
 ## [0.97.0] - 2026-12-31
 
 ### Added: percent-escape grammar for transport and DoH paths

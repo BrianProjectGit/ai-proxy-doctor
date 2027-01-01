@@ -3525,9 +3525,24 @@ def _deep_transport(ctx, ob, p):
     # Host header grammar, kernel-measured (v0.87.0, see
     # host_literal.py): load-lazy, sent verbatim on the wire.
     from .host_literal import is_http_host
+    # Header name/value grammar, kernel-measured (v0.98.0,
+    # see header_literal.py): a non-token name is silently
+    # dropped from the handshake, CR/LF in a value is
+    # rewritten to spaces, other controls go out verbatim.
+    from .header_literal import (is_valid_header_name,
+                                 is_valid_header_value)
     headers = tr.get("headers")
     if isinstance(headers, dict):
         for key, val in headers.items():
+            if not is_valid_header_name(key):
+                _deep_add(ctx, "transport/header-name-invalid",
+                          f"{tp}.headers", value=key)
+            for item in _as_list(val):
+                if isinstance(item, str) \
+                        and not is_valid_header_value(item):
+                    _deep_add(ctx,
+                              "transport/header-value-invalid",
+                              f"{tp}.headers.{key}", value=key)
             if str(key).lower() != "host":
                 continue
             for item in _as_list(val):
@@ -3544,7 +3559,12 @@ def _deep_transport(ctx, ob, p):
         if med is not None and (not _is_int(med) or med < 0):
             _deep_add(ctx, "transport/ws-early-data-invalid",
                       f"{tp}.max_early_data", value=med)
-        if tr.get("early_data_header_name") and not med:
+        edhn = tr.get("early_data_header_name")
+        if isinstance(edhn, str) and edhn \
+                and not is_valid_header_name(edhn):
+            _deep_add(ctx, "transport/header-name-invalid",
+                      f"{tp}.early_data_header_name", value=edhn)
+        if edhn and not med:
             _deep_add(ctx, "transport/ws-early-data-header-without-data",
                       f"{tp}.early_data_header_name")
     if tt in ("http", "grpc"):

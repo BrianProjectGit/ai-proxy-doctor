@@ -2856,6 +2856,22 @@ CROSS_CATALOG += [
      "传输层 host（或 Host 头）不是主机名。Xray 会照样加载，并把它当 HTTP Host 头使用；粘贴进来的网址、路径、通配符或空格永远对不上服务器的虚拟主机路由。",
      "把 host 改成服务器期望的普通主机名（可以带端口），不要带协议或路径。",
      '"wsSettings": { "path": "/ws", "host": "example.com" }'),
+    ("header-name-invalid", W,
+     "Transport header name is not a valid HTTP field name",
+     "传输层 header 名不是合法的 HTTP 字段名",
+     "The header name is not an HTTP field name (letters, digits and - _ . style punctuation only, no spaces or colons). Xray loads it but silently drops the header from the handshake request, so the server never sees it.",
+     "Rename the header to a plain field name like X-Custom-Header, with no spaces or colon.",
+     "header 名不是合法的 HTTP 字段名（只能是字母、数字和 - _ . 这类标点，不能有空格或冒号）。Xray 能加载，但会把这个 header 从握手请求里悄悄丢掉，服务器根本看不到。",
+     "把 header 改成普通字段名，如 X-Custom-Header，不要带空格或冒号。",
+     '"wsSettings": { "headers": { "X-Custom-Header": "value" } }'),
+    ("header-value-invalid", W,
+     "Transport header value contains control characters",
+     "传输层 header 值含有控制字符",
+     "A transport header value contains control characters (such as a line break). Xray loads it, but line breaks are rewritten to spaces before sending and other control characters go out verbatim, so the server never receives the value as written and a strict server can reject the request.",
+     "Remove line breaks and control characters from the header value; keep it on one line.",
+     "某个传输层 header 的值含有控制字符（比如换行）。Xray 能加载，但换行在发送前会被改成空格，其他控制字符则原样发出，服务器收不到写下的值，严格的服务器还可能拒绝整个请求。",
+     "删掉 header 值里的换行和控制字符，让它保持一行。",
+     '"wsSettings": { "headers": { "X-Custom-Header": "value" } }'),
     ("path-escape-invalid", W,
      "Transport path has an invalid percent escape",
      "传输 path 有无效的百分号转义",
@@ -5439,6 +5455,26 @@ def _cross_stream(sink, node, base, proto, stream, network, security,
         if _bad_esc(_obj.get("path")):
             sink.cross("path-escape-invalid",
                        f"{spath}.{_block}.path", _obj.get("path"))
+        # Header name/value grammar, kernel-measured
+        # (v0.98.0, see header_literal.py): non-token names
+        # are silently dropped, CR/LF values are rewritten,
+        # other controls go out verbatim; Xray loads all.
+        from .header_literal import (
+            is_valid_header_name as _valid_hname,
+            is_valid_header_value as _valid_hvalue)
+        if isinstance(_hdrs, dict):
+            for _hk, _hv in _hdrs.items():
+                if not _valid_hname(_hk):
+                    sink.cross("header-name-invalid",
+                               f"{spath}.{_block}.headers", _hk)
+                for _item in (_hv if isinstance(_hv, list)
+                              else [_hv]):
+                    if isinstance(_item, str) \
+                            and not _valid_hvalue(_item):
+                        sink.cross(
+                            "header-value-invalid",
+                            f"{spath}.{_block}.headers.{_hk}",
+                            _hk)
     if network == "kcp":
         kcp = stream.get("kcpSettings")
         # header/seed were removed from kcpSettings; FinalMask UDP

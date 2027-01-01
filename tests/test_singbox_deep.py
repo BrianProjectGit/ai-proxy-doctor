@@ -540,6 +540,14 @@ CASES.update({
     "transport/path-escape-invalid": O(
         type="vmess", server="example.com", server_port=443, uuid=UUID,
         tls=TLS, transport={"type": "ws", "path": "/ws%zz"}),
+    "transport/header-name-invalid": O(
+        type="vmess", server="example.com", server_port=443, uuid=UUID,
+        tls=TLS, transport={"type": "ws", "path": "/ws",
+                            "headers": {"Bad Header": "v"}}),
+    "transport/header-value-invalid": O(
+        type="vmess", server="example.com", server_port=443, uuid=UUID,
+        tls=TLS, transport={"type": "ws", "path": "/ws",
+                            "headers": {"X-Test": "a\nb"}}),
     "multiplex/protocol-unknown": OTLS(TLS, multiplex={
         "enabled": True, "protocol": "bogus"}),
     "multiplex/streams-invalid": OTLS(TLS, multiplex={
