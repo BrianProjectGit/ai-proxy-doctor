@@ -423,6 +423,10 @@ CROSS_CASES = {
     "path-escape-invalid": {"outbounds": [vless_out(
         stream={"network": "ws", "wsSettings": {
             "path": "/ws%zz"}})]},
+    "xhttp-uplink-method-invalid": {"outbounds": [vless_out(
+        stream={"network": "xhttp", "xhttpSettings": {
+            "path": "/x", "mode": "packet-up",
+            "extra": {"uplinkHTTPMethod": "PO ST"}}})]},
     "header-name-invalid": {"outbounds": [vless_out(
         stream={"network": "ws", "wsSettings": {
             "path": "/ws",

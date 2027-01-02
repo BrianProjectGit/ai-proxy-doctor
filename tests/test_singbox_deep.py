@@ -540,6 +540,10 @@ CASES.update({
     "transport/path-escape-invalid": O(
         type="vmess", server="example.com", server_port=443, uuid=UUID,
         tls=TLS, transport={"type": "ws", "path": "/ws%zz"}),
+    "transport/method-invalid": O(
+        type="vmess", server="example.com", server_port=443, uuid=UUID,
+        tls=TLS, transport={"type": "http", "path": "/h",
+                            "method": "GE T"}),
     "transport/header-name-invalid": O(
         type="vmess", server="example.com", server_port=443, uuid=UUID,
         tls=TLS, transport={"type": "ws", "path": "/ws",

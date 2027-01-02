@@ -1365,6 +1365,27 @@ DEFS += [
          "删掉 header 值里的换行和控制字符，让它保持一行。",
          '"headers": { "X-Custom-Header": "value" }',
          severity="warn"),
+    note("transport/method-invalid",
+         "Transport HTTP method is not a valid method token",
+         "传输层 HTTP method 不是合法的方法 token",
+         "The transport method '{value}' is not an HTTP "
+         "method token (letters, digits and - _ . style "
+         "punctuation only, no spaces or slashes). "
+         "sing-box loads it and sends it verbatim in the "
+         "request line, so the request is malformed and "
+         "a strict server or CDN can reject it.",
+         "传输层 method「{value}」不是合法的 HTTP 方法 "
+         "token（只能是字母、数字和 - _ . 这类标点，"
+         "不能有空格或斜杠）。sing-box 能加载，并把它"
+         "原样写进请求行，请求因此不合法，严格的服务器"
+         "或 CDN 可能直接拒绝。",
+         "Set method to a plain method name like GET or "
+         "PUT, with no spaces or slashes; leave it empty "
+         "for the default.",
+         "把 method 改成普通方法名，如 GET 或 PUT，"
+         "不要带空格或斜杠；留空则用默认值。",
+         '"transport": { "type": "http", "method": "PUT" }',
+         severity="warn"),
     enum("multiplex/protocol-unknown", "multiplex protocol",
          "smux, yamux or h2mux",
          '"multiplex": { "enabled": true, "protocol": "h2mux" }'),

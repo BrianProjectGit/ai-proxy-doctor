@@ -2818,6 +2818,23 @@ def _mihomo_proxies(sink: _Sink, ctx: _MihomoCtx) -> None:
                              f"{path}.{_opts_key}.headers.{_hk}",
                              f"{label} header {_hk!r} value "
                              "contains control characters.")
+        # HTTP method grammar, kernel-measured (v0.99.0,
+        # see header_literal.py): http-opts sends a
+        # non-token method verbatim in the request line;
+        # xhttp-opts uplink-http-method loads but the
+        # uplink request is never sent.
+        from .header_literal import (
+            is_valid_http_method as _valid_method)
+        for _opts_key, _field in (
+                ("http-opts", "method"),
+                ("xhttp-opts", "uplink-http-method")):
+            _opts = _dict_or_none(proxy.get(_opts_key)) or {}
+            _method = _opts.get(_field)
+            if isinstance(_method, str) and _method \
+                    and not _valid_method(_method):
+                _add(sink, "mihomo/proxy-http-method-invalid",
+                     f"{path}.{_opts_key}.{_field}",
+                     f"{label} method {_method!r}.")
         _h2 = _dict_or_none(proxy.get("h2-opts")) or {}
         _host_candidates.append((_h2.get("host"),
                                  f"{path}.h2-opts.host"))

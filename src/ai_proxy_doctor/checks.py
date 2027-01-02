@@ -3567,6 +3567,16 @@ def _deep_transport(ctx, ob, p):
         if edhn and not med:
             _deep_add(ctx, "transport/ws-early-data-header-without-data",
                       f"{tp}.early_data_header_name")
+    if tt == "http":
+        # HTTP method grammar, kernel-measured (v0.99.0,
+        # see header_literal.py): sing-box sends a
+        # non-token method verbatim in the request line.
+        from .header_literal import is_valid_http_method
+        method = tr.get("method")
+        if isinstance(method, str) and method \
+                and not is_valid_http_method(method):
+            _deep_add(ctx, "transport/method-invalid",
+                      f"{tp}.method", value=method)
     if tt in ("http", "grpc"):
         for key in ("idle_timeout", "ping_timeout"):
             v = tr.get(key)

@@ -903,6 +903,9 @@ EXPLICIT_CASES = {
     "mihomo/proxy-path-escape-invalid": cfg(proxies=[
         P(ptype="vless", network="ws",
           **{"ws-opts": {"path": "/ws%zz"}})]),
+    "mihomo/proxy-http-method-invalid": cfg(proxies=[
+        P(ptype="vless", network="http",
+          **{"http-opts": {"method": "GE T", "path": ["/h"]}})]),
     "mihomo/proxy-header-name-invalid": cfg(proxies=[
         P(ptype="vless", network="ws",
           **{"ws-opts": {"path": "/ws", "headers": {

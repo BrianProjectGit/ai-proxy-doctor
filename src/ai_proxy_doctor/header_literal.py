@@ -17,6 +17,15 @@ grammar allows HTAB, SP, VCHAR and obs-text (non-ASCII
 text, sent as UTF-8 bytes); other C0 controls and DEL
 are invalid.  This module judges grammar only, never
 which headers are sensible.
+
+The HTTP method is the same ``token`` production.
+Measured 2027-01-02 the same way: sing-box (http
+transport) and mihomo (http-opts) send a non-token
+method (``GE T``, ``G\\x01ET``) verbatim in the request
+line; Xray (xhttp uplinkHTTPMethod) and mihomo
+(xhttp-opts uplink-http-method) load it but never send
+the uplink request.  An empty method is not judged
+here: every core substitutes its own default.
 """
 
 from __future__ import annotations
@@ -36,6 +45,12 @@ def is_valid_header_name(value: object) -> bool:
             continue
         return False
     return True
+
+
+def is_valid_http_method(value: object) -> bool:
+    """True when *value* is a non-empty RFC 9110 token,
+    the grammar of an HTTP method."""
+    return is_valid_header_name(value)
 
 
 def is_valid_header_value(value: object) -> bool:

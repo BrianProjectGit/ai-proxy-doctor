@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.0] - 2027-01-02
+
+### Added: HTTP method grammar across sing-box, mihomo, Xray
+
+- Kernel-measured 2027-01-02 with placeholder configs and a
+  local TCP capture: sing-box 1.14.10 (http transport) and
+  mihomo 1.19.35 (http-opts) load a non-token method
+  (`GE T`, a control character inside `GET`) and send it
+  verbatim in the request line, so the request is
+  malformed.  Xray 26.11.9 (xhttp `uplinkHTTPMethod`) and
+  mihomo (xhttp-opts `uplink-http-method`) load it but
+  never send the uplink request at all.  The doctor
+  passed all of these silently.
+- New warnings: `transport/method-invalid` (sing-box),
+  `mihomo/proxy-http-method-invalid` (http-opts and
+  xhttp-opts), `xray/xhttp-uplink-method-invalid`
+  (flat, `extra` and downloadSettings placements).
+- Legal shapes stay silent: standard and custom token
+  methods (`PURGE`, `X-CUSTOM`), lowercase tokens, and
+  the empty string (each core substitutes its default).
+  Registry 3,496 -> 3,499.
+
 ## [0.98.0] - 2027-01-01
 
 ### Added: HTTP header name/value grammar across sing-box, mihomo, Xray

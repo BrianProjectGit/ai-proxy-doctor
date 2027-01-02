@@ -2872,6 +2872,14 @@ CROSS_CATALOG += [
      "某个传输层 header 的值含有控制字符（比如换行）。Xray 能加载，但换行在发送前会被改成空格，其他控制字符则原样发出，服务器收不到写下的值，严格的服务器还可能拒绝整个请求。",
      "删掉 header 值里的换行和控制字符，让它保持一行。",
      '"wsSettings": { "headers": { "X-Custom-Header": "value" } }'),
+    ("xhttp-uplink-method-invalid", W,
+     "XHTTP uplinkHTTPMethod is not a valid method token",
+     "XHTTP uplinkHTTPMethod 不是合法的方法 token",
+     "The uplinkHTTPMethod is not an HTTP method token (letters, digits and - _ . style punctuation only, no spaces or slashes). Xray loads it, but the uplink request is never sent, so the connection cannot carry traffic.",
+     "Set uplinkHTTPMethod to a plain method name like POST, with no spaces or slashes; leave it empty for the default.",
+     "uplinkHTTPMethod 不是合法的 HTTP 方法 token（只能是字母、数字和 - _ . 这类标点，不能有空格或斜杠）。Xray 能加载，但上行请求根本不会发出，连接传不了流量。",
+     "把 uplinkHTTPMethod 改成普通方法名，如 POST，不要带空格或斜杠；留空则用默认值。",
+     '"xhttpSettings": { "extra": { "uplinkHTTPMethod": "POST" } }'),
     ("path-escape-invalid", W,
      "Transport path has an invalid percent escape",
      "传输 path 有无效的百分号转义",
@@ -5346,6 +5354,16 @@ def _cross_xhttp(sink, xhttp: dict, xpath: str, side: str):
     containers = [(xhttp, xpath)]
     if extra is not None:
         containers.append((extra, f"{xpath}.extra"))
+    # HTTP method grammar, kernel-measured (v0.99.0, see
+    # header_literal.py): a non-token uplinkHTTPMethod
+    # loads, but the uplink request is never sent.
+    from .header_literal import is_valid_http_method
+    for obj, opath in containers:
+        method = obj.get("uplinkHTTPMethod")
+        if isinstance(method, str) and method \
+                and not is_valid_http_method(method):
+            sink.cross("xhttp-uplink-method-invalid",
+                       f"{opath}.uplinkHTTPMethod", method)
     for obj, opath in containers:
         xmux = obj.get("xmux")
         if isinstance(xmux, dict):

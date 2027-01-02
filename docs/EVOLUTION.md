@@ -1,7 +1,16 @@
 # ai-proxy-doctor — evolution plan
 
-> 状态（2027-01-01 v0.98.0 更新）：
-> 实际版本 v0.98.0，1,500 测试，注册表 3,496。v0.98.0 做
+> 状态（2027-01-02 v0.99.0 更新）：
+> 实际版本 v0.99.0，1,510 测试，注册表 3,499。v0.99.0 做
+> HTTP method 文法（三核心）：本机抓包实测 sing-box
+> 1.14.10（http transport）与 mihomo 1.19.35（http-opts）
+> 把非 token method（GE T、控制字符）原样写进请求行，
+> Xray 26.11.9（xhttp uplinkHTTPMethod）与 mihomo
+> （xhttp-opts uplink-http-method）能加载但上行请求不发出；
+> 此前 doctor 静默放行，现为三个新 warn
+> （transport/method-invalid、mihomo/proxy-http-method-invalid、
+> xray/xhttp-uplink-method-invalid）。自定义/小写 token
+> method 与留空默认值静默。v0.98.0 做
 > HTTP header 名/值文法（三核心）：本机 ws 握手抓包实测
 > sing-box 1.14.10 / mihomo 1.19.35 / Xray 26.11.9 都会
 > 加载非 token 的 header 名（Bad Header）然后在握手里

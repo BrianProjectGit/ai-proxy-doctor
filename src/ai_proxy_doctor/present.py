@@ -3648,6 +3648,7 @@ SEVERITIES: dict[str, str] = {
     "mihomo/proxy-http-mask-strategy-unknown": "info",
     "mihomo/proxy-http-mask-tls-type": "info",
     "mihomo/proxy-http-mask-type": "info",
+    "mihomo/proxy-http-method-invalid": "warn",
     "mihomo/proxy-http-opts-headers-type": "warn",
     "mihomo/proxy-http-opts-method-type": "warn",
     "mihomo/proxy-http-opts-path-type": "warn",
@@ -4876,6 +4877,7 @@ SEVERITIES: dict[str, str] = {
     "tls/version-range-inverted": "error",
     "transport/header-name-invalid": "warn",
     "transport/header-value-invalid": "warn",
+    "transport/method-invalid": "warn",
     "transport/headers-invalid": "error",
     "transport/host-not-hostname": "warn",
     "transport/incompatible-outbound": "warn",
@@ -5611,6 +5613,7 @@ SEVERITIES: dict[str, str] = {
     "xray/xhttp-seq-placement-unknown": "warn",
     "xray/xhttp-session-placement-unknown": "warn",
     "xray/xhttp-uplink-chunk-invalid": "info",
+    "xray/xhttp-uplink-method-invalid": "warn",
     "xray/xhttp-uplink-placement-unknown": "warn",
 }
 
